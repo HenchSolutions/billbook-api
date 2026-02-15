@@ -1,0 +1,34 @@
+import { Request, Response } from "express";
+import { getBusinessId } from "../../utils/request.helpers";
+import { ResponseHelper } from "../../utils/response.helper";
+import { DateRangeSchema } from "../../utils/validation";
+import { reportingService } from "./service";
+
+export class ReportingController {
+  async getSalesReport(req: Request, res: Response) {
+    const validated = DateRangeSchema.parse(req.query);
+    const report = await reportingService.getSalesReport(
+      getBusinessId(req),
+      validated.startDate,
+      validated.endDate
+    );
+    return ResponseHelper.success(res, report, "Sales report retrieved successfully");
+  }
+
+  async getPartyOutstandingReport(req: Request, res: Response) {
+    const report = await reportingService.getPartyOutstandingReport(getBusinessId(req));
+    return ResponseHelper.success(res, report, "Party outstanding report retrieved successfully");
+  }
+
+  async getProductSalesReport(req: Request, res: Response) {
+    const validated = DateRangeSchema.parse(req.query);
+    const report = await reportingService.getProductSalesReport(
+      getBusinessId(req),
+      validated.startDate,
+      validated.endDate
+    );
+    return ResponseHelper.success(res, report, "Product sales report retrieved successfully");
+  }
+}
+
+export const reportingController = new ReportingController();

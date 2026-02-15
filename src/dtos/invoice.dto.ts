@@ -1,0 +1,142 @@
+import { InferSelectModel } from "drizzle-orm";
+import { invoices, invoiceItems, payments } from "../db/schema";
+
+// Invoice Response DTOs
+
+type InvoiceRow = InferSelectModel<typeof invoices>;
+type InvoiceItemRow = InferSelectModel<typeof invoiceItems>;
+type PaymentRow = InferSelectModel<typeof payments>;
+type InvoiceWithRelations = InvoiceRow & {
+  items?: InvoiceItemRow[];
+  payments?: PaymentRow[];
+};
+
+export interface InvoiceItemResponseDto {
+  id: number;
+  productId: number;
+  quantity: string;
+  unitPrice: string;
+  discountPercent: string | null;
+  discountAmount: string | null;
+  lineTotal: string;
+  cgstRate: string | null;
+  sgstRate: string | null;
+  igstRate: string | null;
+  cgstAmount: string | null;
+  sgstAmount: string | null;
+  igstAmount: string | null;
+  createdAt: Date;
+}
+
+export interface PaymentResponseDto {
+  id: number;
+  invoiceId: number;
+  amount: string;
+  paymentMethod: string;
+  referenceNumber: string | null;
+  notes: string | null;
+  createdAt: Date;
+}
+
+export interface InvoiceResponseDto {
+  id: number;
+  invoiceNumber: string;
+  partyId: number;
+  invoiceDate: Date;
+  dueDate: Date | null;
+  status: string;
+  subTotal: string;
+  discountAmount: string | null;
+  discountPercent: string | null;
+  cgstAmount: string | null;
+  sgstAmount: string | null;
+  igstAmount: string | null;
+  totalTax: string | null;
+  totalAmount: string;
+  paidAmount: string | null;
+  notes: string | null;
+  storagePath: string | null;
+  finalizedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface InvoiceDetailResponseDto extends InvoiceResponseDto {
+  items: InvoiceItemResponseDto[];
+  payments: PaymentResponseDto[];
+}
+
+export interface InvoiceListResponseDto {
+  invoices: InvoiceResponseDto[];
+  page: number;
+  pageSize: number;
+  count: number;
+}
+
+// Mapper functions
+
+export function toInvoiceItemResponseDto(item: InvoiceItemRow): InvoiceItemResponseDto {
+  return {
+    id: item.id,
+    productId: item.product_id,
+    quantity: item.quantity,
+    unitPrice: item.unit_price,
+    discountPercent: item.discount_percent,
+    discountAmount: item.discount_amount,
+    lineTotal: item.line_total,
+    cgstRate: item.cgst_rate,
+    sgstRate: item.sgst_rate,
+    igstRate: item.igst_rate,
+    cgstAmount: item.cgst_amount,
+    sgstAmount: item.sgst_amount,
+    igstAmount: item.igst_amount,
+    createdAt: item.created_at,
+  };
+}
+
+export function toPaymentResponseDto(payment: PaymentRow): PaymentResponseDto {
+  return {
+    id: payment.id,
+    invoiceId: payment.invoice_id,
+    amount: payment.amount,
+    paymentMethod: payment.payment_method,
+    referenceNumber: payment.reference_number,
+    notes: payment.notes,
+    createdAt: payment.created_at,
+  };
+}
+
+export function toInvoiceResponseDto(invoice: InvoiceRow): InvoiceResponseDto {
+  return {
+    id: invoice.id,
+    invoiceNumber: invoice.invoice_number,
+    partyId: invoice.party_id,
+    invoiceDate: invoice.invoice_date,
+    dueDate: invoice.due_date,
+    status: invoice.status,
+    subTotal: invoice.sub_total,
+    discountAmount: invoice.discount_amount,
+    discountPercent: invoice.discount_percent,
+    cgstAmount: invoice.cgst_amount,
+    sgstAmount: invoice.sgst_amount,
+    igstAmount: invoice.igst_amount,
+    totalTax: invoice.total_tax,
+    totalAmount: invoice.total_amount,
+    paidAmount: invoice.paid_amount,
+    notes: invoice.notes,
+    storagePath: invoice.storage_path,
+    finalizedAt: invoice.finalized_at,
+    createdAt: invoice.created_at,
+    updatedAt: invoice.updated_at,
+  };
+}
+
+export function toInvoiceDetailResponseDto(
+  invoice: InvoiceWithRelations
+): InvoiceDetailResponseDto {
+  return {
+    ...toInvoiceResponseDto(invoice),
+    items: (invoice.items || []).map(toInvoiceItemResponseDto),
+    payments: (invoice.payments || []).map(toPaymentResponseDto),
+  };
+}

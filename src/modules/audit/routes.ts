@@ -1,0 +1,40 @@
+import { Router } from "express";
+import { authenticateUser, authorizeRole } from "../../middleware/auth";
+import { asyncHandler } from "../../middleware/error";
+import { auditController } from "./controller";
+
+const router = Router();
+
+// All routes require authentication + OWNER only
+router.use(authenticateUser, authorizeRole("OWNER"));
+
+/**
+ * GET /audit
+ * @query { page?, pageSize? }
+ * @returns { logs: [{ id, action, resourceType, resourceId, changes, createdAt }], page, pageSize, count }
+ */
+router.get(
+  "/",
+  asyncHandler((req, res) => auditController.getAuditLogs(req, res))
+);
+
+/**
+ * GET /audit/by-action
+ * @query { action }
+ * @returns { logs: [{ id, action, resourceType, resourceId, changes, createdAt }], count }
+ */
+router.get(
+  "/by-action",
+  asyncHandler((req, res) => auditController.getAuditLogsByAction(req, res))
+);
+
+/**
+ * GET /audit/:resourceType/:resourceId
+ * @returns { logs: [{ id, action, resourceType, resourceId, changes, createdAt }], count }
+ */
+router.get(
+  "/:resourceType/:resourceId",
+  asyncHandler((req, res) => auditController.getAuditLogsByResource(req, res))
+);
+
+export default router;

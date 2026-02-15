@@ -1,0 +1,86 @@
+import { Request, Response } from "express";
+import { toCreditNoteResponseDto } from "../../dtos";
+import { getBusinessId, getUserId } from "../../utils/request.helpers";
+import { ResponseHelper } from "../../utils/response.helper";
+import { CreditNoteSchema } from "../../utils/validation";
+import { creditNoteService } from "./service";
+
+export class CreditNoteController {
+  async createCreditNote(req: Request, res: Response) {
+    const validated = CreditNoteSchema.parse(req.body);
+
+    const creditNote = await creditNoteService.createCreditNote(
+      getBusinessId(req),
+      getUserId(req),
+      validated.invoiceId,
+      validated.amount,
+      validated.reason
+    );
+
+    return ResponseHelper.created(
+      res,
+      toCreditNoteResponseDto(creditNote),
+      "Credit note created successfully"
+    );
+  }
+
+  async getCreditNote(req: Request, res: Response) {
+    const { creditNoteId } = req.params;
+    const cn = await creditNoteService.getCreditNote(parseInt(creditNoteId), getBusinessId(req));
+    return ResponseHelper.success(
+      res,
+      toCreditNoteResponseDto(cn),
+      "Credit note retrieved successfully"
+    );
+  }
+
+  async listCreditNotes(req: Request, res: Response) {
+    const { invoiceId } = req.query;
+
+    let creditNotes;
+    if (invoiceId) {
+      creditNotes = await creditNoteService.listCreditNotesByInvoice(
+        parseInt(invoiceId as string),
+        getBusinessId(req)
+      );
+    } else {
+      creditNotes = await creditNoteService.listCreditNotes(getBusinessId(req));
+    }
+
+    return ResponseHelper.success(
+      res,
+      { creditNotes: creditNotes.map(toCreditNoteResponseDto), count: creditNotes.length },
+      "Credit notes retrieved successfully"
+    );
+  }
+
+  async finalizeCreditNote(req: Request, res: Response) {
+    const { creditNoteId } = req.params;
+    const finalized = await creditNoteService.finalizeCreditNote(
+      parseInt(creditNoteId),
+      getBusinessId(req),
+      getUserId(req)
+    );
+    return ResponseHelper.success(
+      res,
+      toCreditNoteResponseDto(finalized),
+      "Credit note finalized successfully"
+    );
+  }
+
+  async deleteCreditNote(req: Request, res: Response) {
+    const { creditNoteId } = req.params;
+    const deleted = await creditNoteService.deleteCreditNote(
+      parseInt(creditNoteId),
+      getBusinessId(req),
+      getUserId(req)
+    );
+    return ResponseHelper.success(
+      res,
+      toCreditNoteResponseDto(deleted),
+      "Credit note deleted successfully"
+    );
+  }
+}
+
+export const creditNoteController = new CreditNoteController();

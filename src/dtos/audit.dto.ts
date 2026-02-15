@@ -1,0 +1,35 @@
+import { InferSelectModel } from "drizzle-orm";
+import { auditLogs } from "../db/schema";
+
+// Audit Response DTOs
+
+type AuditLogRow = InferSelectModel<typeof auditLogs>;
+
+export interface AuditLogResponseDto {
+  id: number;
+  action: string;
+  resourceType: string;
+  resourceId: number | null;
+  changes: unknown | null;
+  createdAt: Date;
+}
+
+export interface AuditLogListResponseDto {
+  logs: AuditLogResponseDto[];
+  page: number;
+  pageSize: number;
+  count: number;
+}
+
+// Mapper function
+
+export function toAuditLogResponseDto(log: AuditLogRow): AuditLogResponseDto {
+  return {
+    id: log.id,
+    action: log.action,
+    resourceType: log.resource_type,
+    resourceId: log.resource_id,
+    changes: log.changes ? JSON.parse(log.changes) : null,
+    createdAt: log.created_at,
+  };
+}

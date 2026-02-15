@@ -1,0 +1,49 @@
+import { Router } from "express";
+import { authenticateUser, authorizeRole } from "../../middleware/auth";
+import { asyncHandler } from "../../middleware/error";
+import { businessController } from "./controller";
+
+const router = Router();
+
+// All routes require authentication
+router.use(authenticateUser);
+
+/**
+ * GET /business/profile
+ * @returns { id, name, gstin, pan, address, city, state, postalCode, phone, email, taxType, financialYearStart, isActive, createdAt, updatedAt }
+ */
+router.get(
+  "/profile",
+  asyncHandler((req, res) => businessController.getProfile(req, res))
+);
+
+/**
+ * PUT /business/profile
+ * @body { name, gstin?, pan?, address?, city?, state?, postalCode?, phone?, email?, taxType, financialYearStart }
+ * @returns { ...updated business profile }
+ */
+router.put(
+  "/profile",
+  authorizeRole("OWNER"),
+  asyncHandler((req, res) => businessController.updateProfile(req, res))
+);
+
+/**
+ * GET /business/users
+ * @returns { users: [{ id, userId, email, firstName, lastName, role, isActive, createdAt }], count }
+ */
+router.get(
+  "/users",
+  asyncHandler((req, res) => businessController.getUsers(req, res))
+);
+
+/**
+ * GET /business/dashboard
+ * @returns { business: { id, name, gstin, taxType }, metrics: { totalInvoices, totalAmount, totalProducts, totalParties } }
+ */
+router.get(
+  "/dashboard",
+  asyncHandler((req, res) => businessController.getDashboard(req, res))
+);
+
+export default router;

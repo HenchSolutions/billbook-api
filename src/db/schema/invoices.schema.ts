@@ -1,0 +1,192 @@
+import { relations } from "drizzle-orm";
+import {
+  boolean,
+  decimal,
+  index,
+  integer,
+  pgTable,
+  serial,
+  text,
+  timestamp,
+  unique,
+  varchar,
+} from "drizzle-orm/pg-core";
+import { businesses } from "./business.schema";
+import { parties } from "./parties.schema";
+import { products } from "./products.schema";
+import { users } from "./users.schema";
+
+export const invoices = pgTable(
+  "invoices",
+  {
+    id: serial("id").primaryKey(),
+    business_id: integer("business_id")
+      .notNull()
+      .references(() => businesses.id, { onDelete: "cascade" }),
+    party_id: integer("party_id")
+      .notNull()
+      .references(() => parties.id, { onDelete: "restrict" }),
+    invoice_number: varchar("invoice_number", { length: 50 }).notNull(),
+    invoice_date: timestamp("invoice_date").notNull(),
+    due_date: timestamp("due_date"),
+    status: varchar("status", { length: 20 }).default("DRAFT").notNull(),
+    sub_total: decimal("sub_total", { precision: 15, scale: 2 }).notNull(),
+    discount_amount: decimal("discount_amount", { precision: 15, scale: 2 }).default("0"),
+    discount_percent: decimal("discount_percent", { precision: 5, scale: 2 }).default("0"),
+    cgst_amount: decimal("cgst_amount", { precision: 15, scale: 2 }).default("0"),
+    sgst_amount: decimal("sgst_amount", { precision: 15, scale: 2 }).default("0"),
+    igst_amount: decimal("igst_amount", { precision: 15, scale: 2 }).default("0"),
+    total_tax: decimal("total_tax", { precision: 15, scale: 2 }).default("0"),
+    total_amount: decimal("total_amount", { precision: 15, scale: 2 }).notNull(),
+    paid_amount: decimal("paid_amount", { precision: 15, scale: 2 }).default("0"),
+    notes: text("notes"),
+    storage_path: varchar("storage_path", { length: 255 }),
+    is_deleted: boolean("is_deleted").default(false).notNull(),
+    created_by: integer("created_by").references(() => users.id),
+    finalized_at: timestamp("finalized_at"),
+    created_at: timestamp("created_at").defaultNow().notNull(),
+    updated_at: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => ({
+    businessIdx: index("idx_invoices_business_id").on(table.business_id),
+    partyIdx: index("idx_invoices_party_id").on(table.party_id),
+    invoiceNumberIdx: unique("uq_invoices_business_invoice_number").on(
+      table.business_id,
+      table.invoice_number
+    ),
+    statusIdx: index("idx_invoices_status").on(table.status),
+    dateIdx: index("idx_invoices_invoice_date").on(table.invoice_date),
+    businessDeletedIdx: index("idx_invoices_business_deleted").on(
+      table.business_id,
+      table.is_deleted
+    ),
+    businessStatusIdx: index("idx_invoices_business_status").on(table.business_id, table.status),
+  })
+);
+
+export const invoicesRelations = relations(invoices, ({ many, one }) => ({
+  items: many(invoiceItems),
+  payments: many(payments),
+  creditNotes: many(creditNotes),
+  business: one(businesses, {
+    fields: [invoices.business_id],
+    references: [businesses.id],
+  }),
+  party: one(parties, {
+    fields: [invoices.party_id],
+    references: [parties.id],
+  }),
+  createdBy: one(users, {
+    fields: [invoices.created_by],
+    references: [users.id],
+  }),
+}));
+
+export const invoiceItems = pgTable(
+  "invoice_items",
+  {
+    id: serial("id").primaryKey(),
+    invoice_id: integer("invoice_id")
+      .notNull()
+      .references(() => invoices.id, { onDelete: "cascade" }),
+    product_id: integer("product_id")
+      .notNull()
+      .references(() => products.id),
+    quantity: decimal("quantity", { precision: 15, scale: 2 }).notNull(),
+    unit_price: decimal("unit_price", { precision: 15, scale: 2 }).notNull(),
+    discount_percent: decimal("discount_percent", { precision: 5, scale: 2 }).default("0"),
+    discount_amount: decimal("discount_amount", { precision: 15, scale: 2 }).default("0"),
+    line_total: decimal("line_total", { precision: 15, scale: 2 }).notNull(),
+    cgst_rate: decimal("cgst_rate", { precision: 5, scale: 2 }).default("0"),
+    sgst_rate: decimal("sgst_rate", { precision: 5, scale: 2 }).default("0"),
+    igst_rate: decimal("igst_rate", { precision: 5, scale: 2 }).default("0"),
+    cgst_amount: decimal("cgst_amount", { precision: 15, scale: 2 }).default("0"),
+    sgst_amount: decimal("sgst_amount", { precision: 15, scale: 2 }).default("0"),
+    igst_amount: decimal("igst_amount", { precision: 15, scale: 2 }).default("0"),
+    created_at: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => ({
+    invoiceIdx: index("idx_invoice_items_invoice_id").on(table.invoice_id),
+    productIdx: index("idx_invoice_items_product_id").on(table.product_id),
+  })
+);
+
+export const invoiceItemsRelations = relations(invoiceItems, ({ one }) => ({
+  invoice: one(invoices, {
+    fields: [invoiceItems.invoice_id],
+    references: [invoices.id],
+  }),
+  product: one(products, {
+    fields: [invoiceItems.product_id],
+    references: [products.id],
+  }),
+}));
+
+export const payments = pgTable(
+  "payments",
+  {
+    id: serial("id").primaryKey(),
+    invoice_id: integer("invoice_id")
+      .notNull()
+      .references(() => invoices.id, { onDelete: "cascade" }),
+    amount: decimal("amount", { precision: 15, scale: 2 }).notNull(),
+    payment_method: varchar("payment_method", { length: 50 }).notNull(),
+    reference_number: varchar("reference_number", { length: 100 }),
+    notes: text("notes"),
+    created_at: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => ({
+    invoiceIdx: index("idx_payments_invoice_id").on(table.invoice_id),
+  })
+);
+
+export const paymentsRelations = relations(payments, ({ one }) => ({
+  invoice: one(invoices, {
+    fields: [payments.invoice_id],
+    references: [invoices.id],
+  }),
+}));
+
+export const creditNotes = pgTable(
+  "credit_notes",
+  {
+    id: serial("id").primaryKey(),
+    business_id: integer("business_id")
+      .notNull()
+      .references(() => businesses.id, { onDelete: "cascade" }),
+    invoice_id: integer("invoice_id")
+      .notNull()
+      .references(() => invoices.id, { onDelete: "cascade" }),
+    credit_note_number: varchar("credit_note_number", { length: 50 }).notNull(),
+    amount: decimal("amount", { precision: 15, scale: 2 }).notNull(),
+    reason: text("reason"),
+    status: varchar("status", { length: 20 }).default("DRAFT").notNull(),
+    is_deleted: boolean("is_deleted").default(false).notNull(),
+    created_by: integer("created_by").references(() => users.id),
+    created_at: timestamp("created_at").defaultNow().notNull(),
+    updated_at: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => ({
+    businessIdx: index("idx_credit_notes_business_id").on(table.business_id),
+    invoiceIdx: index("idx_credit_notes_invoice_id").on(table.invoice_id),
+    creditNoteNumberIdx: unique("uq_credit_notes_business_number").on(
+      table.business_id,
+      table.credit_note_number
+    ),
+    businessDeletedIdx: index("idx_credit_notes_business_deleted").on(
+      table.business_id,
+      table.is_deleted
+    ),
+  })
+);
+
+export const creditNotesRelations = relations(creditNotes, ({ one }) => ({
+  invoice: one(invoices, {
+    fields: [creditNotes.invoice_id],
+    references: [invoices.id],
+  }),
+  business: one(businesses, {
+    fields: [creditNotes.business_id],
+    references: [businesses.id],
+  }),
+}));

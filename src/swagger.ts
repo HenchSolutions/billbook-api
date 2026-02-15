@@ -1,0 +1,1604 @@
+import { config } from "./config";
+
+const swaggerDefinition = {
+  openapi: "3.0.3",
+  info: {
+    title: "BillBook API",
+    version: "1.0.0",
+    description:
+      "Production-ready SaaS billing & invoicing backend API. Supports multi-tenant business management, GST-compliant invoicing, inventory tracking, and financial reporting.",
+    contact: {
+      name: "BillBook Support",
+    },
+    license: {
+      name: "Proprietary",
+    },
+  },
+  servers: [
+    {
+      url: `http://localhost:${config.port}`,
+      description: "Local development",
+    },
+  ],
+  components: {
+    securitySchemes: {
+      BearerAuth: {
+        type: "http" as const,
+        scheme: "bearer",
+        bearerFormat: "JWT",
+        description: "Enter your JWT access token",
+      },
+    },
+    schemas: {
+      ApiResponse: {
+        type: "object" as const,
+        properties: {
+          success: { type: "boolean" as const },
+          data: { type: "object" as const, nullable: true },
+          message: { type: "string" as const },
+          error: { type: "string" as const },
+          details: { type: "object" as const, nullable: true },
+        },
+      },
+      SignupRequest: {
+        type: "object" as const,
+        required: ["email", "password", "businessName"],
+        properties: {
+          email: { type: "string" as const, format: "email", example: "user@example.com" },
+          password: {
+            type: "string" as const,
+            minLength: 8,
+            example: "SecurePass1",
+            description: "Min 8 chars, must include uppercase, lowercase, and digit",
+          },
+          firstName: { type: "string" as const, example: "John" },
+          lastName: { type: "string" as const, example: "Doe" },
+          businessName: { type: "string" as const, example: "Acme Corp" },
+        },
+      },
+      LoginRequest: {
+        type: "object" as const,
+        required: ["email", "password"],
+        properties: {
+          email: { type: "string" as const, format: "email", example: "user@example.com" },
+          password: { type: "string" as const, example: "SecurePass1" },
+        },
+      },
+      RefreshTokenRequest: {
+        type: "object" as const,
+        required: ["refreshToken"],
+        properties: {
+          refreshToken: { type: "string" as const },
+        },
+      },
+      AuthResponse: {
+        type: "object" as const,
+        properties: {
+          user: {
+            type: "object" as const,
+            properties: {
+              id: { type: "integer" as const },
+              email: { type: "string" as const },
+              firstName: { type: "string" as const, nullable: true },
+              lastName: { type: "string" as const, nullable: true },
+            },
+          },
+          business: {
+            type: "object" as const,
+            properties: {
+              id: { type: "integer" as const },
+              name: { type: "string" as const },
+            },
+          },
+          tokens: { $ref: "#/components/schemas/TokenPair" },
+        },
+      },
+      TokenPair: {
+        type: "object" as const,
+        properties: {
+          accessToken: { type: "string" as const },
+          refreshToken: { type: "string" as const },
+          expiresIn: { type: "string" as const, example: "15m" },
+        },
+      },
+      CurrentUser: {
+        type: "object" as const,
+        properties: {
+          userId: { type: "integer" as const },
+          email: { type: "string" as const },
+          businessId: { type: "integer" as const },
+          role: { type: "string" as const, enum: ["OWNER", "STAFF"] },
+        },
+      },
+      BusinessProfile: {
+        type: "object" as const,
+        properties: {
+          id: { type: "integer" as const },
+          name: { type: "string" as const },
+          gstin: {
+            type: "string" as const,
+            nullable: true,
+            pattern: "^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$",
+          },
+          pan: { type: "string" as const, nullable: true, pattern: "^[A-Z]{5}[0-9]{4}[A-Z]{1}$" },
+          address: { type: "string" as const, nullable: true },
+          city: { type: "string" as const, nullable: true },
+          state: { type: "string" as const, nullable: true },
+          postalCode: { type: "string" as const, nullable: true },
+          phone: { type: "string" as const, nullable: true },
+          email: { type: "string" as const, nullable: true },
+          taxType: { type: "string" as const, enum: ["GST", "NON_GST"] },
+          financialYearStart: { type: "integer" as const, minimum: 1, maximum: 12 },
+          isActive: { type: "boolean" as const },
+          createdAt: { type: "string" as const, format: "date-time" },
+          updatedAt: { type: "string" as const, format: "date-time" },
+        },
+      },
+      UpdateBusinessProfile: {
+        type: "object" as const,
+        required: ["name"],
+        properties: {
+          name: { type: "string" as const, example: "Acme Corp" },
+          gstin: { type: "string" as const, nullable: true, example: "29ABCDE1234F1Z5" },
+          pan: { type: "string" as const, nullable: true, example: "ABCDE1234F" },
+          address: { type: "string" as const },
+          city: { type: "string" as const },
+          state: { type: "string" as const },
+          postalCode: { type: "string" as const },
+          phone: { type: "string" as const },
+          email: { type: "string" as const, format: "email" },
+          taxType: { type: "string" as const, enum: ["GST", "NON_GST"], default: "GST" },
+          financialYearStart: { type: "integer" as const, minimum: 1, maximum: 12, default: 4 },
+        },
+      },
+      CreateProduct: {
+        type: "object" as const,
+        required: ["name", "type"],
+        properties: {
+          name: { type: "string" as const, example: "Widget" },
+          type: { type: "string" as const, enum: ["STOCK", "SERVICE"] },
+          hsnCode: { type: "string" as const, maxLength: 8 },
+          sacCode: { type: "string" as const, maxLength: 6 },
+          unit: { type: "string" as const, default: "nos" },
+          description: { type: "string" as const },
+          sellingPrice: { type: "number" as const, example: 999.99 },
+          purchasePrice: { type: "number" as const, example: 499.99 },
+          cgstRate: { type: "number" as const, minimum: 0, maximum: 100, default: 0 },
+          sgstRate: { type: "number" as const, minimum: 0, maximum: 100, default: 0 },
+          igstRate: { type: "number" as const, minimum: 0, maximum: 100, default: 0 },
+        },
+      },
+      Product: {
+        type: "object" as const,
+        properties: {
+          id: { type: "integer" as const },
+          name: { type: "string" as const },
+          type: { type: "string" as const, enum: ["STOCK", "SERVICE"] },
+          hsnCode: { type: "string" as const, nullable: true },
+          sacCode: { type: "string" as const, nullable: true },
+          unit: { type: "string" as const },
+          description: { type: "string" as const, nullable: true },
+          sellingPrice: { type: "string" as const, nullable: true },
+          purchasePrice: { type: "string" as const, nullable: true },
+          cgstRate: { type: "string" as const, nullable: true },
+          sgstRate: { type: "string" as const, nullable: true },
+          igstRate: { type: "string" as const, nullable: true },
+          createdAt: { type: "string" as const, format: "date-time" },
+          updatedAt: { type: "string" as const, format: "date-time" },
+        },
+      },
+      ProductDetail: {
+        type: "object" as const,
+        description: "Product with current stock information",
+        allOf: [
+          { $ref: "#/components/schemas/Product" },
+          {
+            type: "object" as const,
+            properties: {
+              currentStock: { type: "number" as const, example: 42 },
+            },
+          },
+        ],
+      },
+      StockAdjustment: {
+        type: "object" as const,
+        required: ["productId", "quantity"],
+        properties: {
+          productId: { type: "integer" as const },
+          quantity: { type: "string" as const, pattern: "^-?\\d+(\\.\\d{2})?$", example: "10.00" },
+          reason: { type: "string" as const },
+        },
+      },
+      CreateParty: {
+        type: "object" as const,
+        required: ["name"],
+        properties: {
+          name: { type: "string" as const, example: "ABC Enterprises" },
+          type: { type: "string" as const, enum: ["CUSTOMER", "SUPPLIER"], default: "CUSTOMER" },
+          gstin: { type: "string" as const, nullable: true },
+          email: { type: "string" as const, format: "email" },
+          phone: { type: "string" as const },
+          address: { type: "string" as const },
+          city: { type: "string" as const },
+          state: { type: "string" as const },
+          postalCode: { type: "string" as const },
+          openingBalance: { type: "string" as const, default: "0", pattern: "^\\d+(\\.\\d{2})?$" },
+        },
+      },
+      Party: {
+        type: "object" as const,
+        properties: {
+          id: { type: "integer" as const },
+          name: { type: "string" as const },
+          type: { type: "string" as const, enum: ["CUSTOMER", "SUPPLIER"] },
+          gstin: { type: "string" as const, nullable: true },
+          email: { type: "string" as const, nullable: true },
+          phone: { type: "string" as const, nullable: true },
+          address: { type: "string" as const, nullable: true },
+          city: { type: "string" as const, nullable: true },
+          state: { type: "string" as const, nullable: true },
+          postalCode: { type: "string" as const, nullable: true },
+          openingBalance: { type: "string" as const, nullable: true },
+          createdAt: { type: "string" as const, format: "date-time" },
+          updatedAt: { type: "string" as const, format: "date-time" },
+        },
+      },
+      InvoiceItemInput: {
+        type: "object" as const,
+        required: ["productId", "quantity", "unitPrice"],
+        properties: {
+          productId: { type: "integer" as const, example: 1 },
+          quantity: { type: "string" as const, pattern: "^\\d+(\\.\\d{2})?$", example: "5.00" },
+          unitPrice: {
+            type: "string" as const,
+            pattern: "^[0-9]+(\\.[0-9]{2})?$",
+            example: "999.99",
+          },
+          discountPercent: {
+            type: "string" as const,
+            pattern: "^\\d+(\\.\\d{2})?$",
+            example: "10.00",
+          },
+        },
+      },
+      CreateInvoice: {
+        type: "object" as const,
+        required: ["partyId", "invoiceDate", "items"],
+        properties: {
+          partyId: { type: "integer" as const, example: 1 },
+          invoiceDate: { type: "string" as const, format: "date", example: "2026-02-15" },
+          dueDate: { type: "string" as const, format: "date", example: "2026-03-15" },
+          items: {
+            type: "array" as const,
+            minItems: 1,
+            items: { $ref: "#/components/schemas/InvoiceItemInput" },
+          },
+          discountAmount: { type: "string" as const, default: "0", example: "0.00" },
+          discountPercent: { type: "string" as const, default: "0", example: "0.00" },
+          notes: { type: "string" as const },
+        },
+      },
+      Invoice: {
+        type: "object" as const,
+        properties: {
+          id: { type: "integer" as const },
+          invoiceNumber: { type: "string" as const, example: "INV-000001" },
+          status: { type: "string" as const, enum: ["DRAFT", "FINAL", "CANCELLED"] },
+          partyId: { type: "integer" as const },
+          invoiceDate: { type: "string" as const, format: "date-time" },
+          dueDate: { type: "string" as const, format: "date-time", nullable: true },
+          subTotal: { type: "string" as const },
+          discountAmount: { type: "string" as const, nullable: true },
+          discountPercent: { type: "string" as const, nullable: true },
+          cgstAmount: { type: "string" as const, nullable: true },
+          sgstAmount: { type: "string" as const, nullable: true },
+          igstAmount: { type: "string" as const, nullable: true },
+          totalTax: { type: "string" as const, nullable: true },
+          totalAmount: { type: "string" as const },
+          paidAmount: { type: "string" as const, nullable: true },
+          notes: { type: "string" as const, nullable: true },
+          storagePath: { type: "string" as const, nullable: true },
+          finalizedAt: { type: "string" as const, format: "date-time", nullable: true },
+          createdAt: { type: "string" as const, format: "date-time" },
+          updatedAt: { type: "string" as const, format: "date-time" },
+        },
+      },
+      InvoiceItem: {
+        type: "object" as const,
+        properties: {
+          id: { type: "integer" as const },
+          productId: { type: "integer" as const },
+          quantity: { type: "string" as const },
+          unitPrice: { type: "string" as const },
+          discountPercent: { type: "string" as const, nullable: true },
+          discountAmount: { type: "string" as const, nullable: true },
+          lineTotal: { type: "string" as const },
+          cgstRate: { type: "string" as const, nullable: true },
+          sgstRate: { type: "string" as const, nullable: true },
+          igstRate: { type: "string" as const, nullable: true },
+          cgstAmount: { type: "string" as const, nullable: true },
+          sgstAmount: { type: "string" as const, nullable: true },
+          igstAmount: { type: "string" as const, nullable: true },
+          createdAt: { type: "string" as const, format: "date-time" },
+        },
+      },
+      InvoiceDetail: {
+        type: "object" as const,
+        description: "Invoice with line items and payment history",
+        allOf: [
+          { $ref: "#/components/schemas/Invoice" },
+          {
+            type: "object" as const,
+            properties: {
+              items: {
+                type: "array" as const,
+                items: { $ref: "#/components/schemas/InvoiceItem" },
+              },
+              payments: {
+                type: "array" as const,
+                items: { $ref: "#/components/schemas/Payment" },
+              },
+            },
+          },
+        ],
+      },
+      RecordPayment: {
+        type: "object" as const,
+        required: ["amount", "paymentMethod"],
+        properties: {
+          amount: {
+            type: "string" as const,
+            pattern: "^[0-9]+(\\.[0-9]{2})?$",
+            example: "5000.00",
+          },
+          paymentMethod: {
+            type: "string" as const,
+            enum: ["CASH", "CHEQUE", "UPI", "BANK_TRANSFER", "CARD"],
+          },
+          referenceNumber: { type: "string" as const },
+          notes: { type: "string" as const },
+        },
+      },
+      Payment: {
+        type: "object" as const,
+        properties: {
+          id: { type: "integer" as const },
+          invoiceId: { type: "integer" as const },
+          amount: { type: "string" as const },
+          paymentMethod: { type: "string" as const },
+          referenceNumber: { type: "string" as const, nullable: true },
+          notes: { type: "string" as const, nullable: true },
+          createdAt: { type: "string" as const, format: "date-time" },
+        },
+      },
+      SubscriptionPlan: {
+        type: "object" as const,
+        properties: {
+          id: { type: "integer" as const },
+          name: { type: "string" as const },
+          description: { type: "string" as const, nullable: true },
+          price: { type: "string" as const },
+          currency: { type: "string" as const },
+          invoiceLimit: { type: "integer" as const },
+          userLimit: { type: "integer" as const },
+          storageLimitGb: { type: "integer" as const },
+          isActive: { type: "boolean" as const },
+          createdAt: { type: "string" as const, format: "date-time" },
+        },
+      },
+      Subscription: {
+        type: "object" as const,
+        properties: {
+          id: { type: "integer" as const },
+          planId: { type: "integer" as const },
+          status: { type: "string" as const, enum: ["ACTIVE", "EXPIRED", "CANCELLED"] },
+          startDate: { type: "string" as const, format: "date-time" },
+          endDate: { type: "string" as const, format: "date-time", nullable: true },
+          invoicesThisMonth: { type: "integer" as const, nullable: true },
+          usersCount: { type: "integer" as const, nullable: true },
+          createdAt: { type: "string" as const, format: "date-time" },
+          updatedAt: { type: "string" as const, format: "date-time" },
+        },
+      },
+      CreateSubscription: {
+        type: "object" as const,
+        required: ["planId"],
+        properties: {
+          planId: { type: "integer" as const, example: 1 },
+        },
+      },
+      AuditLog: {
+        type: "object" as const,
+        properties: {
+          id: { type: "integer" as const },
+          action: { type: "string" as const },
+          resourceType: { type: "string" as const },
+          resourceId: { type: "integer" as const, nullable: true },
+          changes: { type: "object" as const, nullable: true },
+          createdAt: { type: "string" as const, format: "date-time" },
+        },
+      },
+      CreateCreditNote: {
+        type: "object" as const,
+        required: ["invoiceId", "amount"],
+        properties: {
+          invoiceId: { type: "integer" as const, example: 1 },
+          amount: {
+            type: "string" as const,
+            pattern: "^[0-9]+(\\.[0-9]{2})?$",
+            example: "500.00",
+            description: "Must be positive and not exceed remaining invoice total",
+          },
+          reason: { type: "string" as const, example: "Goods returned" },
+        },
+      },
+      CreditNote: {
+        type: "object" as const,
+        properties: {
+          id: { type: "integer" as const },
+          invoiceId: { type: "integer" as const },
+          creditNoteNumber: { type: "string" as const, example: "CN-000001" },
+          amount: { type: "string" as const },
+          reason: { type: "string" as const, nullable: true },
+          status: { type: "string" as const, enum: ["DRAFT", "FINAL"] },
+          createdAt: { type: "string" as const, format: "date-time" },
+          updatedAt: { type: "string" as const, format: "date-time" },
+        },
+      },
+      StockMovement: {
+        type: "object" as const,
+        properties: {
+          id: { type: "integer" as const },
+          productId: { type: "integer" as const },
+          movementType: {
+            type: "string" as const,
+            enum: ["SALE", "PURCHASE", "ADJUSTMENT", "RETURN"],
+          },
+          quantity: { type: "string" as const },
+          referenceId: { type: "integer" as const, nullable: true },
+          referenceType: { type: "string" as const, nullable: true },
+          notes: { type: "string" as const, nullable: true },
+          createdAt: { type: "string" as const, format: "date-time" },
+        },
+      },
+      BusinessUser: {
+        type: "object" as const,
+        properties: {
+          id: { type: "integer" as const },
+          userId: { type: "integer" as const },
+          email: { type: "string" as const },
+          firstName: { type: "string" as const, nullable: true },
+          lastName: { type: "string" as const, nullable: true },
+          role: { type: "string" as const, enum: ["OWNER", "STAFF"] },
+          isActive: { type: "boolean" as const },
+          createdAt: { type: "string" as const, format: "date-time" },
+        },
+      },
+      UpdateInvoice: {
+        type: "object" as const,
+        properties: {
+          partyId: { type: "integer" as const },
+          invoiceDate: { type: "string" as const, format: "date" },
+          dueDate: { type: "string" as const, format: "date" },
+          notes: { type: "string" as const },
+          discountAmount: { type: "string" as const },
+          discountPercent: { type: "string" as const },
+        },
+        description: "Only DRAFT invoices can be updated. Finalized invoices are immutable.",
+      },
+      Error401: {
+        type: "object" as const,
+        properties: {
+          success: { type: "boolean" as const, example: false },
+          error: { type: "string" as const, example: "Missing or invalid authorization header" },
+        },
+      },
+      Error403: {
+        type: "object" as const,
+        properties: {
+          success: { type: "boolean" as const, example: false },
+          error: { type: "string" as const, example: "Insufficient permissions" },
+          code: { type: "string" as const, example: "FORBIDDEN" },
+        },
+      },
+      Error404: {
+        type: "object" as const,
+        properties: {
+          success: { type: "boolean" as const, example: false },
+          error: { type: "string" as const, example: "Resource not found" },
+        },
+      },
+      ValidationError: {
+        type: "object" as const,
+        properties: {
+          success: { type: "boolean" as const, example: false },
+          error: { type: "string" as const, example: "Validation error" },
+          details: {
+            type: "array" as const,
+            items: {
+              type: "object" as const,
+              properties: {
+                path: { type: "string" as const },
+                message: { type: "string" as const },
+              },
+            },
+          },
+        },
+      },
+    },
+    responses: {
+      Unauthorized: {
+        description: "Authentication required",
+        content: { "application/json": { schema: { $ref: "#/components/schemas/Error401" } } },
+      },
+      Forbidden: {
+        description: "Insufficient permissions (requires OWNER role)",
+        content: { "application/json": { schema: { $ref: "#/components/schemas/Error403" } } },
+      },
+      NotFound: {
+        description: "Resource not found",
+        content: { "application/json": { schema: { $ref: "#/components/schemas/Error404" } } },
+      },
+      ValidationError: {
+        description: "Validation error",
+        content: {
+          "application/json": { schema: { $ref: "#/components/schemas/ValidationError" } },
+        },
+      },
+    },
+  },
+  tags: [
+    { name: "Auth", description: "Authentication & authorization" },
+    { name: "Business", description: "Business profile & dashboard" },
+    { name: "Products", description: "Product & inventory management" },
+    { name: "Parties", description: "Customer & supplier management" },
+    { name: "Invoices", description: "Invoice lifecycle management" },
+    { name: "Tax", description: "GST tax reports" },
+    { name: "Reports", description: "Business reports & analytics" },
+    { name: "Subscriptions", description: "Subscription & plan management" },
+    { name: "Credit Notes", description: "Credit note management for finalized invoices" },
+    { name: "Audit", description: "Audit trail & activity logs (OWNER only)" },
+  ],
+  paths: {
+    "/api/health": {
+      get: {
+        summary: "Health check",
+        tags: ["Health"],
+        responses: {
+          "200": {
+            description: "Service is healthy",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object" as const,
+                  properties: {
+                    status: { type: "string" as const, example: "ok" },
+                    timestamp: { type: "string" as const, format: "date-time" },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+
+    // ── Auth ──────────────────────────────────────────────
+    "/api/auth/signup": {
+      post: {
+        summary: "Register a new user & business",
+        tags: ["Auth"],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/SignupRequest" } },
+          },
+        },
+        responses: {
+          "201": {
+            description: "User registered successfully",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/AuthResponse" } },
+            },
+          },
+          "400": { $ref: "#/components/responses/ValidationError" },
+          "409": { description: "User already exists" },
+        },
+      },
+    },
+    "/api/auth/login": {
+      post: {
+        summary: "Login with email & password",
+        tags: ["Auth"],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/LoginRequest" } },
+          },
+        },
+        responses: {
+          "200": {
+            description: "Login successful",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/AuthResponse" } },
+            },
+          },
+          "401": { description: "Invalid credentials" },
+        },
+      },
+    },
+    "/api/auth/refresh-token": {
+      post: {
+        summary: "Refresh JWT tokens",
+        tags: ["Auth"],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/RefreshTokenRequest" } },
+          },
+        },
+        responses: {
+          "200": {
+            description: "Token refreshed",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object" as const,
+                  properties: { tokens: { $ref: "#/components/schemas/TokenPair" } },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    "/api/auth/logout": {
+      post: {
+        summary: "Logout (discard tokens)",
+        description:
+          "Stateless logout. Client must discard access and refresh tokens after calling this endpoint.",
+        tags: ["Auth"],
+        security: [{ BearerAuth: [] }],
+        responses: {
+          "200": {
+            description: "Logged out successfully",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object" as const,
+                  properties: {
+                    success: { type: "boolean" as const, example: true },
+                    message: {
+                      type: "string" as const,
+                      example: "Logged out successfully. Please discard your tokens.",
+                    },
+                  },
+                },
+              },
+            },
+          },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+        },
+      },
+    },
+    "/api/auth/me": {
+      get: {
+        summary: "Get current authenticated user",
+        tags: ["Auth"],
+        security: [{ BearerAuth: [] }],
+        responses: {
+          "200": {
+            description: "Current user info",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/CurrentUser" } },
+            },
+          },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+        },
+      },
+    },
+
+    // ── Business ─────────────────────────────────────────
+    "/api/business/profile": {
+      get: {
+        summary: "Get business profile",
+        tags: ["Business"],
+        security: [{ BearerAuth: [] }],
+        responses: {
+          "200": {
+            description: "Business profile",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/BusinessProfile" } },
+            },
+          },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+        },
+      },
+      put: {
+        summary: "Update business profile",
+        description: "Requires OWNER role",
+        tags: ["Business"],
+        security: [{ BearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/UpdateBusinessProfile" } },
+          },
+        },
+        responses: {
+          "200": { description: "Profile updated" },
+          "400": { $ref: "#/components/responses/ValidationError" },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+          "403": { $ref: "#/components/responses/Forbidden" },
+        },
+      },
+    },
+    "/api/business/users": {
+      get: {
+        summary: "List business users",
+        tags: ["Business"],
+        security: [{ BearerAuth: [] }],
+        responses: {
+          "200": { description: "List of business users" },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+        },
+      },
+    },
+    "/api/business/dashboard": {
+      get: {
+        summary: "Get business dashboard metrics",
+        tags: ["Business"],
+        security: [{ BearerAuth: [] }],
+        responses: {
+          "200": { description: "Dashboard metrics" },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+        },
+      },
+    },
+
+    // ── Products ─────────────────────────────────────────
+    "/api/products": {
+      post: {
+        summary: "Create a new product",
+        tags: ["Products"],
+        security: [{ BearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/CreateProduct" } },
+          },
+        },
+        responses: {
+          "201": {
+            description: "Product created",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/Product" } } },
+          },
+          "400": { $ref: "#/components/responses/ValidationError" },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+        },
+      },
+      get: {
+        summary: "List all products",
+        tags: ["Products"],
+        security: [{ BearerAuth: [] }],
+        responses: {
+          "200": {
+            description: "List of products",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object" as const,
+                  properties: {
+                    products: {
+                      type: "array" as const,
+                      items: { $ref: "#/components/schemas/Product" },
+                    },
+                    count: { type: "integer" as const },
+                  },
+                },
+              },
+            },
+          },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+        },
+      },
+    },
+    "/api/products/{productId}": {
+      get: {
+        summary: "Get product by ID",
+        tags: ["Products"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "productId",
+            in: "path" as const,
+            required: true,
+            schema: { type: "integer" as const },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Product details",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/Product" } } },
+          },
+          "404": { $ref: "#/components/responses/NotFound" },
+        },
+      },
+      put: {
+        summary: "Update product",
+        tags: ["Products"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "productId",
+            in: "path" as const,
+            required: true,
+            schema: { type: "integer" as const },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/CreateProduct" } },
+          },
+        },
+        responses: {
+          "200": { description: "Product updated" },
+          "404": { $ref: "#/components/responses/NotFound" },
+        },
+      },
+      delete: {
+        summary: "Delete product (soft delete)",
+        description: "Requires OWNER role",
+        tags: ["Products"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "productId",
+            in: "path" as const,
+            required: true,
+            schema: { type: "integer" as const },
+          },
+        ],
+        responses: {
+          "200": { description: "Product deleted" },
+          "403": { $ref: "#/components/responses/Forbidden" },
+          "404": { $ref: "#/components/responses/NotFound" },
+        },
+      },
+    },
+    "/api/products/stock/report": {
+      get: {
+        summary: "Get stock report for all products",
+        tags: ["Products"],
+        security: [{ BearerAuth: [] }],
+        responses: {
+          "200": { description: "Stock report" },
+        },
+      },
+    },
+    "/api/products/{productId}/adjust-stock": {
+      post: {
+        summary: "Adjust stock for a product",
+        tags: ["Products"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "productId",
+            in: "path" as const,
+            required: true,
+            schema: { type: "integer" as const },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/StockAdjustment" } },
+          },
+        },
+        responses: {
+          "201": { description: "Stock adjusted" },
+          "404": { $ref: "#/components/responses/NotFound" },
+        },
+      },
+    },
+    "/api/products/{productId}/ledger": {
+      get: {
+        summary: "Get stock ledger for a product",
+        tags: ["Products"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "productId",
+            in: "path" as const,
+            required: true,
+            schema: { type: "integer" as const },
+          },
+        ],
+        responses: {
+          "200": { description: "Stock ledger entries" },
+        },
+      },
+    },
+
+    // ── Parties ──────────────────────────────────────────
+    "/api/parties": {
+      post: {
+        summary: "Create a new party (customer/supplier)",
+        tags: ["Parties"],
+        security: [{ BearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { $ref: "#/components/schemas/CreateParty" } } },
+        },
+        responses: {
+          "201": {
+            description: "Party created",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/Party" } } },
+          },
+          "400": { $ref: "#/components/responses/ValidationError" },
+        },
+      },
+      get: {
+        summary: "List all parties",
+        tags: ["Parties"],
+        security: [{ BearerAuth: [] }],
+        responses: {
+          "200": {
+            description: "List of parties",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object" as const,
+                  properties: {
+                    parties: {
+                      type: "array" as const,
+                      items: { $ref: "#/components/schemas/Party" },
+                    },
+                    count: { type: "integer" as const },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    "/api/parties/{partyId}": {
+      get: {
+        summary: "Get party by ID",
+        tags: ["Parties"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "partyId",
+            in: "path" as const,
+            required: true,
+            schema: { type: "integer" as const },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Party details",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/Party" } } },
+          },
+          "404": { $ref: "#/components/responses/NotFound" },
+        },
+      },
+      put: {
+        summary: "Update party",
+        tags: ["Parties"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "partyId",
+            in: "path" as const,
+            required: true,
+            schema: { type: "integer" as const },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { $ref: "#/components/schemas/CreateParty" } } },
+        },
+        responses: {
+          "200": { description: "Party updated" },
+          "404": { $ref: "#/components/responses/NotFound" },
+        },
+      },
+      delete: {
+        summary: "Delete party (soft delete)",
+        description: "Requires OWNER role",
+        tags: ["Parties"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "partyId",
+            in: "path" as const,
+            required: true,
+            schema: { type: "integer" as const },
+          },
+        ],
+        responses: {
+          "200": { description: "Party deleted" },
+          "403": { $ref: "#/components/responses/Forbidden" },
+          "404": { $ref: "#/components/responses/NotFound" },
+        },
+      },
+    },
+
+    // ── Invoices ─────────────────────────────────────────
+    "/api/invoices": {
+      post: {
+        summary: "Create a new invoice",
+        tags: ["Invoices"],
+        security: [{ BearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/CreateInvoice" } },
+          },
+        },
+        responses: {
+          "201": {
+            description: "Invoice created",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/Invoice" } } },
+          },
+          "400": { $ref: "#/components/responses/ValidationError" },
+          "404": { description: "Party or product not found" },
+        },
+      },
+      get: {
+        summary: "List invoices with optional filters",
+        tags: ["Invoices"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "status",
+            in: "query" as const,
+            schema: { type: "string" as const, enum: ["DRAFT", "FINAL", "CANCELLED"] },
+          },
+          {
+            name: "startDate",
+            in: "query" as const,
+            schema: { type: "string" as const, format: "date" },
+          },
+          {
+            name: "endDate",
+            in: "query" as const,
+            schema: { type: "string" as const, format: "date" },
+          },
+          { name: "page", in: "query" as const, schema: { type: "integer" as const, default: 1 } },
+          {
+            name: "pageSize",
+            in: "query" as const,
+            schema: { type: "integer" as const, default: 20 },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Paginated list of invoices",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object" as const,
+                  properties: {
+                    invoices: {
+                      type: "array" as const,
+                      items: { $ref: "#/components/schemas/Invoice" },
+                    },
+                    page: { type: "integer" as const },
+                    pageSize: { type: "integer" as const },
+                    count: { type: "integer" as const },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    "/api/invoices/{invoiceId}": {
+      get: {
+        summary: "Get invoice with items & payments",
+        tags: ["Invoices"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "invoiceId",
+            in: "path" as const,
+            required: true,
+            schema: { type: "integer" as const },
+          },
+        ],
+        responses: {
+          "200": { description: "Invoice with items and payments" },
+          "404": { $ref: "#/components/responses/NotFound" },
+        },
+      },
+      put: {
+        summary: "Update a draft invoice",
+        description:
+          "Only DRAFT invoices can be updated. Finalized invoices are immutable — use credit notes instead.",
+        tags: ["Invoices"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "invoiceId",
+            in: "path" as const,
+            required: true,
+            schema: { type: "integer" as const },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/UpdateInvoice" } },
+          },
+        },
+        responses: {
+          "200": {
+            description: "Invoice updated",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Invoice" } },
+            },
+          },
+          "400": { description: "Cannot update finalized invoice" },
+          "404": { $ref: "#/components/responses/NotFound" },
+        },
+      },
+      delete: {
+        summary: "Cancel/delete an invoice",
+        description:
+          "Requires OWNER role. DRAFT invoices are cancelled directly. FINAL invoices cannot be deleted — issue a credit note instead.",
+        tags: ["Invoices"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "invoiceId",
+            in: "path" as const,
+            required: true,
+            schema: { type: "integer" as const },
+          },
+        ],
+        responses: {
+          "200": { description: "Invoice cancelled" },
+          "403": { $ref: "#/components/responses/Forbidden" },
+          "404": { $ref: "#/components/responses/NotFound" },
+          "409": { description: "Cannot cancel finalized invoice — use credit notes" },
+        },
+      },
+    },
+    "/api/invoices/{invoiceId}/finalize": {
+      post: {
+        summary: "Finalize a draft invoice",
+        description:
+          "Requires OWNER role. Changes status to FINAL, deducts stock, and makes the invoice immutable.",
+        tags: ["Invoices"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "invoiceId",
+            in: "path" as const,
+            required: true,
+            schema: { type: "integer" as const },
+          },
+        ],
+        responses: {
+          "200": { description: "Invoice finalized" },
+          "403": { $ref: "#/components/responses/Forbidden" },
+          "404": { $ref: "#/components/responses/NotFound" },
+          "409": { description: "Only draft invoices can be finalized" },
+        },
+      },
+    },
+    "/api/invoices/{invoiceId}/payments": {
+      post: {
+        summary: "Record a payment against an invoice",
+        tags: ["Invoices"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "invoiceId",
+            in: "path" as const,
+            required: true,
+            schema: { type: "integer" as const },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/RecordPayment" } },
+          },
+        },
+        responses: {
+          "201": {
+            description: "Payment recorded",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/Payment" } } },
+          },
+          "404": { $ref: "#/components/responses/NotFound" },
+          "409": { description: "Cannot pay on cancelled invoice" },
+        },
+      },
+    },
+
+    // ── Tax Reports ──────────────────────────────────────
+    "/api/tax/gst-summary": {
+      get: {
+        summary: "Get GST summary for a date range",
+        tags: ["Tax"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "startDate",
+            in: "query" as const,
+            required: true,
+            schema: { type: "string" as const, format: "date" },
+          },
+          {
+            name: "endDate",
+            in: "query" as const,
+            required: true,
+            schema: { type: "string" as const, format: "date" },
+          },
+        ],
+        responses: { "200": { description: "GST summary report" } },
+      },
+    },
+    "/api/tax/itemized-report": {
+      get: {
+        summary: "Get itemized GST report",
+        tags: ["Tax"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "startDate",
+            in: "query" as const,
+            required: true,
+            schema: { type: "string" as const, format: "date" },
+          },
+          {
+            name: "endDate",
+            in: "query" as const,
+            required: true,
+            schema: { type: "string" as const, format: "date" },
+          },
+        ],
+        responses: { "200": { description: "Itemized GST report" } },
+      },
+    },
+
+    // ── Business Reports ─────────────────────────────────
+    "/api/reports/sales": {
+      get: {
+        summary: "Get sales report for a date range",
+        tags: ["Reports"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "startDate",
+            in: "query" as const,
+            required: true,
+            schema: { type: "string" as const, format: "date" },
+          },
+          {
+            name: "endDate",
+            in: "query" as const,
+            required: true,
+            schema: { type: "string" as const, format: "date" },
+          },
+        ],
+        responses: { "200": { description: "Sales report" } },
+      },
+    },
+    "/api/reports/party-outstanding": {
+      get: {
+        summary: "Get outstanding balances per party",
+        tags: ["Reports"],
+        security: [{ BearerAuth: [] }],
+        responses: { "200": { description: "Party outstanding balances" } },
+      },
+    },
+    "/api/reports/product-sales": {
+      get: {
+        summary: "Get product-wise sales report",
+        tags: ["Reports"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "startDate",
+            in: "query" as const,
+            required: true,
+            schema: { type: "string" as const, format: "date" },
+          },
+          {
+            name: "endDate",
+            in: "query" as const,
+            required: true,
+            schema: { type: "string" as const, format: "date" },
+          },
+        ],
+        responses: { "200": { description: "Product sales report" } },
+      },
+    },
+
+    // ── Subscriptions ────────────────────────────────────
+    "/api/subscriptions/plans": {
+      get: {
+        summary: "List available subscription plans",
+        tags: ["Subscriptions"],
+        security: [{ BearerAuth: [] }],
+        responses: {
+          "200": {
+            description: "Available plans",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object" as const,
+                  properties: {
+                    plans: {
+                      type: "array" as const,
+                      items: { $ref: "#/components/schemas/SubscriptionPlan" },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    "/api/subscriptions/current": {
+      get: {
+        summary: "Get current business subscription",
+        tags: ["Subscriptions"],
+        security: [{ BearerAuth: [] }],
+        responses: { "200": { description: "Current subscription" } },
+      },
+    },
+    "/api/subscriptions": {
+      post: {
+        summary: "Subscribe to a plan",
+        description: "Requires OWNER role",
+        tags: ["Subscriptions"],
+        security: [{ BearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/CreateSubscription" } },
+          },
+        },
+        responses: {
+          "201": { description: "Subscription created" },
+          "403": { $ref: "#/components/responses/Forbidden" },
+          "404": { description: "Plan not found" },
+        },
+      },
+    },
+
+    // ── Credit Notes ─────────────────────────────────────
+    "/api/credit-notes": {
+      post: {
+        summary: "Create a credit note",
+        description:
+          "Issue a credit note against a finalized invoice. The total credit notes for an invoice cannot exceed its total amount.",
+        tags: ["Credit Notes"],
+        security: [{ BearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/CreateCreditNote" } },
+          },
+        },
+        responses: {
+          "201": {
+            description: "Credit note created",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/CreditNote" } },
+            },
+          },
+          "400": {
+            description: "Validation error (invoice not finalized, amount exceeds total, etc.)",
+          },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+          "404": { description: "Invoice not found" },
+        },
+      },
+      get: {
+        summary: "List credit notes",
+        description: "Optionally filter by invoiceId",
+        tags: ["Credit Notes"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "invoiceId",
+            in: "query" as const,
+            schema: { type: "integer" as const },
+            description: "Filter credit notes by invoice",
+          },
+        ],
+        responses: {
+          "200": {
+            description: "List of credit notes",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object" as const,
+                  properties: {
+                    creditNotes: {
+                      type: "array" as const,
+                      items: { $ref: "#/components/schemas/CreditNote" },
+                    },
+                    count: { type: "integer" as const },
+                  },
+                },
+              },
+            },
+          },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+        },
+      },
+    },
+    "/api/credit-notes/{creditNoteId}": {
+      get: {
+        summary: "Get credit note by ID",
+        tags: ["Credit Notes"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "creditNoteId",
+            in: "path" as const,
+            required: true,
+            schema: { type: "integer" as const },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Credit note details",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/CreditNote" } },
+            },
+          },
+          "404": { $ref: "#/components/responses/NotFound" },
+        },
+      },
+      delete: {
+        summary: "Delete a draft credit note",
+        description: "Requires OWNER role. Only DRAFT credit notes can be deleted.",
+        tags: ["Credit Notes"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "creditNoteId",
+            in: "path" as const,
+            required: true,
+            schema: { type: "integer" as const },
+          },
+        ],
+        responses: {
+          "200": { description: "Credit note deleted" },
+          "400": { description: "Cannot delete finalized credit note" },
+          "403": { $ref: "#/components/responses/Forbidden" },
+          "404": { $ref: "#/components/responses/NotFound" },
+        },
+      },
+    },
+    "/api/credit-notes/{creditNoteId}/finalize": {
+      post: {
+        summary: "Finalize a credit note",
+        description:
+          "Requires OWNER role. Locks the credit note. Re-validates that total credited amount does not exceed invoice total.",
+        tags: ["Credit Notes"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "creditNoteId",
+            in: "path" as const,
+            required: true,
+            schema: { type: "integer" as const },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Credit note finalized",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/CreditNote" } },
+            },
+          },
+          "400": { description: "Already finalized or amount exceeds invoice total" },
+          "403": { $ref: "#/components/responses/Forbidden" },
+          "404": { $ref: "#/components/responses/NotFound" },
+        },
+      },
+    },
+
+    // ── Audit Logs ───────────────────────────────────────
+    "/api/audit": {
+      get: {
+        summary: "List audit logs (paginated)",
+        description: "Requires OWNER role",
+        tags: ["Audit"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          { name: "page", in: "query" as const, schema: { type: "integer" as const, default: 1 } },
+          {
+            name: "pageSize",
+            in: "query" as const,
+            schema: { type: "integer" as const, default: 20 },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Paginated audit logs",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object" as const,
+                  properties: {
+                    logs: {
+                      type: "array" as const,
+                      items: { $ref: "#/components/schemas/AuditLog" },
+                    },
+                    count: { type: "integer" as const },
+                  },
+                },
+              },
+            },
+          },
+          "403": { $ref: "#/components/responses/Forbidden" },
+        },
+      },
+    },
+    "/api/audit/by-action": {
+      get: {
+        summary: "Filter audit logs by action type",
+        description: "Requires OWNER role",
+        tags: ["Audit"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "action",
+            in: "query" as const,
+            required: true,
+            schema: {
+              type: "string" as const,
+              enum: ["CREATE", "UPDATE", "DELETE", "FINALIZE", "CANCEL"],
+            },
+          },
+        ],
+        responses: {
+          "200": { description: "Filtered audit logs" },
+          "403": { $ref: "#/components/responses/Forbidden" },
+        },
+      },
+    },
+    "/api/audit/{resourceType}/{resourceId}": {
+      get: {
+        summary: "Get audit logs for a specific resource",
+        description: "Requires OWNER role",
+        tags: ["Audit"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "resourceType",
+            in: "path" as const,
+            required: true,
+            schema: { type: "string" as const },
+          },
+          {
+            name: "resourceId",
+            in: "path" as const,
+            required: true,
+            schema: { type: "integer" as const },
+          },
+        ],
+        responses: {
+          "200": { description: "Resource audit logs" },
+          "403": { $ref: "#/components/responses/Forbidden" },
+        },
+      },
+    },
+  },
+};
+
+export default swaggerDefinition;

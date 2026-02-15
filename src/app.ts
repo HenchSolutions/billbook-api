@@ -1,0 +1,55 @@
+import cors from "cors";
+import express, { Express } from "express";
+import helmet from "helmet";
+import swaggerUi from "swagger-ui-express";
+import { config } from "./config";
+import { RATE_LIMIT, UPLOAD } from "./constants";
+import { errorHandler } from "./middleware/error";
+import { rateLimit } from "./middleware/rateLimit";
+import apiRoutes from "./routers";
+import swaggerDocument from "./swagger";
+
+export const createApp = (): Express => {
+  const app: Express = express();
+
+  // Security headers
+  app.use(helmet());
+
+  // CORS — restrict origins in production
+  const corsOptions: cors.CorsOptions = config.isDev
+    ? {}
+    : {
+        origin: process.env.ALLOWED_ORIGINS
+          ? process.env.ALLOWED_ORIGINS.split(",").map((o) => o.trim())
+          : [],
+        methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allowedHeaders: ["Content-Type", "Authorization"],
+        credentials: true,
+      };
+  app.use(cors(corsOptions));
+
+  // Body parsing middleware
+  app.use(express.json({ limit: UPLOAD.MAX_SIZE }));
+  app.use(express.urlencoded({ limit: UPLOAD.MAX_SIZE, extended: true }));
+
+  // Rate limiting
+  app.use(rateLimit(RATE_LIMIT.WINDOW_MS, RATE_LIMIT.MAX_REQUESTS));
+
+  // Swagger API docs
+  app.use(
+    "/api/docs",
+    swaggerUi.serve,
+    swaggerUi.setup(swaggerDocument, {
+      customCss: ".swagger-ui .topbar { display: none }",
+      customSiteTitle: "BillBook API Documentation",
+    })
+  );
+
+  // API routes
+  app.use("/api", apiRoutes);
+
+  // Global error handler (must be last)
+  app.use(errorHandler);
+
+  return app;
+};
