@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
 import { toCreditNoteResponseDto } from "../../dtos";
-import { getBusinessId, getUserId } from "../../utils/request.helpers";
+import { getBusinessId, getUserId, getUser } from "../../utils/request.helpers";
 import { ResponseHelper } from "../../utils/response.helper";
 import { CreditNoteSchema } from "../../utils/validation";
 import { creditNoteService } from "./service";
@@ -14,7 +14,9 @@ export class CreditNoteController {
       getUserId(req),
       validated.invoiceId,
       validated.amount,
-      validated.reason
+      validated.reason,
+      validated.affectsInventory,
+      getUser(req).role
     );
 
     return ResponseHelper.created(
@@ -59,7 +61,8 @@ export class CreditNoteController {
     const finalized = await creditNoteService.finalizeCreditNote(
       parseInt(creditNoteId),
       getBusinessId(req),
-      getUserId(req)
+      getUserId(req),
+      getUser(req).role
     );
     return ResponseHelper.success(
       res,
@@ -73,7 +76,8 @@ export class CreditNoteController {
     const deleted = await creditNoteService.deleteCreditNote(
       parseInt(creditNoteId),
       getBusinessId(req),
-      getUserId(req)
+      getUserId(req),
+      getUser(req).role
     );
     return ResponseHelper.success(
       res,

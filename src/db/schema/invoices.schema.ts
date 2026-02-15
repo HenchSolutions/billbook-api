@@ -29,6 +29,9 @@ export const invoices = pgTable(
     invoice_number: varchar("invoice_number", { length: 50 }).notNull(),
     invoice_date: timestamp("invoice_date").notNull(),
     due_date: timestamp("due_date"),
+    // Financial year derived from business.financialYearStart + invoiceDate.
+    // Format: "2025-2026". Ensures invoice numbering is unique per (business_id, financial_year).
+    financial_year: varchar("financial_year", { length: 9 }),
     status: varchar("status", { length: 20 }).default("DRAFT").notNull(),
     sub_total: decimal("sub_total", { precision: 15, scale: 2 }).notNull(),
     discount_amount: decimal("discount_amount", { precision: 15, scale: 2 }).default("0"),
@@ -42,6 +45,7 @@ export const invoices = pgTable(
     notes: text("notes"),
     storage_path: varchar("storage_path", { length: 255 }),
     is_deleted: boolean("is_deleted").default(false).notNull(),
+    deleted_at: timestamp("deleted_at"),
     created_by: integer("created_by").references(() => users.id),
     finalized_at: timestamp("finalized_at"),
     created_at: timestamp("created_at").defaultNow().notNull(),
@@ -50,8 +54,11 @@ export const invoices = pgTable(
   (table) => ({
     businessIdx: index("idx_invoices_business_id").on(table.business_id),
     partyIdx: index("idx_invoices_party_id").on(table.party_id),
-    invoiceNumberIdx: unique("uq_invoices_business_invoice_number").on(
+    // Invoice numbering is unique per (business_id, financial_year) to allow
+    // number resets across financial years without collisions.
+    invoiceNumberIdx: unique("uq_invoices_business_fy_invoice_number").on(
       table.business_id,
+      table.financial_year,
       table.invoice_number
     ),
     statusIdx: index("idx_invoices_status").on(table.status),
@@ -161,7 +168,11 @@ export const creditNotes = pgTable(
     amount: decimal("amount", { precision: 15, scale: 2 }).notNull(),
     reason: text("reason"),
     status: varchar("status", { length: 20 }).default("DRAFT").notNull(),
+    // Flag to indicate if this credit note should reverse inventory. Default false in v1;
+    // preserved for future behavior without breaking existing APIs.
+    affects_inventory: boolean("affects_inventory").default(false).notNull(),
     is_deleted: boolean("is_deleted").default(false).notNull(),
+    deleted_at: timestamp("deleted_at"),
     created_by: integer("created_by").references(() => users.id),
     created_at: timestamp("created_at").defaultNow().notNull(),
     updated_at: timestamp("updated_at").defaultNow().notNull(),

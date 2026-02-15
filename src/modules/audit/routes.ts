@@ -1,12 +1,12 @@
 import { Router } from "express";
-import { authenticateUser, authorizeRole } from "../../middleware/auth";
+import { authenticateUser, authorizeRole, enforceBusinessScope } from "../../middleware/auth";
 import { asyncHandler } from "../../middleware/error";
 import { auditController } from "./controller";
 
 const router = Router();
 
-// All routes require authentication + OWNER only
-router.use(authenticateUser, authorizeRole("OWNER"));
+// All routes require authentication + business scope + OWNER only
+router.use(authenticateUser, enforceBusinessScope, authorizeRole("OWNER"));
 
 /**
  * GET /audit

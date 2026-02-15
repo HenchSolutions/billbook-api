@@ -15,6 +15,20 @@
       "when": 1771167771328,
       "tag": "0001_short_firelord",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1771183789345,
+      "tag": "0002_goofy_mephisto",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1771187075112,
+      "tag": "0003_cynical_beyonder",
+      "breakpoints": true
     }
   ]
 }

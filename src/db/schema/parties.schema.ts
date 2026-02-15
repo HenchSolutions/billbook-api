@@ -31,6 +31,7 @@ export const parties = pgTable(
     postal_code: varchar("postal_code", { length: 10 }),
     opening_balance: decimal("opening_balance", { precision: 15, scale: 2 }).default("0"),
     is_deleted: boolean("is_deleted").default(false).notNull(),
+    deleted_at: timestamp("deleted_at"),
     created_at: timestamp("created_at").defaultNow().notNull(),
     updated_at: timestamp("updated_at").defaultNow().notNull(),
   },

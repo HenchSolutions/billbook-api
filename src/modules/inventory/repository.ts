@@ -12,6 +12,10 @@ export class ProductRepository extends BaseRepository<typeof products> {
     return eq(products.is_deleted, false);
   }
 
+  /**
+   * WHY: All price/rate params are strings — money never touches JS number.
+   * Zod enforces string-only at the API boundary.
+   */
   async createProduct(
     data: {
       businessId: number;
@@ -21,11 +25,11 @@ export class ProductRepository extends BaseRepository<typeof products> {
       sacCode?: string;
       unit?: string;
       description?: string;
-      sellingPrice?: number;
-      purchasePrice?: number;
-      cgstRate?: number;
-      sgstRate?: number;
-      igstRate?: number;
+      sellingPrice?: string;
+      purchasePrice?: string;
+      cgstRate?: string;
+      sgstRate?: string;
+      igstRate?: string;
     },
     tx?: DrizzleTx
   ) {
@@ -38,11 +42,11 @@ export class ProductRepository extends BaseRepository<typeof products> {
         sac_code: data.sacCode,
         unit: data.unit || "nos",
         description: data.description,
-        selling_price: data.sellingPrice ? data.sellingPrice.toString() : null,
-        purchase_price: data.purchasePrice ? data.purchasePrice.toString() : null,
-        cgst_rate: data.cgstRate ? data.cgstRate.toString() : "0",
-        sgst_rate: data.sgstRate ? data.sgstRate.toString() : "0",
-        igst_rate: data.igstRate ? data.igstRate.toString() : "0",
+        selling_price: data.sellingPrice ?? null,
+        purchase_price: data.purchasePrice ?? null,
+        cgst_rate: data.cgstRate ?? "0",
+        sgst_rate: data.sgstRate ?? "0",
+        igst_rate: data.igstRate ?? "0",
         is_deleted: false,
       },
       tx
@@ -63,7 +67,11 @@ export class ProductRepository extends BaseRepository<typeof products> {
   }
 
   async deleteProduct(id: number, tx?: DrizzleTx) {
-    return this.update(id, { is_deleted: true, updated_at: new Date() }, tx);
+    return this.update(
+      id,
+      { is_deleted: true, deleted_at: new Date(), updated_at: new Date() },
+      tx
+    );
   }
 
   async getCurrentStock(productId: number): Promise<number> {
@@ -106,6 +114,7 @@ export class ProductRepository extends BaseRepository<typeof products> {
       referenceId?: number;
       referenceType?: string;
       notes?: string;
+      createdBy?: number;
     },
     tx?: DrizzleTx
   ) {
@@ -120,6 +129,7 @@ export class ProductRepository extends BaseRepository<typeof products> {
         reference_id: data.referenceId,
         reference_type: data.referenceType,
         notes: data.notes,
+        created_by: data.createdBy,
       })
       .returning();
 

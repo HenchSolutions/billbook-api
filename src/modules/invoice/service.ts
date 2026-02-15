@@ -7,6 +7,16 @@ import {
   IInvoiceListFilters,
   ITaxBreakdown,
 } from "../../interfaces";
+import {
+  moneyAdd,
+  moneySubtract,
+  moneyMultiply,
+  moneyPercent,
+  moneySum,
+  moneyNegate,
+  moneyCompare,
+  toMoneyString,
+} from "../../utils/money";
 import { auditService } from "../audit/service";
 import { businessRepository } from "../business/repository";
 import { productRepository } from "../inventory/repository";
@@ -15,6 +25,21 @@ import { subscriptionService } from "../subscription/service";
 import { invoiceRepository } from "./repository";
 
 export class InvoiceService {
+  /**
+   * Derive the financial year string from the invoice date and the business's
+   * configured FY start month. E.g. if FY starts in April (month 4) and the
+   * invoice date is 2025-06-15, the FY is "2025-2026".
+   * If the invoice date is 2026-02-10 (before April), the FY is "2025-2026".
+   */
+  private computeFinancialYear(invoiceDate: Date, fyStartMonth: number): string {
+    const month = invoiceDate.getMonth() + 1; // 1-based
+    const year = invoiceDate.getFullYear();
+    if (month >= fyStartMonth) {
+      return `${year}-${year + 1}`;
+    }
+    return `${year - 1}-${year}`;
+  }
+
   private async getOwnedInvoice(invoiceId: number, businessId: number) {
     const invoice = await invoiceRepository.findOne([
       eq(invoices.id, invoiceId),
@@ -27,9 +52,10 @@ export class InvoiceService {
   /**
    * Calculate tax based on business state, party state, and product tax rates
    * GST Logic: Same state = SGST + CGST, Different state = IGST
+   * WHY: All arithmetic uses money utility to avoid float precision loss.
    */
   private calculateTax(
-    lineAmount: number,
+    lineAmount: string,
     business: { state: string | null },
     party: { state: string | null },
     product: { cgst_rate: string | null; sgst_rate: string | null; igst_rate: string | null }
@@ -39,25 +65,25 @@ export class InvoiceService {
     const isSameState = !!(businessState && partyState && businessState === partyState);
 
     if (isSameState) {
-      const cgstRate = parseFloat(product.cgst_rate ?? "0");
-      const sgstRate = parseFloat(product.sgst_rate ?? "0");
+      const cgstRate = toMoneyString(product.cgst_rate);
+      const sgstRate = toMoneyString(product.sgst_rate);
       return {
-        cgstRate: cgstRate.toString(),
-        sgstRate: sgstRate.toString(),
+        cgstRate,
+        sgstRate,
         igstRate: "0",
-        cgstAmount: ((lineAmount * cgstRate) / 100).toFixed(2),
-        sgstAmount: ((lineAmount * sgstRate) / 100).toFixed(2),
+        cgstAmount: moneyPercent(lineAmount, cgstRate),
+        sgstAmount: moneyPercent(lineAmount, sgstRate),
         igstAmount: "0.00",
       };
     } else {
-      const igstRate = parseFloat(product.igst_rate ?? "0");
+      const igstRate = toMoneyString(product.igst_rate);
       return {
         cgstRate: "0",
         sgstRate: "0",
-        igstRate: igstRate.toString(),
+        igstRate,
         cgstAmount: "0.00",
         sgstAmount: "0.00",
-        igstAmount: ((lineAmount * igstRate) / 100).toFixed(2),
+        igstAmount: moneyPercent(lineAmount, igstRate),
       };
     }
   }
@@ -71,7 +97,8 @@ export class InvoiceService {
     discountAmount: string | undefined,
     discountPercent: string | undefined,
     notes: string | undefined,
-    createdBy: number
+    createdBy: number,
+    actorRole?: string
   ) {
     // Check subscription invoice limit
     try {
@@ -101,11 +128,14 @@ export class InvoiceService {
       });
     }
 
-    // Generate invoice number
-    const invoiceNumber = await invoiceRepository.getNextInvoiceNumber(businessId);
+    // Generate financial-year-scoped invoice number.
+    const financialYear = this.computeFinancialYear(
+      new Date(invoiceDate),
+      business.financial_year_start
+    );
+    const invoiceNumber = await invoiceRepository.getNextInvoiceNumber(businessId, financialYear);
 
-    // Calculate line totals and taxes
-    let subTotal = 0;
+    // Calculate line totals and taxes using decimal-safe money math
     const lineItems: IInvoiceLineItem[] = [];
 
     for (const item of items) {
@@ -116,12 +146,12 @@ export class InvoiceService {
         });
       }
 
-      const quantity = item.quantity;
-      const unitPrice = parseFloat(item.unitPrice);
-      const itemDiscount = item.discountPercent ?? 0;
-
-      const lineTotal = (quantity * unitPrice * (100 - itemDiscount)) / 100;
-      subTotal += lineTotal;
+      const itemDiscountPct = item.discountPercent ?? "0";
+      // lineTotal = quantity * unitPrice * (100 - discountPercent) / 100
+      const grossAmount = moneyMultiply(item.unitPrice, item.quantity);
+      const discountFraction = moneySubtract("100.00", toMoneyString(itemDiscountPct));
+      const lineTotal = moneyPercent(grossAmount, discountFraction);
+      const itemDiscountAmount = moneySubtract(grossAmount, lineTotal);
 
       const tax = this.calculateTax(lineTotal, business, party, product);
 
@@ -132,32 +162,30 @@ export class InvoiceService {
           hsn_code: product.hsn_code,
           sac_code: product.sac_code,
         },
-        quantity: item.quantity.toString(),
+        quantity: item.quantity,
         unitPrice: item.unitPrice,
-        discountPercent: (item.discountPercent ?? 0).toString(),
-        discountAmount: ((quantity * unitPrice * itemDiscount) / 100).toFixed(2),
-        lineTotal: lineTotal.toFixed(2),
+        discountPercent: itemDiscountPct,
+        discountAmount: itemDiscountAmount,
+        lineTotal,
         tax,
       });
     }
 
+    const subTotal = moneySum(lineItems.map((li) => li.lineTotal));
+
     // Apply invoice-level discount
-    const finalSubTotal =
-      (subTotal * (100 - (discountPercent ? parseFloat(discountPercent) : 0))) / 100 -
-      (discountAmount ? parseFloat(discountAmount) : 0);
+    const invDiscountPct = discountPercent || "0";
+    const invDiscountAmt = discountAmount || "0";
+    const afterPercentDiscount = moneySubtract(subTotal, moneyPercent(subTotal, invDiscountPct));
+    const finalSubTotal = moneySubtract(afterPercentDiscount, invDiscountAmt);
 
     // Calculate total tax across all items
-    let totalCgst = 0;
-    let totalSgst = 0;
-    let totalIgst = 0;
+    const totalCgst = moneySum(lineItems.map((li) => li.tax.cgstAmount));
+    const totalSgst = moneySum(lineItems.map((li) => li.tax.sgstAmount));
+    const totalIgst = moneySum(lineItems.map((li) => li.tax.igstAmount));
+    const totalTax = moneyAdd(moneyAdd(totalCgst, totalSgst), totalIgst);
 
-    lineItems.forEach((li) => {
-      totalCgst += parseFloat(li.tax.cgstAmount);
-      totalSgst += parseFloat(li.tax.sgstAmount);
-      totalIgst += parseFloat(li.tax.igstAmount);
-    });
-
-    const totalAmount = (finalSubTotal + totalCgst + totalSgst + totalIgst).toFixed(2);
+    const totalAmount = moneyAdd(finalSubTotal, totalTax);
 
     // Use transaction for atomicity
     const invoice = await invoiceRepository.transaction(async (tx) => {
@@ -169,14 +197,15 @@ export class InvoiceService {
           invoice_number: invoiceNumber,
           invoice_date: new Date(invoiceDate),
           due_date: dueDate ? new Date(dueDate) : null,
+          financial_year: financialYear,
           status: "DRAFT",
-          sub_total: finalSubTotal.toFixed(2),
-          discount_amount: discountAmount || "0",
-          discount_percent: discountPercent || "0",
-          cgst_amount: totalCgst.toFixed(2),
-          sgst_amount: totalSgst.toFixed(2),
-          igst_amount: totalIgst.toFixed(2),
-          total_tax: (totalCgst + totalSgst + totalIgst).toFixed(2),
+          sub_total: finalSubTotal,
+          discount_amount: invDiscountAmt,
+          discount_percent: invDiscountPct,
+          cgst_amount: totalCgst,
+          sgst_amount: totalSgst,
+          igst_amount: totalIgst,
+          total_tax: totalTax,
           total_amount: totalAmount,
           paid_amount: "0",
           notes: notes || null,
@@ -217,11 +246,19 @@ export class InvoiceService {
     }
 
     // Audit log
-    await auditService.logAction(businessId, createdBy, "CREATE", "INVOICE", invoice.id, {
-      invoiceNumber,
-      totalAmount,
-      partyId,
-    });
+    await auditService.logAction(
+      businessId,
+      createdBy,
+      "CREATE",
+      "INVOICE",
+      invoice.id,
+      {
+        invoiceNumber,
+        totalAmount,
+        partyId,
+      },
+      actorRole
+    );
 
     return invoice;
   }
@@ -239,13 +276,14 @@ export class InvoiceService {
   }
 
   async listInvoices(businessId: number, filters: IInvoiceListFilters = {}) {
-    return invoiceRepository.getInvoicesByBusiness(businessId, {
+    const result = await invoiceRepository.getInvoicesByBusiness(businessId, {
       status: filters.status,
       startDate: filters.startDate ? new Date(filters.startDate) : undefined,
       endDate: filters.endDate ? new Date(filters.endDate) : undefined,
       limit: filters.limit || 50,
       offset: filters.offset || 0,
     });
+    return result;
   }
 
   async updateInvoice(
@@ -259,7 +297,8 @@ export class InvoiceService {
       discountAmount?: string;
       discountPercent?: string;
     },
-    userId: number
+    userId: number,
+    actorRole?: string
   ) {
     const invoice = await this.getOwnedInvoice(invoiceId, businessId);
 
@@ -285,16 +324,58 @@ export class InvoiceService {
     if (updates.discountPercent !== undefined)
       updateData.discount_percent = updates.discountPercent;
 
+    // Recalculate totals when discount changes — uses decimal-safe money math
+    if (updates.discountAmount !== undefined || updates.discountPercent !== undefined) {
+      // Get items to compute original pre-discount sub_total
+      const invoiceDetail = await invoiceRepository.getInvoiceWithItems(invoiceId);
+      if (invoiceDetail?.items) {
+        const rawSubTotal = moneySum(invoiceDetail.items.map((item) => item.line_total));
+        const newDiscountPercent = updates.discountPercent ?? invoice.discount_percent ?? "0";
+        const newDiscountAmount = updates.discountAmount ?? invoice.discount_amount ?? "0";
+
+        const afterPercentDiscount = moneySubtract(
+          rawSubTotal,
+          moneyPercent(rawSubTotal, newDiscountPercent)
+        );
+        const finalSubTotal = moneySubtract(afterPercentDiscount, newDiscountAmount);
+
+        const totalTax = toMoneyString(invoice.total_tax);
+        const totalAmount = moneyAdd(finalSubTotal, totalTax);
+
+        updateData.sub_total = finalSubTotal;
+        updateData.total_amount = totalAmount;
+      }
+    }
+
     const result = await invoiceRepository.update(invoiceId, updateData);
     if (!result) throw new ApiError(404, "Invoice not found", { code: ErrorCode.NOT_FOUND });
 
-    await auditService.logAction(businessId, userId, "UPDATE", "INVOICE", invoiceId, updates);
+    await auditService.logAction(
+      businessId,
+      userId,
+      "UPDATE",
+      "INVOICE",
+      invoiceId,
+      updates,
+      actorRole
+    );
 
     return result;
   }
 
-  async finalizeInvoice(invoiceId: number, businessId: number, userId: number) {
+  /**
+   * Finalize an invoice. This is idempotent:
+   * - If the invoice is already FINAL, return it as-is (no error).
+   * - If the invoice is DRAFT, atomically set status=FINAL and deduct stock.
+   * WHY: Idempotent finalization prevents duplicate stock deductions on retries.
+   */
+  async finalizeInvoice(invoiceId: number, businessId: number, userId: number, actorRole?: string) {
     const invoice = await this.getOwnedInvoice(invoiceId, businessId);
+
+    // Idempotent: already FINAL → return as-is, no side effects
+    if (invoice.status === "FINAL") {
+      return invoice;
+    }
 
     if (invoice.status !== "DRAFT") {
       throw new ApiError(409, "Only draft invoices can be finalized", {
@@ -326,7 +407,7 @@ export class InvoiceService {
           business_id: businessId,
           product_id: item.product_id,
           movement_type: "SALE",
-          quantity: (-parseFloat(item.quantity)).toString(),
+          quantity: moneyNegate(item.quantity),
           reference_id: invoiceId,
           reference_type: "INVOICE",
         });
@@ -336,10 +417,18 @@ export class InvoiceService {
     });
 
     // Audit log
-    await auditService.logAction(businessId, userId, "FINALIZE", "INVOICE", invoiceId, {
-      invoiceNumber: invoice.invoice_number,
-      totalAmount: invoice.total_amount,
-    });
+    await auditService.logAction(
+      businessId,
+      userId,
+      "FINALIZE",
+      "INVOICE",
+      invoiceId,
+      {
+        invoiceNumber: invoice.invoice_number,
+        totalAmount: invoice.total_amount,
+      },
+      actorRole
+    );
 
     return finalized;
   }
@@ -351,7 +440,8 @@ export class InvoiceService {
     paymentMethod: string,
     userId: number,
     referenceNumber?: string,
-    notes?: string
+    notes?: string,
+    actorRole?: string
   ) {
     const invoice = await this.getOwnedInvoice(invoiceId, businessId);
 
@@ -361,11 +451,11 @@ export class InvoiceService {
       });
     }
 
-    // Overpayment check
-    const currentPaid = parseFloat(invoice.paid_amount || "0");
-    const newPaid = currentPaid + parseFloat(amount);
-    const totalAmount = parseFloat(invoice.total_amount);
-    if (newPaid > totalAmount) {
+    // Overpayment check — uses decimal-safe comparison
+    const currentPaid = toMoneyString(invoice.paid_amount);
+    const newPaid = moneyAdd(currentPaid, amount);
+    const totalAmount = toMoneyString(invoice.total_amount);
+    if (moneyCompare(newPaid, totalAmount) > 0) {
       throw new ApiError(400, "Payment would exceed invoice total amount", {
         code: ErrorCode.BAD_REQUEST,
       });
@@ -387,7 +477,7 @@ export class InvoiceService {
       await tx
         .update(invoices)
         .set({
-          paid_amount: newPaid.toFixed(2),
+          paid_amount: newPaid,
           updated_at: new Date(),
         })
         .where(eq(invoices.id, invoiceId));
@@ -396,16 +486,24 @@ export class InvoiceService {
     });
 
     // Audit log
-    await auditService.logAction(businessId, userId, "CREATE", "PAYMENT", payment.id, {
-      invoiceId,
-      amount,
-      paymentMethod,
-    });
+    await auditService.logAction(
+      businessId,
+      userId,
+      "CREATE",
+      "PAYMENT",
+      payment.id,
+      {
+        invoiceId,
+        amount,
+        paymentMethod,
+      },
+      actorRole
+    );
 
     return payment;
   }
 
-  async cancelInvoice(invoiceId: number, businessId: number, userId: number) {
+  async cancelInvoice(invoiceId: number, businessId: number, userId: number, actorRole?: string) {
     const invoice = await this.getOwnedInvoice(invoiceId, businessId);
 
     if (invoice.status === "FINAL") {
@@ -424,9 +522,17 @@ export class InvoiceService {
     if (!cancelled) throw new ApiError(404, "Invoice not found", { code: ErrorCode.NOT_FOUND });
 
     // Audit log
-    await auditService.logAction(businessId, userId, "CANCEL", "INVOICE", invoiceId, {
-      invoiceNumber: invoice.invoice_number,
-    });
+    await auditService.logAction(
+      businessId,
+      userId,
+      "CANCEL",
+      "INVOICE",
+      invoiceId,
+      {
+        invoiceNumber: invoice.invoice_number,
+      },
+      actorRole
+    );
 
     return cancelled;
   }

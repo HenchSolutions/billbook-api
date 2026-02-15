@@ -1,5 +1,37 @@
 import { z } from "zod";
 
+// ─── Money validation ───
+// WHY: All monetary values must be STRING at API boundaries.
+// This prevents floating-point precision loss in JSON parsing
+// (e.g. 0.1 + 0.2 !== 0.3 in JS). Numeric inputs are rejected explicitly.
+const moneyString = (fieldName: string) =>
+  z
+    .string({ invalid_type_error: `${fieldName} must be a string, not a number` })
+    .regex(
+      /^-?\d+(\.\d{1,2})?$/,
+      `${fieldName} must be a decimal string with up to 2 decimal places (e.g. "100.50")`
+    );
+
+const positiveMoneyString = (fieldName: string) =>
+  z
+    .string({ invalid_type_error: `${fieldName} must be a string, not a number` })
+    .regex(
+      /^\d+(\.\d{1,2})?$/,
+      `${fieldName} must be a non-negative decimal string with up to 2 decimal places (e.g. "100.50")`
+    );
+
+const rateString = (fieldName: string) =>
+  z
+    .string({ invalid_type_error: `${fieldName} must be a string, not a number` })
+    .regex(/^\d+(\.\d{1,2})?$/, `${fieldName} must be a non-negative decimal string (e.g. "18.00")`)
+    .refine((v) => parseFloat(v) <= 100, { message: `${fieldName} must be ≤ 100` });
+
+/** Max units allowed in a single stock adjustment. Prevents fat-finger mistakes. */
+export const MAX_STOCK_ADJUSTMENT_QUANTITY = 10_000;
+
+/** Max date range allowed for reporting endpoints (in months). */
+export const MAX_REPORT_DATE_RANGE_MONTHS = 12;
+
 // ========== AUTH VALIDATION ==========
 export const SignupSchema = z.object({
   email: z.string().email("Invalid email address").toLowerCase(),
@@ -47,6 +79,8 @@ export const BusinessProfileSchema = z.object({
 });
 
 // ========== PRODUCT VALIDATION ==========
+// WHY: sellingPrice/purchasePrice are money — must be STRING to prevent float precision loss.
+// Tax rates are also strings for consistency with DB decimal columns.
 export const ProductSchema = z.object({
   name: z.string().min(1, "Product name is required"),
   type: z.enum(["STOCK", "SERVICE"]),
@@ -54,11 +88,11 @@ export const ProductSchema = z.object({
   sacCode: z.string().max(6).optional(),
   unit: z.string().default("nos"),
   description: z.string().optional(),
-  sellingPrice: z.number().nonnegative().optional(),
-  purchasePrice: z.number().nonnegative().optional(),
-  cgstRate: z.number().min(0).max(100).default(0),
-  sgstRate: z.number().min(0).max(100).default(0),
-  igstRate: z.number().min(0).max(100).default(0),
+  sellingPrice: positiveMoneyString("sellingPrice").optional(),
+  purchasePrice: positiveMoneyString("purchasePrice").optional(),
+  cgstRate: rateString("cgstRate").default("0"),
+  sgstRate: rateString("sgstRate").default("0"),
+  igstRate: rateString("igstRate").default("0"),
 });
 
 // ========== PARTY/CUSTOMER VALIDATION ==========
@@ -72,26 +106,17 @@ export const PartySchema = z.object({
   city: z.string().optional(),
   state: z.string().optional(),
   postalCode: z.string().optional(),
-  openingBalance: z
-    .string()
-    .regex(/^\d+(\.\d{2})?$/)
-    .default("0"),
+  openingBalance: positiveMoneyString("openingBalance").default("0"),
 });
 
 // ========== INVOICE VALIDATION ==========
+// WHY: quantity, unitPrice, discountPercent are all strings — no transforms to Number.
+// Downstream code uses the money utility for all arithmetic.
 export const InvoiceItemSchema = z.object({
   productId: z.number().int().positive(),
-  quantity: z
-    .string()
-    .regex(/^\d+(\.\d{2})?$/)
-    .transform(Number),
-  unitPrice: z.string().regex(/^[0-9]+(\.[0-9]{2})?$/),
-  discountPercent: z
-    .string()
-    .regex(/^\d+(\.\d{2})?$/)
-    .transform(Number)
-    .optional()
-    .default("0"),
+  quantity: positiveMoneyString("quantity"),
+  unitPrice: positiveMoneyString("unitPrice"),
+  discountPercent: rateString("discountPercent").optional().default("0"),
 });
 
 export const CreateInvoiceSchema = z.object({
@@ -106,41 +131,43 @@ export const CreateInvoiceSchema = z.object({
     .or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/))
     .optional(),
   items: z.array(InvoiceItemSchema).min(1, "At least one item required"),
-  discountAmount: z
-    .string()
-    .regex(/^[0-9]+(\.[0-9]{2})?$/)
-    .optional()
-    .default("0"),
-  discountPercent: z
-    .string()
-    .regex(/^\d+(\.\d{2})?$/)
-    .transform(Number)
-    .optional()
-    .default("0"),
+  discountAmount: positiveMoneyString("discountAmount").optional().default("0"),
+  discountPercent: rateString("discountPercent").optional().default("0"),
   notes: z.string().optional(),
 });
 
 export const RecordPaymentSchema = z.object({
-  amount: z.string().regex(/^[0-9]+(\.[0-9]{2})?$/),
+  amount: positiveMoneyString("amount").refine((v) => parseFloat(v) > 0, {
+    message: "Payment amount must be greater than zero",
+  }),
   paymentMethod: z.enum(["CASH", "CHEQUE", "UPI", "BANK_TRANSFER", "CARD"]),
   referenceNumber: z.string().optional(),
   notes: z.string().optional(),
 });
 
 // ========== STOCK ADJUSTMENT ==========
+// WHY: Stock adjustments are financially sensitive. Reason is REQUIRED for audit trail.
+// Quantity is bounded to prevent accidental fat-finger entries.
 export const StockAdjustmentSchema = z.object({
   productId: z.number().int().positive(),
-  quantity: z.string().regex(/^-?\d+(\.\d{2})?$/),
-  reason: z.string().optional(),
+  quantity: moneyString("quantity")
+    .refine((v) => parseFloat(v) !== 0, { message: "Adjustment quantity must not be zero" })
+    .refine((v) => Math.abs(parseFloat(v)) <= MAX_STOCK_ADJUSTMENT_QUANTITY, {
+      message: `Adjustment quantity must not exceed ±${MAX_STOCK_ADJUSTMENT_QUANTITY}`,
+    }),
+  reason: z.string().min(1, "Reason is required for stock adjustments"),
 });
 
 // ========== CREDIT NOTE VALIDATION ==========
 export const CreditNoteSchema = z.object({
   invoiceId: z.number().int().positive(),
-  amount: z.string().refine((v) => !isNaN(parseFloat(v)) && parseFloat(v) > 0, {
-    message: "Amount must be a positive number string",
+  amount: positiveMoneyString("amount").refine((v) => parseFloat(v) > 0, {
+    message: 'Amount must be a positive decimal string (e.g. "500.00")',
   }),
   reason: z.string().optional(),
+  // Whether this credit note should reverse inventory. Default false in v1;
+  // preserved for future stock-return behavior.
+  affectsInventory: z.boolean().default(false),
 });
 
 // ========== SUBSCRIPTION VALIDATION ==========
@@ -162,14 +189,8 @@ export const UpdateInvoiceSchema = z.object({
     .or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/))
     .optional(),
   notes: z.string().optional(),
-  discountAmount: z
-    .string()
-    .regex(/^[0-9]+(\.[0-9]{2})?$/)
-    .optional(),
-  discountPercent: z
-    .string()
-    .regex(/^\d+(\.\d{2})?$/)
-    .optional(),
+  discountAmount: positiveMoneyString("discountAmount").optional(),
+  discountPercent: rateString("discountPercent").optional(),
 });
 
 // ========== AUDIT VALIDATION ==========
@@ -183,7 +204,27 @@ export const PaginationSchema = z.object({
   pageSize: z.string().regex(/^\d+$/).transform(Number).default("20"),
 });
 
-export const DateRangeSchema = z.object({
-  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-});
+export const DateRangeSchema = z
+  .object({
+    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "startDate must be YYYY-MM-DD"),
+    endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "endDate must be YYYY-MM-DD"),
+  })
+  .refine(
+    (data) => {
+      const start = new Date(data.startDate);
+      const end = new Date(data.endDate);
+      // WHY: Unbounded date ranges can cause expensive full-table scans.
+      // 12-month max protects DB performance and prevents abuse.
+      const diffMs = end.getTime() - start.getTime();
+      const diffMonths = diffMs / (1000 * 60 * 60 * 24 * 30.44); // approximate
+      return diffMonths <= MAX_REPORT_DATE_RANGE_MONTHS;
+    },
+    {
+      message: `Date range must not exceed ${MAX_REPORT_DATE_RANGE_MONTHS} months`,
+      path: ["endDate"],
+    }
+  )
+  .refine((data) => new Date(data.startDate) <= new Date(data.endDate), {
+    message: "startDate must be before or equal to endDate",
+    path: ["startDate"],
+  });

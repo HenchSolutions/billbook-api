@@ -64,7 +64,11 @@ export class PartyRepository extends BaseRepository<typeof parties> {
   }
 
   async deleteParty(id: number, tx?: DrizzleTx) {
-    return this.update(id, { is_deleted: true, updated_at: new Date() }, tx);
+    return this.update(
+      id,
+      { is_deleted: true, deleted_at: new Date(), updated_at: new Date() },
+      tx
+    );
   }
 }
 

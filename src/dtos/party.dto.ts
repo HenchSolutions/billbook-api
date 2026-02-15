@@ -7,6 +7,7 @@ type PartyRow = InferSelectModel<typeof parties>;
 
 export interface PartyResponseDto {
   id: number;
+  businessId: number;
   name: string;
   type: string;
   gstin: string | null;
@@ -17,6 +18,7 @@ export interface PartyResponseDto {
   state: string | null;
   postalCode: string | null;
   openingBalance: string | null;
+  deletedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -31,6 +33,7 @@ export interface PartyListResponseDto {
 export function toPartyResponseDto(party: PartyRow): PartyResponseDto {
   return {
     id: party.id,
+    businessId: party.business_id,
     name: party.name,
     type: party.type,
     gstin: party.gstin,
@@ -41,6 +44,7 @@ export function toPartyResponseDto(party: PartyRow): PartyResponseDto {
     state: party.state,
     postalCode: party.postal_code,
     openingBalance: party.opening_balance,
+    deletedAt: party.deleted_at,
     createdAt: party.created_at,
     updatedAt: party.updated_at,
   };

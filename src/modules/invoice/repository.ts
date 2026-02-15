@@ -1,7 +1,8 @@
-import { eq, and, desc, sql, gte, lte } from "drizzle-orm";
+import { eq, and, desc, sql, gte, lte, count } from "drizzle-orm";
 import { db } from "../../db/client";
 import { invoices, invoiceItems, payments } from "../../db/schema";
 import { BaseRepository, type DrizzleTx } from "../../utils/base-repository";
+import { moneyAdd } from "../../utils/money";
 
 export class InvoiceRepository extends BaseRepository<typeof invoices> {
   constructor() {
@@ -29,11 +30,8 @@ export class InvoiceRepository extends BaseRepository<typeof invoices> {
     },
     tx?: DrizzleTx
   ) {
-    const totalGst = (
-      parseFloat(data.gstTax.cgst) +
-      parseFloat(data.gstTax.sgst) +
-      parseFloat(data.gstTax.igst)
-    ).toString();
+    // WHY: Decimal-safe GST sum avoids float precision loss on financial amounts
+    const totalGst = moneyAdd(moneyAdd(data.gstTax.cgst, data.gstTax.sgst), data.gstTax.igst);
 
     const exec = this.executor(tx);
     const result = await exec
@@ -143,23 +141,20 @@ export class InvoiceRepository extends BaseRepository<typeof invoices> {
       conditions.push(lte(invoices.invoice_date, filters.endDate));
     }
 
-    // Build query with chained methods
-    const baseQuery = db
-      .select()
-      .from(invoices)
-      .where(and(...conditions));
+    const whereClause = and(...conditions);
 
-    const orderedQuery = baseQuery.orderBy(desc(invoices.invoice_date));
+    const [rows, totalResult] = await Promise.all([
+      db
+        .select()
+        .from(invoices)
+        .where(whereClause)
+        .orderBy(desc(invoices.invoice_date))
+        .limit(filters?.limit ?? 100)
+        .offset(filters?.offset ?? 0),
+      db.select({ total: count() }).from(invoices).where(whereClause),
+    ]);
 
-    if (filters?.offset && filters?.limit) {
-      return orderedQuery.limit(filters.limit).offset(filters.offset);
-    } else if (filters?.limit) {
-      return orderedQuery.limit(filters.limit);
-    } else if (filters?.offset) {
-      return orderedQuery.limit(100).offset(filters.offset);
-    }
-
-    return orderedQuery.limit(100);
+    return { invoices: rows, total: totalResult[0]?.total ?? 0 };
   }
 
   async finalizeInvoice(id: number, tx?: DrizzleTx) {
@@ -214,13 +209,19 @@ export class InvoiceRepository extends BaseRepository<typeof invoices> {
     return result[0];
   }
 
-  async getNextInvoiceNumber(businessId: number): Promise<string> {
+  /**
+   * Generate the next invoice number scoped by (business, financial_year).
+   * Numbers reset at FY rollover: INV-000001, INV-000002, etc.
+   * The unique constraint on (business_id, financial_year, invoice_number)
+   * prevents collisions even under concurrent inserts.
+   */
+  async getNextInvoiceNumber(businessId: number, financialYear: string): Promise<string> {
     const result = await db
       .select({
         maxNumber: sql`CAST(SUBSTRING(${invoices.invoice_number}, '[0-9]+$') AS INTEGER)`,
       })
       .from(invoices)
-      .where(and(eq(invoices.business_id, businessId), eq(invoices.is_deleted, false)))
+      .where(and(eq(invoices.business_id, businessId), eq(invoices.financial_year, financialYear)))
       .orderBy(desc(invoices.id))
       .limit(1);
 
@@ -228,8 +229,22 @@ export class InvoiceRepository extends BaseRepository<typeof invoices> {
     return `INV-${String(lastNumber + 1).padStart(6, "0")}`;
   }
 
+  /**
+   * Cancels an invoice by setting status to CANCELLED and marking as deleted.
+   * Per Swagger spec: DRAFT invoices are cancelled directly.
+   * FINAL invoices cannot be cancelled (enforced in service layer).
+   */
   async deleteInvoice(id: number, tx?: DrizzleTx) {
-    return this.update(id, { is_deleted: true, updated_at: new Date() }, tx);
+    return this.update(
+      id,
+      {
+        status: "CANCELLED",
+        is_deleted: true,
+        deleted_at: new Date(),
+        updated_at: new Date(),
+      },
+      tx
+    );
   }
 }
 

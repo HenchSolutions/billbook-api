@@ -11,6 +11,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { businesses } from "./business.schema";
 import { products } from "./products.schema";
+import { users } from "./users.schema";
 
 export const stockLedger = pgTable(
   "stock_ledger",
@@ -26,6 +27,8 @@ export const stockLedger = pgTable(
     quantity: decimal("quantity", { precision: 15, scale: 2 }).notNull(),
     reference_id: integer("reference_id"),
     reference_type: varchar("reference_type", { length: 20 }),
+    // Actor who performed the stock movement (especially important for ADJUSTMENT type)
+    created_by: integer("created_by").references(() => users.id),
     notes: text("notes"),
     created_at: timestamp("created_at").defaultNow().notNull(),
   },

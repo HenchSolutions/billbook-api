@@ -1,12 +1,12 @@
 import { Router } from "express";
-import { authenticateUser, authorizeRole } from "../../middleware/auth";
+import { authenticateUser, authorizeRole, enforceBusinessScope } from "../../middleware/auth";
 import { asyncHandler } from "../../middleware/error";
 import { inventoryController } from "./controller";
 
 const router = Router();
 
-// All routes require authentication
-router.use(authenticateUser);
+// All routes require authentication + business scope verification
+router.use(authenticateUser, enforceBusinessScope);
 
 /**
  * POST /products
@@ -67,11 +67,13 @@ router.delete(
 
 /**
  * POST /products/:productId/adjust-stock
+ * OWNER only — stock adjustments are financially sensitive operations.
  * @body { quantity: string (can be negative), reason? }
  * @returns { movementId, quantity, movementType: ADJUSTMENT, createdAt }
  */
 router.post(
   "/:productId/adjust-stock",
+  authorizeRole("OWNER"),
   asyncHandler((req, res) => inventoryController.adjustStock(req, res))
 );
 

@@ -1,12 +1,12 @@
 import { Router } from "express";
-import { authenticateUser, authorizeRole } from "../../middleware/auth";
+import { authenticateUser, authorizeRole, enforceBusinessScope } from "../../middleware/auth";
 import { asyncHandler } from "../../middleware/error";
 import { partyController } from "./controller";
 
 const router = Router();
 
-// All routes require authentication
-router.use(authenticateUser);
+// All routes require authentication + business scope verification
+router.use(authenticateUser, enforceBusinessScope);
 
 /**
  * POST /parties

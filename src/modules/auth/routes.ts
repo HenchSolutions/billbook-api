@@ -1,9 +1,13 @@
 import { Router } from "express";
 import { authenticateUser } from "../../middleware/auth";
 import { asyncHandler } from "../../middleware/error";
+import { rateLimit } from "../../middleware/rateLimit";
 import { authController } from "./controller";
 
 const router = Router();
+
+// Stricter rate limit for auth endpoints (10 requests per 15 minutes)
+const authRateLimit = rateLimit(15 * 60 * 1000, 10);
 
 /**
  * POST /auth/signup
@@ -12,6 +16,7 @@ const router = Router();
  */
 router.post(
   "/signup",
+  authRateLimit,
   asyncHandler((req, res) => authController.signup(req, res))
 );
 
@@ -22,6 +27,7 @@ router.post(
  */
 router.post(
   "/login",
+  authRateLimit,
   asyncHandler((req, res) => authController.login(req, res))
 );
 

@@ -4,7 +4,7 @@ import {
   toProductDetailResponseDto,
   toStockMovementResponseDto,
 } from "../../dtos";
-import { getBusinessId, getUserId } from "../../utils/request.helpers";
+import { getBusinessId, getUserId, getUser } from "../../utils/request.helpers";
 import { ResponseHelper } from "../../utils/response.helper";
 import { ProductSchema, StockAdjustmentSchema } from "../../utils/validation";
 import { inventoryService } from "./service";
@@ -16,7 +16,8 @@ export class InventoryController {
     const product = await inventoryService.createProduct(
       getBusinessId(req),
       getUserId(req),
-      validated
+      validated,
+      getUser(req).role
     );
 
     return ResponseHelper.created(
@@ -52,7 +53,8 @@ export class InventoryController {
       parseInt(productId),
       getBusinessId(req),
       validated,
-      getUserId(req)
+      getUserId(req),
+      getUser(req).role
     );
     return ResponseHelper.success(
       res,
@@ -66,7 +68,8 @@ export class InventoryController {
     const deleted = await inventoryService.deleteProduct(
       parseInt(productId),
       getBusinessId(req),
-      getUserId(req)
+      getUserId(req),
+      getUser(req).role
     );
     return ResponseHelper.success(
       res,
@@ -87,13 +90,15 @@ export class InventoryController {
   async adjustStock(req: Request, res: Response) {
     const { productId } = req.params;
     const validated = StockAdjustmentSchema.parse(req.body);
+    const user = getUser(req);
 
     const adjustment = await inventoryService.adjustStock(
       getBusinessId(req),
       parseInt(productId),
       validated.quantity,
       getUserId(req),
-      validated.reason
+      validated.reason,
+      user.role
     );
 
     return ResponseHelper.created(

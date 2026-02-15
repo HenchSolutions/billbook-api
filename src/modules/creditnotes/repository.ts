@@ -20,6 +20,7 @@ export class CreditNoteRepository extends BaseRepository<typeof creditNotes> {
       amount: string;
       reason: string | null;
       createdBy: number;
+      affectsInventory?: boolean;
     },
     tx?: DrizzleTx
   ) {
@@ -31,6 +32,7 @@ export class CreditNoteRepository extends BaseRepository<typeof creditNotes> {
         amount: data.amount,
         reason: data.reason,
         status: "DRAFT",
+        affects_inventory: data.affectsInventory ?? false,
         created_by: data.createdBy,
       },
       tx
@@ -65,7 +67,11 @@ export class CreditNoteRepository extends BaseRepository<typeof creditNotes> {
   }
 
   async deleteCreditNote(id: number, tx?: DrizzleTx) {
-    return this.update(id, { is_deleted: true, updated_at: new Date() }, tx);
+    return this.update(
+      id,
+      { is_deleted: true, deleted_at: new Date(), updated_at: new Date() },
+      tx
+    );
   }
 
   async getNextCreditNoteNumber(businessId: number): Promise<string> {

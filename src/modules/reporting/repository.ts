@@ -31,31 +31,6 @@ export class ReportingRepository {
     return result;
   }
 
-  async getPartyOutstandingReport(businessId: number) {
-    const result = await db
-      .select({
-        partyId: parties.id,
-        partyName: parties.name,
-        type: parties.type,
-        totalInvoiced: sql`COALESCE(SUM(CAST(${invoices.total_amount} AS numeric)), 0)`,
-        totalPaid: sql`COALESCE(SUM(CAST(${invoices.paid_amount} AS numeric)), 0)`,
-        outstanding: sql`COALESCE(SUM(CAST(${invoices.total_amount} AS numeric)), 0) - COALESCE(SUM(CAST(${invoices.paid_amount} AS numeric)), 0)`,
-      })
-      .from(parties)
-      .leftJoin(
-        invoices,
-        and(
-          eq(invoices.party_id, parties.id),
-          eq(invoices.status, "FINAL"),
-          eq(invoices.is_deleted, false)
-        )
-      )
-      .where(and(eq(parties.business_id, businessId), eq(parties.is_deleted, false)))
-      .groupBy(parties.id, parties.name, parties.type);
-
-    return result;
-  }
-
   async getProductSalesReport(businessId: number, startDate: Date, endDate: Date) {
     const result = await db
       .select({

@@ -33,6 +33,7 @@ export const products = pgTable(
     sgst_rate: decimal("sgst_rate", { precision: 5, scale: 2 }).default("0"),
     igst_rate: decimal("igst_rate", { precision: 5, scale: 2 }).default("0"),
     is_deleted: boolean("is_deleted").default(false).notNull(),
+    deleted_at: timestamp("deleted_at"),
     created_at: timestamp("created_at").defaultNow().notNull(),
     updated_at: timestamp("updated_at").defaultNow().notNull(),
   },

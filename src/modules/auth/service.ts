@@ -1,7 +1,7 @@
 import { ApiError, ErrorCode } from "../../constants";
 import { IJWTPayload, ITokenPair } from "../../interfaces";
-import { hashPassword, verifyPassword } from "../../utils/hash";
-import { createTokenPair } from "../../utils/jwt";
+import { hashPassword, hashToken, verifyPassword } from "../../utils/hash";
+import { createTokenPair, verifyRefreshToken } from "../../utils/jwt";
 import { authRepository } from "./repository";
 
 export class AuthService {
@@ -39,6 +39,9 @@ export class AuthService {
 
     const tokens = createTokenPair(payload);
 
+    // WHY: Store hashed refresh token in DB so we can validate + rotate on refresh
+    await authRepository.storeRefreshTokenHash(user.id, hashToken(tokens.refreshToken));
+
     return {
       user: {
         id: user.id,
@@ -60,7 +63,7 @@ export class AuthService {
   ): Promise<{
     user: { id: number; email: string; firstName: string | null; lastName: string | null };
     tokens: ITokenPair;
-    business: { id: number };
+    business: { id: number; name: string };
   }> {
     const user = await authRepository.getUserByEmail(email);
     if (!user) {
@@ -91,6 +94,14 @@ export class AuthService {
 
     const primaryBusinessUser = businessUser[0];
 
+    // Fetch business name to satisfy Swagger AuthResponse schema
+    const business = await authRepository.getBusinessById(primaryBusinessUser.business_id);
+    if (!business) {
+      throw new ApiError(500, "Associated business not found", {
+        code: ErrorCode.NOT_FOUND,
+      });
+    }
+
     const payload: IJWTPayload = {
       userId: user.id,
       email: user.email,
@@ -99,6 +110,9 @@ export class AuthService {
     };
 
     const tokens = createTokenPair(payload);
+
+    // WHY: Store hashed refresh token in DB — one active token per user
+    await authRepository.storeRefreshTokenHash(user.id, hashToken(tokens.refreshToken));
 
     return {
       user: {
@@ -109,9 +123,60 @@ export class AuthService {
       },
       tokens,
       business: {
-        id: primaryBusinessUser.business_id,
+        id: business.id,
+        name: business.name,
       },
     };
+  }
+
+  /**
+   * Rotate a refresh token: validate the old token against DB, issue a new pair,
+   * and store the new refresh token hash. The old token is implicitly invalidated
+   * because we overwrite the stored hash.
+   * WHY: Token rotation limits the blast radius of a leaked refresh token.
+   */
+  async rotateRefreshToken(oldRefreshToken: string): Promise<{ tokens: ITokenPair }> {
+    // 1. Verify JWT signature + expiry
+    const payload = verifyRefreshToken(oldRefreshToken);
+
+    // 2. Validate the token matches what's stored in the DB
+    const user = await authRepository.getUserById(payload.userId);
+    if (!user || !user.is_active) {
+      throw new ApiError(401, "User not found or inactive", {
+        code: ErrorCode.INVALID_CREDENTIALS,
+      });
+    }
+
+    const incomingHash = hashToken(oldRefreshToken);
+    if (user.refresh_token_hash !== incomingHash) {
+      // Token is valid JWT but doesn't match DB — likely a reuse of a rotated-out token.
+      // Invalidate all refresh tokens for this user as a security precaution.
+      await authRepository.clearRefreshTokenHash(user.id);
+      throw new ApiError(401, "Refresh token has been revoked", {
+        code: ErrorCode.INVALID_CREDENTIALS,
+      });
+    }
+
+    // 3. Issue new token pair
+    const newPayload: IJWTPayload = {
+      userId: payload.userId,
+      email: payload.email,
+      businessId: payload.businessId,
+      role: payload.role,
+    };
+    const newTokens = createTokenPair(newPayload);
+
+    // 4. Store hashed new refresh token — old one is now invalid
+    await authRepository.storeRefreshTokenHash(user.id, hashToken(newTokens.refreshToken));
+
+    return { tokens: newTokens };
+  }
+
+  /**
+   * Invalidate the user's refresh token on logout.
+   */
+  async logout(userId: number): Promise<void> {
+    await authRepository.clearRefreshTokenHash(userId);
   }
 }
 

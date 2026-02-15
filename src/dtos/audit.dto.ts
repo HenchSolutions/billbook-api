@@ -7,6 +7,9 @@ type AuditLogRow = InferSelectModel<typeof auditLogs>;
 
 export interface AuditLogResponseDto {
   id: number;
+  businessId: number;
+  actorUserId: number | null;
+  actorRole: string | null;
   action: string;
   resourceType: string;
   resourceId: number | null;
@@ -26,6 +29,9 @@ export interface AuditLogListResponseDto {
 export function toAuditLogResponseDto(log: AuditLogRow): AuditLogResponseDto {
   return {
     id: log.id,
+    businessId: log.business_id,
+    actorUserId: log.user_id,
+    actorRole: log.actor_role,
     action: log.action,
     resourceType: log.resource_type,
     resourceId: log.resource_id,

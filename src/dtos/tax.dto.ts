@@ -1,32 +1,33 @@
 // Tax Response DTOs
+// WHY: All money/tax fields are strings — Rule 1 requires money to leave the API as strings.
 
 export interface GSTMonthlyBreakdownDto {
   month: unknown;
-  cgst: number;
-  sgst: number;
-  igst: number;
-  totalTax: number;
-  totalAmount: number;
+  cgst: string;
+  sgst: string;
+  igst: string;
+  totalTax: string;
+  totalAmount: string;
   invoiceCount: number;
 }
 
 export interface GSTSummaryResponseDto {
   period: { startDate: string; endDate: string };
   monthlyBreakdown: GSTMonthlyBreakdownDto[];
-  totalCgst: number;
-  totalSgst: number;
-  totalIgst: number;
+  totalCgst: string;
+  totalSgst: string;
+  totalIgst: string;
 }
 
 export interface ItemizedTaxItemDto {
   invoiceId: number;
   invoiceNumber: string;
   invoiceDate: Date | string;
-  cgstAmount: number;
-  sgstAmount: number;
-  igstAmount: number;
-  totalTax: number;
-  totalAmount: number;
+  cgstAmount: string;
+  sgstAmount: string;
+  igstAmount: string;
+  totalTax: string;
+  totalAmount: string;
 }
 
 export interface ItemizedTaxReportResponseDto {

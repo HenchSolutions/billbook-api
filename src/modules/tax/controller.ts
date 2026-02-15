@@ -15,6 +15,43 @@ export class TaxController {
     return ResponseHelper.success(res, summary, "GST summary retrieved successfully");
   }
 
+  /**
+   * GET /tax/gst/export
+   * Returns GST data in export-ready format (JSON with metadata).
+   * Scoped by business_id.
+   */
+  async exportGSTReport(req: Request, res: Response) {
+    const validated = DateRangeSchema.parse(req.query);
+    const summary = await taxService.getGSTSummary(
+      getBusinessId(req),
+      validated.startDate,
+      validated.endDate
+    );
+    const itemized = await taxService.getItemizedTaxReport(
+      getBusinessId(req),
+      validated.startDate,
+      validated.endDate
+    );
+
+    return ResponseHelper.success(
+      res,
+      {
+        format: "json",
+        exportedAt: new Date().toISOString(),
+        period: summary.period,
+        summary: {
+          totalCgst: summary.totalCgst,
+          totalSgst: summary.totalSgst,
+          totalIgst: summary.totalIgst,
+        },
+        monthlyBreakdown: summary.monthlyBreakdown,
+        invoices: itemized.invoices,
+        invoiceCount: itemized.count,
+      },
+      "GST export generated successfully"
+    );
+  }
+
   async getItemizedTaxReport(req: Request, res: Response) {
     const validated = DateRangeSchema.parse(req.query);
     const report = await taxService.getItemizedTaxReport(

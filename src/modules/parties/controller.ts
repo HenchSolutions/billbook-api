@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
 import { toPartyResponseDto } from "../../dtos";
-import { getBusinessId, getUserId } from "../../utils/request.helpers";
+import { getBusinessId, getUserId, getUser } from "../../utils/request.helpers";
 import { ResponseHelper } from "../../utils/response.helper";
 import { PartySchema } from "../../utils/validation";
 import { partyService } from "./service";
@@ -9,7 +9,12 @@ export class PartyController {
   async createParty(req: Request, res: Response) {
     const validated = PartySchema.parse(req.body);
 
-    const party = await partyService.createParty(getBusinessId(req), getUserId(req), validated);
+    const party = await partyService.createParty(
+      getBusinessId(req),
+      getUserId(req),
+      validated,
+      getUser(req).role
+    );
 
     return ResponseHelper.created(res, toPartyResponseDto(party), "Party created successfully");
   }
@@ -37,7 +42,8 @@ export class PartyController {
       parseInt(partyId),
       getBusinessId(req),
       validated,
-      getUserId(req)
+      getUserId(req),
+      getUser(req).role
     );
     return ResponseHelper.success(res, toPartyResponseDto(updated), "Party updated successfully");
   }
@@ -47,7 +53,8 @@ export class PartyController {
     const deleted = await partyService.deleteParty(
       parseInt(partyId),
       getBusinessId(req),
-      getUserId(req)
+      getUserId(req),
+      getUser(req).role
     );
     return ResponseHelper.success(res, toPartyResponseDto(deleted), "Party deleted successfully");
   }

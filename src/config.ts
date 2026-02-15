@@ -21,6 +21,11 @@ export const config = {
 
   // Database
   databaseUrl: process.env.DATABASE_URL || "",
+
+  // Supabase Storage
+  supabaseUrl: process.env.SUPABASE_URL || "",
+  supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY || "",
+  supabaseStorageBucket: process.env.SUPABASE_STORAGE_BUCKET || "invoices",
 };
 
 /**

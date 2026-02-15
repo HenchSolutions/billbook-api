@@ -1,12 +1,12 @@
 import { Router } from "express";
-import { authenticateUser } from "../../middleware/auth";
+import { authenticateUser, enforceBusinessScope } from "../../middleware/auth";
 import { asyncHandler } from "../../middleware/error";
 import { reportingController } from "./controller";
 
 const router = Router();
 
-// All routes require authentication
-router.use(authenticateUser);
+// All routes require authentication + business scope verification
+router.use(authenticateUser, enforceBusinessScope);
 
 /**
  * GET /reports/sales
@@ -16,6 +16,17 @@ router.use(authenticateUser);
 router.get(
   "/sales",
   asyncHandler((req, res) => reportingController.getSalesReport(req, res))
+);
+
+/**
+ * GET /reports/sales/export
+ * @query { startDate: YYYY-MM-DD, endDate: YYYY-MM-DD }
+ * @returns { format, exportedAt, period, recordCount, data, summary }
+ * Scoped by business_id.
+ */
+router.get(
+  "/sales/export",
+  asyncHandler((req, res) => reportingController.exportSalesReport(req, res))
 );
 
 /**

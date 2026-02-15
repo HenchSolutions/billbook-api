@@ -1,12 +1,12 @@
 import { Router } from "express";
-import { authenticateUser } from "../../middleware/auth";
+import { authenticateUser, enforceBusinessScope } from "../../middleware/auth";
 import { asyncHandler } from "../../middleware/error";
 import { taxController } from "./controller";
 
 const router = Router();
 
-// All routes require authentication
-router.use(authenticateUser);
+// All routes require authentication + business scope verification
+router.use(authenticateUser, enforceBusinessScope);
 
 /**
  * GET /tax/gst-summary
@@ -16,6 +16,17 @@ router.use(authenticateUser);
 router.get(
   "/gst-summary",
   asyncHandler((req, res) => taxController.getGSTSummary(req, res))
+);
+
+/**
+ * GET /tax/gst/export
+ * @query { startDate: YYYY-MM-DD, endDate: YYYY-MM-DD }
+ * @returns { format, exportedAt, period, summary, monthlyBreakdown, invoices, invoiceCount }
+ * Scoped by business_id.
+ */
+router.get(
+  "/gst/export",
+  asyncHandler((req, res) => taxController.exportGSTReport(req, res))
 );
 
 /**

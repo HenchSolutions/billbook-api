@@ -1,8 +1,10 @@
 export interface ICreateInvoiceItem {
   productId: number;
-  quantity: number;
+  /** String decimal — no transforms applied. All math via money utility. */
+  quantity: string;
   unitPrice: string;
-  discountPercent: number;
+  /** String decimal "0"-"100" — discount percentage per line item. */
+  discountPercent: string;
 }
 
 export interface ITaxBreakdown {

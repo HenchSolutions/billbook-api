@@ -1,7 +1,6 @@
 import { Request, Response } from "express";
 import { AuthResponseDto, CurrentUserResponseDto } from "../../dtos";
-import { createTokenPair, verifyRefreshToken } from "../../utils/jwt";
-import { getUser } from "../../utils/request.helpers";
+import { getUser, getUserId } from "../../utils/request.helpers";
 import { ResponseHelper } from "../../utils/response.helper";
 import { LoginSchema, RefreshTokenSchema, SignupSchema } from "../../utils/validation";
 import { authService } from "./service";
@@ -41,23 +40,31 @@ export class AuthController {
     return ResponseHelper.success(res, response, "Login successful");
   }
 
-  async logout(_req: Request, res: Response) {
-    // Stateless JWT — client must discard tokens.
-    // For full server-side invalidation, a token blacklist table + migration is required.
+  /**
+   * Logout — invalidates the user's refresh token in the DB.
+   * WHY: Server-side invalidation ensures a stolen refresh token cannot be
+   * used after the user logs out, unlike purely stateless JWT logout.
+   */
+  async logout(req: Request, res: Response) {
+    const userId = getUserId(req);
+    await authService.logout(userId);
     return ResponseHelper.success(
       res,
       null,
-      "Logged out successfully. Please discard your tokens."
+      "Logged out successfully. Refresh token has been invalidated."
     );
   }
 
+  /**
+   * Refresh token rotation — validates old token against DB, issues new pair,
+   * and invalidates the old token. Detects token reuse and revokes all tokens.
+   */
   async refreshToken(req: Request, res: Response) {
     const validated = RefreshTokenSchema.parse(req.body);
 
-    const payload = verifyRefreshToken(validated.refreshToken);
-    const newTokens = createTokenPair(payload);
+    const result = await authService.rotateRefreshToken(validated.refreshToken);
 
-    return ResponseHelper.success(res, { tokens: newTokens }, "Token refreshed successfully");
+    return ResponseHelper.success(res, { tokens: result.tokens }, "Token refreshed successfully");
   }
 
   async getCurrentUser(req: Request, res: Response) {

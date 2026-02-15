@@ -1,13 +1,14 @@
 // Reporting Response DTOs
+// WHY: All money fields are strings — Rule 1 requires money to leave the API as strings.
 
 export interface SalesReportItemDto {
   date: Date | string;
   invoiceNumber: string;
   partyName: string;
-  totalAmount: number;
-  totalTax: number;
-  paidAmount: number;
-  outstanding: number;
+  totalAmount: string;
+  totalTax: string;
+  paidAmount: string;
+  outstanding: string;
   status: string;
 }
 
@@ -16,10 +17,10 @@ export interface SalesReportResponseDto {
   sales: SalesReportItemDto[];
   summary: {
     totalInvoices: number;
-    totalAmount: number;
-    totalTax: number;
-    totalPaid: number;
-    totalOutstanding: number;
+    totalAmount: string;
+    totalTax: string;
+    totalPaid: string;
+    totalOutstanding: string;
   };
 }
 
@@ -27,18 +28,18 @@ export interface PartyOutstandingItemDto {
   partyId: number;
   partyName: string;
   type: string;
-  totalInvoiced: number;
-  totalPaid: number;
-  outstanding: number;
+  totalInvoiced: string;
+  totalPaid: string;
+  outstanding: string;
 }
 
 export interface PartyOutstandingReportResponseDto {
   parties: PartyOutstandingItemDto[];
   summary: {
     totalParties: number;
-    totalInvoiced: number;
-    totalPaid: number;
-    totalOutstanding: number;
+    totalInvoiced: string;
+    totalPaid: string;
+    totalOutstanding: string;
   };
 }
 
@@ -46,9 +47,9 @@ export interface ProductSalesItemDto {
   productId: number;
   productName: string;
   unit: string;
-  totalQuantity: number;
-  totalAmount: number;
-  avgPrice: number;
+  totalQuantity: string;
+  totalAmount: string;
+  avgPrice: string;
 }
 
 export interface ProductSalesReportResponseDto {
@@ -56,7 +57,7 @@ export interface ProductSalesReportResponseDto {
   products: ProductSalesItemDto[];
   summary: {
     totalProducts: number;
-    totalQuantity: number;
-    totalAmount: number;
+    totalQuantity: string;
+    totalAmount: string;
   };
 }

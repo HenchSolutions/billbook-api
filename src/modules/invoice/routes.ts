@@ -1,12 +1,13 @@
 import { Router } from "express";
-import { authenticateUser, authorizeRole } from "../../middleware/auth";
+import { authenticateUser, authorizeRole, enforceBusinessScope } from "../../middleware/auth";
 import { asyncHandler } from "../../middleware/error";
+import { idempotencyGuard, requireIdempotencyKey } from "../../middleware/idempotency";
 import { invoiceController } from "./controller";
 
 const router = Router();
 
-// All routes require authentication
-router.use(authenticateUser);
+// All routes require authentication + business scope verification
+router.use(authenticateUser, enforceBusinessScope);
 
 /**
  * POST /invoices
@@ -15,6 +16,7 @@ router.use(authenticateUser);
  */
 router.post(
   "/",
+  idempotencyGuard(),
   asyncHandler((req, res) => invoiceController.createInvoice(req, res))
 );
 
@@ -50,12 +52,16 @@ router.put(
 
 /**
  * POST /invoices/:invoiceId/finalize
- * OWNER only
+ * OWNER only. Requires Idempotency-Key header.
+ * WHY: Finalization deducts stock and is non-reversible; idempotency key
+ * prevents duplicate stock deductions on network retries.
  * @returns { ...invoice with status: FINAL }
  */
 router.post(
   "/:invoiceId/finalize",
   authorizeRole("OWNER"),
+  requireIdempotencyKey(),
+  idempotencyGuard(),
   asyncHandler((req, res) => invoiceController.finalizeInvoice(req, res))
 );
 
@@ -66,6 +72,7 @@ router.post(
  */
 router.post(
   "/:invoiceId/payments",
+  idempotencyGuard(),
   asyncHandler((req, res) => invoiceController.recordPayment(req, res))
 );
 
@@ -78,6 +85,17 @@ router.delete(
   "/:invoiceId",
   authorizeRole("OWNER"),
   asyncHandler((req, res) => invoiceController.cancelInvoice(req, res))
+);
+
+/**
+ * GET /invoices/:invoiceId/pdf
+ * Returns signed URL or PDF metadata for the invoice.
+ * Scoped by business_id.
+ * @returns { invoiceId, invoiceNumber, downloadUrl, format }
+ */
+router.get(
+  "/:invoiceId/pdf",
+  asyncHandler((req, res) => invoiceController.getInvoicePDF(req, res))
 );
 
 export default router;

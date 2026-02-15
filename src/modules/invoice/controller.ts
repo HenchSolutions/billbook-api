@@ -1,7 +1,8 @@
 import { Request, Response } from "express";
 import { toInvoiceResponseDto, toInvoiceDetailResponseDto, toPaymentResponseDto } from "../../dtos";
-import { getBusinessId, getUserId } from "../../utils/request.helpers";
+import { getBusinessId, getUserId, getUser } from "../../utils/request.helpers";
 import { ResponseHelper } from "../../utils/response.helper";
+import { getSignedUrl } from "../../utils/storage";
 import {
   CreateInvoiceSchema,
   RecordPaymentSchema,
@@ -21,9 +22,10 @@ export class InvoiceController {
       validated.dueDate,
       validated.items,
       validated.discountAmount,
-      validated.discountPercent?.toString(),
+      validated.discountPercent,
       validated.notes,
-      getUserId(req)
+      getUserId(req),
+      getUser(req).role
     );
 
     return ResponseHelper.created(
@@ -47,7 +49,7 @@ export class InvoiceController {
     const validated = PaginationSchema.parse(req.query);
     const { status, startDate, endDate } = req.query;
 
-    const invoices = await invoiceService.listInvoices(getBusinessId(req), {
+    const result = await invoiceService.listInvoices(getBusinessId(req), {
       status: status as string | undefined,
       startDate: startDate as string | undefined,
       endDate: endDate as string | undefined,
@@ -58,10 +60,10 @@ export class InvoiceController {
     return ResponseHelper.success(
       res,
       {
-        invoices: invoices.map(toInvoiceResponseDto),
+        invoices: result.invoices.map(toInvoiceResponseDto),
         page: validated.page,
         pageSize: validated.pageSize,
-        count: invoices.length,
+        count: result.total,
       },
       "Invoices retrieved successfully"
     );
@@ -74,7 +76,8 @@ export class InvoiceController {
       parseInt(invoiceId),
       getBusinessId(req),
       validated,
-      getUserId(req)
+      getUserId(req),
+      getUser(req).role
     );
     return ResponseHelper.success(
       res,
@@ -88,7 +91,8 @@ export class InvoiceController {
     const finalized = await invoiceService.finalizeInvoice(
       parseInt(invoiceId),
       getBusinessId(req),
-      getUserId(req)
+      getUserId(req),
+      getUser(req).role
     );
     return ResponseHelper.success(
       res,
@@ -108,7 +112,8 @@ export class InvoiceController {
       validated.paymentMethod,
       getUserId(req),
       validated.referenceNumber,
-      validated.notes
+      validated.notes,
+      getUser(req).role
     );
 
     return ResponseHelper.created(
@@ -123,12 +128,55 @@ export class InvoiceController {
     const cancelled = await invoiceService.cancelInvoice(
       parseInt(invoiceId),
       getBusinessId(req),
-      getUserId(req)
+      getUserId(req),
+      getUser(req).role
     );
     return ResponseHelper.success(
       res,
       toInvoiceResponseDto(cancelled),
       "Invoice cancelled successfully"
+    );
+  }
+
+  /**
+   * GET /invoices/:invoiceId/pdf
+   * Returns PDF download metadata for the invoice.
+   * In v1 this returns a signed URL / storage path if available;
+   * actual PDF generation can be plugged into a renderer service later.
+   */
+  async getInvoicePDF(req: Request, res: Response) {
+    const { invoiceId } = req.params;
+    const invoice = await invoiceService.getInvoice(parseInt(invoiceId), getBusinessId(req));
+
+    // In v1, check if a pre-generated PDF exists via storage_path
+    if (invoice.storage_path) {
+      // Attempt to generate a signed download URL from Supabase Storage
+      const signedUrl = await getSignedUrl(invoice.storage_path);
+
+      return ResponseHelper.success(
+        res,
+        {
+          invoiceId: invoice.id,
+          invoiceNumber: invoice.invoice_number,
+          downloadUrl: signedUrl ?? invoice.storage_path,
+          format: "pdf",
+          generatedAt: new Date().toISOString(),
+        },
+        "Invoice PDF URL retrieved successfully"
+      );
+    }
+
+    // No PDF generated yet — return the invoice data for client-side rendering
+    return ResponseHelper.success(
+      res,
+      {
+        invoiceId: invoice.id,
+        invoiceNumber: invoice.invoice_number,
+        downloadUrl: null,
+        format: "pdf",
+        message: "PDF not yet generated. Use invoice detail data for client-side rendering.",
+      },
+      "Invoice PDF not yet available"
     );
   }
 }

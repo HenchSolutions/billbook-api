@@ -23,7 +23,7 @@ export const createApp = (): Express => {
           ? process.env.ALLOWED_ORIGINS.split(",").map((o) => o.trim())
           : [],
         methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allowedHeaders: ["Content-Type", "Authorization"],
+        allowedHeaders: ["Content-Type", "Authorization", "Idempotency-Key"],
         credentials: true,
       };
   app.use(cors(corsOptions));

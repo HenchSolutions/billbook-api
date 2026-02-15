@@ -7,7 +7,12 @@ import { auditService } from "../audit/service";
 import { partyRepository } from "./repository";
 
 export class PartyService {
-  async createParty(businessId: number, userId: number, data: z.infer<typeof PartySchema>) {
+  async createParty(
+    businessId: number,
+    userId: number,
+    data: z.infer<typeof PartySchema>,
+    actorRole?: string
+  ) {
     const party = await partyRepository.createParty({
       businessId,
       name: data.name,
@@ -22,10 +27,18 @@ export class PartyService {
       openingBalance: data.openingBalance,
     });
 
-    await auditService.logAction(businessId, userId, "CREATE", "PARTY", party.id, {
-      name: data.name,
-      type: data.type,
-    });
+    await auditService.logAction(
+      businessId,
+      userId,
+      "CREATE",
+      "PARTY",
+      party.id,
+      {
+        name: data.name,
+        type: data.type,
+      },
+      actorRole
+    );
 
     return party;
   }
@@ -47,7 +60,8 @@ export class PartyService {
     partyId: number,
     businessId: number,
     updates: Partial<z.infer<typeof PartySchema>>,
-    userId: number
+    userId: number,
+    actorRole?: string
   ) {
     const party = await partyRepository.findOne([
       eq(parties.id, partyId),
@@ -69,14 +83,22 @@ export class PartyService {
     });
     if (!updated) throw new ApiError(404, "Party not found", { code: ErrorCode.NOT_FOUND });
 
-    await auditService.logAction(businessId, userId, "UPDATE", "PARTY", partyId, {
-      changes: updates,
-    });
+    await auditService.logAction(
+      businessId,
+      userId,
+      "UPDATE",
+      "PARTY",
+      partyId,
+      {
+        changes: updates,
+      },
+      actorRole
+    );
 
     return updated;
   }
 
-  async deleteParty(partyId: number, businessId: number, userId: number) {
+  async deleteParty(partyId: number, businessId: number, userId: number, actorRole?: string) {
     const party = await partyRepository.findOne([
       eq(parties.id, partyId),
       eq(parties.business_id, businessId),
@@ -84,7 +106,15 @@ export class PartyService {
     if (!party) throw new ApiError(404, "Party not found", { code: ErrorCode.NOT_FOUND });
     const deleted = await partyRepository.deleteParty(partyId);
     if (!deleted) throw new ApiError(404, "Party not found", { code: ErrorCode.NOT_FOUND });
-    await auditService.logAction(businessId, userId, "DELETE", "PARTY", partyId);
+    await auditService.logAction(
+      businessId,
+      userId,
+      "DELETE",
+      "PARTY",
+      partyId,
+      undefined,
+      actorRole
+    );
     return deleted;
   }
 }

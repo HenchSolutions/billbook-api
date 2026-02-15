@@ -7,7 +7,12 @@ import { auditService } from "../audit/service";
 import { productRepository } from "./repository";
 
 export class InventoryService {
-  async createProduct(businessId: number, userId: number, data: z.infer<typeof ProductSchema>) {
+  async createProduct(
+    businessId: number,
+    userId: number,
+    data: z.infer<typeof ProductSchema>,
+    actorRole?: string
+  ) {
     const product = await productRepository.createProduct({
       businessId,
       name: data.name,
@@ -23,10 +28,18 @@ export class InventoryService {
       igstRate: data.igstRate,
     });
 
-    await auditService.logAction(businessId, userId, "CREATE", "PRODUCT", product.id, {
-      name: data.name,
-      type: data.type,
-    });
+    await auditService.logAction(
+      businessId,
+      userId,
+      "CREATE",
+      "PRODUCT",
+      product.id,
+      {
+        name: data.name,
+        type: data.type,
+      },
+      actorRole
+    );
 
     return product;
   }
@@ -51,7 +64,8 @@ export class InventoryService {
     productId: number,
     businessId: number,
     updates: Partial<z.infer<typeof ProductSchema>>,
-    userId: number
+    userId: number,
+    actorRole?: string
   ) {
     const product = await productRepository.findOne([
       eq(products.id, productId),
@@ -59,6 +73,7 @@ export class InventoryService {
     ]);
     if (!product) throw new ApiError(404, "Product not found", { code: ErrorCode.NOT_FOUND });
 
+    // WHY: sellingPrice etc. are already strings from Zod — no .toString() needed
     const updated = await productRepository.update(productId, {
       name: updates.name ?? product.name,
       type: updates.type ?? product.type,
@@ -66,23 +81,29 @@ export class InventoryService {
       sac_code: updates.sacCode ?? product.sac_code,
       unit: updates.unit ?? product.unit,
       description: updates.description ?? product.description,
-      selling_price:
-        updates.sellingPrice != null ? updates.sellingPrice.toString() : product.selling_price,
-      purchase_price:
-        updates.purchasePrice != null ? updates.purchasePrice.toString() : product.purchase_price,
-      cgst_rate: updates.cgstRate != null ? updates.cgstRate.toString() : product.cgst_rate,
-      sgst_rate: updates.sgstRate != null ? updates.sgstRate.toString() : product.sgst_rate,
-      igst_rate: updates.igstRate != null ? updates.igstRate.toString() : product.igst_rate,
+      selling_price: updates.sellingPrice ?? product.selling_price,
+      purchase_price: updates.purchasePrice ?? product.purchase_price,
+      cgst_rate: updates.cgstRate ?? product.cgst_rate,
+      sgst_rate: updates.sgstRate ?? product.sgst_rate,
+      igst_rate: updates.igstRate ?? product.igst_rate,
       updated_at: new Date(),
     });
     if (!updated) throw new ApiError(404, "Product not found", { code: ErrorCode.NOT_FOUND });
 
-    await auditService.logAction(businessId, userId, "UPDATE", "PRODUCT", productId, updates);
+    await auditService.logAction(
+      businessId,
+      userId,
+      "UPDATE",
+      "PRODUCT",
+      productId,
+      updates,
+      actorRole
+    );
 
     return updated;
   }
 
-  async deleteProduct(productId: number, businessId: number, userId: number) {
+  async deleteProduct(productId: number, businessId: number, userId: number, actorRole?: string) {
     const product = await productRepository.findOne([
       eq(products.id, productId),
       eq(products.business_id, businessId),
@@ -90,7 +111,15 @@ export class InventoryService {
     if (!product) throw new ApiError(404, "Product not found", { code: ErrorCode.NOT_FOUND });
     const deleted = await productRepository.deleteProduct(productId);
     if (!deleted) throw new ApiError(404, "Product not found", { code: ErrorCode.NOT_FOUND });
-    await auditService.logAction(businessId, userId, "DELETE", "PRODUCT", productId);
+    await auditService.logAction(
+      businessId,
+      userId,
+      "DELETE",
+      "PRODUCT",
+      productId,
+      undefined,
+      actorRole
+    );
     return deleted;
   }
 
@@ -98,18 +127,29 @@ export class InventoryService {
     return productRepository.getStockByBusiness(businessId);
   }
 
+  /**
+   * Adjust stock for a product. Restricted to OWNER role (enforced at route level).
+   * Every adjustment is audit-logged with before/after quantities, reason, and actor
+   * for forensic review. Quantity is bounded to ±10,000 per operation (Zod-enforced).
+   * WHY: Stock adjustments directly affect financial position — full traceability is
+   * mandatory for audit compliance.
+   */
   async adjustStock(
     businessId: number,
     productId: number,
     quantity: string,
     userId: number,
-    reason?: string
+    reason?: string,
+    actorRole?: string
   ) {
     const product = await productRepository.findOne([
       eq(products.id, productId),
       eq(products.business_id, businessId),
     ]);
     if (!product) throw new ApiError(404, "Product not found", { code: ErrorCode.NOT_FOUND });
+
+    // Capture stock BEFORE adjustment for audit trail
+    const beforeQuantity = await productRepository.getCurrentStock(productId);
 
     const movement = await productRepository.recordStockMovement({
       businessId,
@@ -118,13 +158,30 @@ export class InventoryService {
       quantity,
       referenceType: "ADJUSTMENT",
       notes: reason,
+      createdBy: userId,
     });
 
-    await auditService.logAction(businessId, userId, "CREATE", "STOCK_ADJUSTMENT", movement.id, {
-      productId,
-      quantity,
-      reason,
-    });
+    // Capture stock AFTER adjustment
+    const afterQuantity = await productRepository.getCurrentStock(productId);
+
+    // Audit log captures before/after quantities for forensic review
+    await auditService.logAction(
+      businessId,
+      userId,
+      "CREATE",
+      "STOCK_ADJUSTMENT",
+      movement.id,
+      {
+        productId,
+        productName: product.name,
+        quantity,
+        beforeQuantity,
+        afterQuantity,
+        reason: reason || "No reason provided",
+        actorUserId: userId,
+      },
+      actorRole
+    );
 
     return movement;
   }

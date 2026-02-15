@@ -29,6 +29,24 @@ const swaggerDefinition = {
         description: "Enter your JWT access token",
       },
     },
+    parameters: {
+      IdempotencyKey: {
+        name: "Idempotency-Key",
+        in: "header" as const,
+        required: false,
+        schema: { type: "string" as const, format: "uuid" },
+        description:
+          "Optional idempotency key for write operations. Prevents duplicate processing. 24-hour TTL. Scoped per business.",
+      },
+      IdempotencyKeyRequired: {
+        name: "Idempotency-Key",
+        in: "header" as const,
+        required: true,
+        schema: { type: "string" as const, format: "uuid" },
+        description:
+          "Required idempotency key. Prevents duplicate processing on retries. 24-hour TTL. Returns 400 if missing.",
+      },
+    },
     schemas: {
       ApiResponse: {
         type: "object" as const,
@@ -154,6 +172,8 @@ const swaggerDefinition = {
       CreateProduct: {
         type: "object" as const,
         required: ["name", "type"],
+        description:
+          "All price and tax rate fields must be strings (money-as-string rule). The server uses integer-scaled arithmetic internally to prevent float precision loss.",
         properties: {
           name: { type: "string" as const, example: "Widget" },
           type: { type: "string" as const, enum: ["STOCK", "SERVICE"] },
@@ -161,17 +181,43 @@ const swaggerDefinition = {
           sacCode: { type: "string" as const, maxLength: 6 },
           unit: { type: "string" as const, default: "nos" },
           description: { type: "string" as const },
-          sellingPrice: { type: "number" as const, example: 999.99 },
-          purchasePrice: { type: "number" as const, example: 499.99 },
-          cgstRate: { type: "number" as const, minimum: 0, maximum: 100, default: 0 },
-          sgstRate: { type: "number" as const, minimum: 0, maximum: 100, default: 0 },
-          igstRate: { type: "number" as const, minimum: 0, maximum: 100, default: 0 },
+          sellingPrice: {
+            type: "string" as const,
+            pattern: "^[0-9]+(\\.[0-9]{1,2})?$",
+            example: "999.99",
+            description: "Must be a string. Numeric values are rejected.",
+          },
+          purchasePrice: {
+            type: "string" as const,
+            pattern: "^[0-9]+(\\.[0-9]{1,2})?$",
+            example: "499.99",
+            description: "Must be a string. Numeric values are rejected.",
+          },
+          cgstRate: {
+            type: "string" as const,
+            pattern: "^[0-9]+(\\.[0-9]{1,2})?$",
+            example: "9",
+            description: "CGST rate as string (0-100). Numeric values are rejected.",
+          },
+          sgstRate: {
+            type: "string" as const,
+            pattern: "^[0-9]+(\\.[0-9]{1,2})?$",
+            example: "9",
+            description: "SGST rate as string (0-100). Numeric values are rejected.",
+          },
+          igstRate: {
+            type: "string" as const,
+            pattern: "^[0-9]+(\\.[0-9]{1,2})?$",
+            example: "18",
+            description: "IGST rate as string (0-100). Numeric values are rejected.",
+          },
         },
       },
       Product: {
         type: "object" as const,
         properties: {
           id: { type: "integer" as const },
+          businessId: { type: "integer" as const, description: "Owning business ID" },
           name: { type: "string" as const },
           type: { type: "string" as const, enum: ["STOCK", "SERVICE"] },
           hsnCode: { type: "string" as const, nullable: true },
@@ -185,6 +231,7 @@ const swaggerDefinition = {
           igstRate: { type: "string" as const, nullable: true },
           createdAt: { type: "string" as const, format: "date-time" },
           updatedAt: { type: "string" as const, format: "date-time" },
+          deletedAt: { type: "string" as const, format: "date-time", nullable: true },
         },
       },
       ProductDetail: {
@@ -202,11 +249,24 @@ const swaggerDefinition = {
       },
       StockAdjustment: {
         type: "object" as const,
-        required: ["productId", "quantity"],
+        required: ["productId", "quantity", "reason"],
+        description:
+          "OWNER-only operation. Quantity bounded to ±10,000 per adjustment. Reason is mandatory. Audit log captures before/after stock quantities.",
         properties: {
           productId: { type: "integer" as const },
-          quantity: { type: "string" as const, pattern: "^-?\\d+(\\.\\d{2})?$", example: "10.00" },
-          reason: { type: "string" as const },
+          quantity: {
+            type: "string" as const,
+            pattern: "^-?\\d+(\\.\\d{2})?$",
+            example: "10.00",
+            description:
+              "Signed quantity string. Positive = add stock, negative = deduct. Bounded to ±10,000.",
+          },
+          reason: {
+            type: "string" as const,
+            minLength: 1,
+            example: "Inventory correction - stock count mismatch",
+            description: "Required. Stored in audit log for forensic review.",
+          },
         },
       },
       CreateParty: {
@@ -229,6 +289,7 @@ const swaggerDefinition = {
         type: "object" as const,
         properties: {
           id: { type: "integer" as const },
+          businessId: { type: "integer" as const, description: "Owning business ID" },
           name: { type: "string" as const },
           type: { type: "string" as const, enum: ["CUSTOMER", "SUPPLIER"] },
           gstin: { type: "string" as const, nullable: true },
@@ -241,6 +302,7 @@ const swaggerDefinition = {
           openingBalance: { type: "string" as const, nullable: true },
           createdAt: { type: "string" as const, format: "date-time" },
           updatedAt: { type: "string" as const, format: "date-time" },
+          deletedAt: { type: "string" as const, format: "date-time", nullable: true },
         },
       },
       InvoiceItemInput: {
@@ -282,7 +344,14 @@ const swaggerDefinition = {
         type: "object" as const,
         properties: {
           id: { type: "integer" as const },
+          businessId: { type: "integer" as const, description: "Owning business ID" },
           invoiceNumber: { type: "string" as const, example: "INV-000001" },
+          financialYear: {
+            type: "string" as const,
+            nullable: true,
+            example: "2025-2026",
+            description: "Financial year the invoice belongs to",
+          },
           status: { type: "string" as const, enum: ["DRAFT", "FINAL", "CANCELLED"] },
           partyId: { type: "integer" as const },
           invoiceDate: { type: "string" as const, format: "date-time" },
@@ -301,6 +370,7 @@ const swaggerDefinition = {
           finalizedAt: { type: "string" as const, format: "date-time", nullable: true },
           createdAt: { type: "string" as const, format: "date-time" },
           updatedAt: { type: "string" as const, format: "date-time" },
+          deletedAt: { type: "string" as const, format: "date-time", nullable: true },
         },
       },
       InvoiceItem: {
@@ -411,6 +481,18 @@ const swaggerDefinition = {
         type: "object" as const,
         properties: {
           id: { type: "integer" as const },
+          businessId: { type: "integer" as const, description: "Owning business ID" },
+          actorUserId: {
+            type: "integer" as const,
+            nullable: true,
+            description: "User who performed the action",
+          },
+          actorRole: {
+            type: "string" as const,
+            nullable: true,
+            enum: ["OWNER", "STAFF"],
+            description: "Role of the actor at time of action",
+          },
           action: { type: "string" as const },
           resourceType: { type: "string" as const },
           resourceId: { type: "integer" as const, nullable: true },
@@ -430,25 +512,37 @@ const swaggerDefinition = {
             description: "Must be positive and not exceed remaining invoice total",
           },
           reason: { type: "string" as const, example: "Goods returned" },
+          affectsInventory: {
+            type: "boolean" as const,
+            default: false,
+            description: "Whether to reverse inventory on finalization",
+          },
         },
       },
       CreditNote: {
         type: "object" as const,
         properties: {
           id: { type: "integer" as const },
+          businessId: { type: "integer" as const, description: "Owning business ID" },
           invoiceId: { type: "integer" as const },
           creditNoteNumber: { type: "string" as const, example: "CN-000001" },
           amount: { type: "string" as const },
           reason: { type: "string" as const, nullable: true },
+          affectsInventory: {
+            type: "boolean" as const,
+            description: "Whether inventory was reversed",
+          },
           status: { type: "string" as const, enum: ["DRAFT", "FINAL"] },
           createdAt: { type: "string" as const, format: "date-time" },
           updatedAt: { type: "string" as const, format: "date-time" },
+          deletedAt: { type: "string" as const, format: "date-time", nullable: true },
         },
       },
       StockMovement: {
         type: "object" as const,
         properties: {
           id: { type: "integer" as const },
+          businessId: { type: "integer" as const, description: "Owning business ID" },
           productId: { type: "integer" as const },
           movementType: {
             type: "string" as const,
@@ -458,6 +552,11 @@ const swaggerDefinition = {
           referenceId: { type: "integer" as const, nullable: true },
           referenceType: { type: "string" as const, nullable: true },
           notes: { type: "string" as const, nullable: true },
+          createdBy: {
+            type: "integer" as const,
+            nullable: true,
+            description: "User who created this movement",
+          },
           createdAt: { type: "string" as const, format: "date-time" },
         },
       },
@@ -481,10 +580,19 @@ const swaggerDefinition = {
           invoiceDate: { type: "string" as const, format: "date" },
           dueDate: { type: "string" as const, format: "date" },
           notes: { type: "string" as const },
-          discountAmount: { type: "string" as const },
-          discountPercent: { type: "string" as const },
+          discountAmount: {
+            type: "string" as const,
+            pattern: "^[0-9]+(\\.[0-9]{2})?$",
+            description: "Flat discount amount. Triggers server-side total recalculation.",
+          },
+          discountPercent: {
+            type: "string" as const,
+            pattern: "^\\d+(\\.\\d{2})?$",
+            description: "Percentage discount. Triggers server-side total recalculation.",
+          },
         },
-        description: "Only DRAFT invoices can be updated. Finalized invoices are immutable.",
+        description:
+          "Only DRAFT invoices can be updated. Finalized and cancelled invoices are immutable. Changing discountAmount or discountPercent automatically recalculates subTotal and totalAmount.",
       },
       Error401: {
         type: "object" as const,
@@ -525,6 +633,16 @@ const swaggerDefinition = {
           },
         },
       },
+      Error429: {
+        type: "object" as const,
+        properties: {
+          success: { type: "boolean" as const, example: false },
+          error: {
+            type: "string" as const,
+            example: "Too many requests, please try again later",
+          },
+        },
+      },
     },
     responses: {
       Unauthorized: {
@@ -543,6 +661,26 @@ const swaggerDefinition = {
         description: "Validation error",
         content: {
           "application/json": { schema: { $ref: "#/components/schemas/ValidationError" } },
+        },
+      },
+      TooManyRequests: {
+        description: "Rate limit exceeded",
+        headers: {
+          "X-RateLimit-Limit": {
+            schema: { type: "integer" as const },
+            description: "Maximum requests allowed in the window",
+          },
+          "X-RateLimit-Remaining": {
+            schema: { type: "integer" as const },
+            description: "Remaining requests in the current window",
+          },
+          "X-RateLimit-Reset": {
+            schema: { type: "integer" as const },
+            description: "Unix timestamp when the window resets",
+          },
+        },
+        content: {
+          "application/json": { schema: { $ref: "#/components/schemas/Error429" } },
         },
       },
     },
@@ -603,12 +741,14 @@ const swaggerDefinition = {
           },
           "400": { $ref: "#/components/responses/ValidationError" },
           "409": { description: "User already exists" },
+          "429": { $ref: "#/components/responses/TooManyRequests" },
         },
       },
     },
     "/api/auth/login": {
       post: {
         summary: "Login with email & password",
+        description: "Rate-limited to 10 requests per 15-minute window per IP.",
         tags: ["Auth"],
         requestBody: {
           required: true,
@@ -624,12 +764,15 @@ const swaggerDefinition = {
             },
           },
           "401": { description: "Invalid credentials" },
+          "429": { $ref: "#/components/responses/TooManyRequests" },
         },
       },
     },
     "/api/auth/refresh-token": {
       post: {
-        summary: "Refresh JWT tokens",
+        summary: "Refresh JWT tokens (rotation)",
+        description:
+          "Rotates refresh tokens on every use. The server stores a SHA-256 hash in the database — only one active refresh token per user exists at any time. If a previously-rotated token is reused the server revokes all tokens for the user as a security precaution (token reuse detection).",
         tags: ["Auth"],
         requestBody: {
           required: true,
@@ -639,7 +782,7 @@ const swaggerDefinition = {
         },
         responses: {
           "200": {
-            description: "Token refreshed",
+            description: "Tokens rotated successfully. Previous refresh token is now invalid.",
             content: {
               "application/json": {
                 schema: {
@@ -649,19 +792,23 @@ const swaggerDefinition = {
               },
             },
           },
+          "401": {
+            description:
+              "Invalid or expired refresh token, or token reuse detected (all tokens revoked)",
+          },
         },
       },
     },
     "/api/auth/logout": {
       post: {
-        summary: "Logout (discard tokens)",
+        summary: "Logout (server-side token invalidation)",
         description:
-          "Stateless logout. Client must discard access and refresh tokens after calling this endpoint.",
+          "Invalidates the user's refresh token hash in the database. The access token remains valid until it expires (short-lived). Client should also discard both tokens locally.",
         tags: ["Auth"],
         security: [{ BearerAuth: [] }],
         responses: {
           "200": {
-            description: "Logged out successfully",
+            description: "Logged out — refresh token invalidated server-side",
             content: {
               "application/json": {
                 schema: {
@@ -879,7 +1026,9 @@ const swaggerDefinition = {
     },
     "/api/products/{productId}/adjust-stock": {
       post: {
-        summary: "Adjust stock for a product",
+        summary: "Adjust stock for a product (OWNER only)",
+        description:
+          "Requires OWNER role. Quantity bounded to ±10,000. Reason is mandatory. Audit log records before/after stock quantities for forensic review.",
         tags: ["Products"],
         security: [{ BearerAuth: [] }],
         parameters: [
@@ -898,6 +1047,9 @@ const swaggerDefinition = {
         },
         responses: {
           "201": { description: "Stock adjusted" },
+          "400": { $ref: "#/components/responses/ValidationError" },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+          "403": { $ref: "#/components/responses/Forbidden" },
           "404": { $ref: "#/components/responses/NotFound" },
         },
       },
@@ -1033,6 +1185,7 @@ const swaggerDefinition = {
         summary: "Create a new invoice",
         tags: ["Invoices"],
         security: [{ BearerAuth: [] }],
+        parameters: [{ $ref: "#/components/parameters/IdempotencyKey" }],
         requestBody: {
           required: true,
           content: {
@@ -1089,7 +1242,10 @@ const swaggerDefinition = {
                     },
                     page: { type: "integer" as const },
                     pageSize: { type: "integer" as const },
-                    count: { type: "integer" as const },
+                    count: {
+                      type: "integer" as const,
+                      description: "Total number of matching invoices (for pagination)",
+                    },
                   },
                 },
               },
@@ -1119,7 +1275,7 @@ const swaggerDefinition = {
       put: {
         summary: "Update a draft invoice",
         description:
-          "Only DRAFT invoices can be updated. Finalized invoices are immutable — use credit notes instead.",
+          "Only DRAFT invoices can be updated. Finalized and cancelled invoices are immutable. When discountAmount or discountPercent are changed, subTotal and totalAmount are automatically recalculated server-side.",
         tags: ["Invoices"],
         security: [{ BearerAuth: [] }],
         parameters: [
@@ -1143,8 +1299,11 @@ const swaggerDefinition = {
               "application/json": { schema: { $ref: "#/components/schemas/Invoice" } },
             },
           },
-          "400": { description: "Cannot update finalized invoice" },
+          "400": { $ref: "#/components/responses/ValidationError" },
           "404": { $ref: "#/components/responses/NotFound" },
+          "409": {
+            description: "Cannot modify finalized or cancelled invoices",
+          },
         },
       },
       delete: {
@@ -1171,9 +1330,9 @@ const swaggerDefinition = {
     },
     "/api/invoices/{invoiceId}/finalize": {
       post: {
-        summary: "Finalize a draft invoice",
+        summary: "Finalize a draft invoice (OWNER only, idempotent)",
         description:
-          "Requires OWNER role. Changes status to FINAL, deducts stock, and makes the invoice immutable.",
+          "Requires OWNER role. Requires `Idempotency-Key` header (returns 400 without it). Changes status to FINAL, deducts stock, and makes the invoice immutable. **Idempotent:** if the invoice is already FINAL, returns the existing invoice without re-deducting stock or creating duplicate audit entries.",
         tags: ["Invoices"],
         security: [{ BearerAuth: [] }],
         parameters: [
@@ -1183,9 +1342,25 @@ const swaggerDefinition = {
             required: true,
             schema: { type: "integer" as const },
           },
+          {
+            name: "Idempotency-Key",
+            in: "header" as const,
+            required: true,
+            schema: { type: "string" as const, format: "uuid" },
+            description:
+              "Required for finalization. Prevents duplicate stock deductions on network retries. 24-hour TTL.",
+          },
         ],
         responses: {
-          "200": { description: "Invoice finalized" },
+          "200": {
+            description: "Invoice finalized (or already finalized — idempotent response)",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/Invoice" } },
+            },
+          },
+          "400": {
+            description: "Missing Idempotency-Key header or validation error",
+          },
           "403": { $ref: "#/components/responses/Forbidden" },
           "404": { $ref: "#/components/responses/NotFound" },
           "409": { description: "Only draft invoices can be finalized" },
@@ -1223,9 +1398,62 @@ const swaggerDefinition = {
     },
 
     // ── Tax Reports ──────────────────────────────────────
+    "/api/invoices/{invoiceId}/pdf": {
+      get: {
+        summary: "Get invoice PDF download URL",
+        tags: ["Invoices"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "invoiceId",
+            in: "path" as const,
+            required: true,
+            schema: { type: "integer" as const },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "PDF download URL (signed Supabase Storage URL when available)",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object" as const,
+                  properties: {
+                    invoiceId: { type: "integer" as const },
+                    invoiceNumber: { type: "string" as const, example: "INV-000001" },
+                    downloadUrl: {
+                      type: "string" as const,
+                      nullable: true,
+                      description:
+                        "Signed download URL (time-limited). Null if PDF not yet generated.",
+                    },
+                    format: { type: "string" as const, example: "pdf" },
+                    generatedAt: {
+                      type: "string" as const,
+                      format: "date-time",
+                      nullable: true,
+                      description:
+                        "ISO timestamp when the URL was generated. Null if PDF not available.",
+                    },
+                    message: {
+                      type: "string" as const,
+                      nullable: true,
+                      description: "Present when PDF is not yet available.",
+                    },
+                  },
+                },
+              },
+            },
+          },
+          "404": { $ref: "#/components/responses/NotFound" },
+        },
+      },
+    },
     "/api/tax/gst-summary": {
       get: {
         summary: "Get GST summary for a date range",
+        description:
+          "Maximum 12-month date range. Start date must not be after end date. Returns 400 if constraints are violated.",
         tags: ["Tax"],
         security: [{ BearerAuth: [] }],
         parameters: [
@@ -1242,12 +1470,17 @@ const swaggerDefinition = {
             schema: { type: "string" as const, format: "date" },
           },
         ],
-        responses: { "200": { description: "GST summary report" } },
+        responses: {
+          "200": { description: "GST summary report" },
+          "400": { description: "Date range exceeds 12 months or start > end" },
+        },
       },
     },
     "/api/tax/itemized-report": {
       get: {
         summary: "Get itemized GST report",
+        description:
+          "Maximum 12-month date range. Start date must not be after end date. Returns 400 if constraints are violated.",
         tags: ["Tax"],
         security: [{ BearerAuth: [] }],
         parameters: [
@@ -1264,7 +1497,37 @@ const swaggerDefinition = {
             schema: { type: "string" as const, format: "date" },
           },
         ],
-        responses: { "200": { description: "Itemized GST report" } },
+        responses: {
+          "200": { description: "Itemized GST report" },
+          "400": { description: "Date range exceeds 12 months or start > end" },
+        },
+      },
+    },
+    "/api/tax/gst/export": {
+      get: {
+        summary: "Export GST data for filing",
+        description:
+          "Returns GST summary + itemized invoice breakdown in export-ready JSON. Scoped by business. Maximum 12-month date range.",
+        tags: ["Tax"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "startDate",
+            in: "query" as const,
+            required: true,
+            schema: { type: "string" as const, format: "date" },
+          },
+          {
+            name: "endDate",
+            in: "query" as const,
+            required: true,
+            schema: { type: "string" as const, format: "date" },
+          },
+        ],
+        responses: {
+          "200": { description: "GST export data" },
+          "400": { description: "Date range exceeds 12 months or start > end" },
+        },
       },
     },
 
@@ -1272,6 +1535,8 @@ const swaggerDefinition = {
     "/api/reports/sales": {
       get: {
         summary: "Get sales report for a date range",
+        description:
+          "Maximum 12-month date range. Start date must not be after end date. Returns 400 if constraints are violated.",
         tags: ["Reports"],
         security: [{ BearerAuth: [] }],
         parameters: [
@@ -1288,7 +1553,37 @@ const swaggerDefinition = {
             schema: { type: "string" as const, format: "date" },
           },
         ],
-        responses: { "200": { description: "Sales report" } },
+        responses: {
+          "200": { description: "Sales report" },
+          "400": { description: "Date range exceeds 12 months or start > end" },
+        },
+      },
+    },
+    "/api/reports/sales/export": {
+      get: {
+        summary: "Export sales data",
+        description:
+          "Returns sales data with metadata in export-ready JSON format. Scoped by business. Maximum 12-month date range.",
+        tags: ["Reports"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "startDate",
+            in: "query" as const,
+            required: true,
+            schema: { type: "string" as const, format: "date" },
+          },
+          {
+            name: "endDate",
+            in: "query" as const,
+            required: true,
+            schema: { type: "string" as const, format: "date" },
+          },
+        ],
+        responses: {
+          "200": { description: "Sales export data" },
+          "400": { description: "Date range exceeds 12 months or start > end" },
+        },
       },
     },
     "/api/reports/party-outstanding": {
@@ -1302,6 +1597,8 @@ const swaggerDefinition = {
     "/api/reports/product-sales": {
       get: {
         summary: "Get product-wise sales report",
+        description:
+          "Maximum 12-month date range. Start date must not be after end date. Returns 400 if constraints are violated.",
         tags: ["Reports"],
         security: [{ BearerAuth: [] }],
         parameters: [
@@ -1318,7 +1615,10 @@ const swaggerDefinition = {
             schema: { type: "string" as const, format: "date" },
           },
         ],
-        responses: { "200": { description: "Product sales report" } },
+        responses: {
+          "200": { description: "Product sales report" },
+          "400": { description: "Date range exceeds 12 months or start > end" },
+        },
       },
     },
 
@@ -1539,7 +1839,12 @@ const swaggerDefinition = {
                       type: "array" as const,
                       items: { $ref: "#/components/schemas/AuditLog" },
                     },
-                    count: { type: "integer" as const },
+                    page: { type: "integer" as const, description: "Current page (1-indexed)" },
+                    pageSize: { type: "integer" as const, description: "Items per page" },
+                    count: {
+                      type: "integer" as const,
+                      description: "Total number of matching audit logs",
+                    },
                   },
                 },
               },

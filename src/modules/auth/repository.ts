@@ -47,6 +47,33 @@ export class AuthRepository {
     return result;
   }
 
+  async getBusinessById(businessId: number) {
+    const result = await db.select().from(businesses).where(eq(businesses.id, businessId)).limit(1);
+    return result[0] ?? null;
+  }
+
+  /**
+   * Store the SHA-256 hash of a refresh token for a user.
+   * WHY: One active refresh token per user — storing the new hash
+   * implicitly invalidates any previous token.
+   */
+  async storeRefreshTokenHash(userId: number, tokenHash: string) {
+    await db
+      .update(users)
+      .set({ refresh_token_hash: tokenHash, updated_at: new Date() })
+      .where(eq(users.id, userId));
+  }
+
+  /**
+   * Clear the refresh token hash (used on logout or token invalidation).
+   */
+  async clearRefreshTokenHash(userId: number) {
+    await db
+      .update(users)
+      .set({ refresh_token_hash: null, updated_at: new Date() })
+      .where(eq(users.id, userId));
+  }
+
   /**
    * Creates a user, business, and business-user mapping atomically.
    * All DB writes go through this single transactional method.

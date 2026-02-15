@@ -4,6 +4,8 @@ import type {
   PartyOutstandingReportResponseDto,
   ProductSalesReportResponseDto,
 } from "../../dtos";
+import { moneySubtract, moneySum, moneyCompare, toMoneyString } from "../../utils/money";
+import { partyLedgerService } from "../parties/ledger.service";
 import { reportingRepository } from "./repository";
 
 export class ReportingService {
@@ -15,6 +17,8 @@ export class ReportingService {
     const start = new Date(startDate);
     const end = new Date(endDate);
 
+    // WHY: Zod DateRangeSchema already validates start <= end and max 12-month range,
+    // but keep a service-level guard for internal callers.
     if (start > end) {
       throw new ApiError(400, "Start date cannot be after end date", {
         code: ErrorCode.BAD_REQUEST,
@@ -23,53 +27,68 @@ export class ReportingService {
 
     const sales = await reportingRepository.getSalesReport(businessId, start, end);
 
-    const totalAmount = sales.reduce((sum, s) => sum + Number(s.totalAmount), 0);
-    const totalTax = sales.reduce((sum, s) => sum + Number(s.totalTax), 0);
-    const totalPaid = sales.reduce((sum, s) => sum + Number(s.paidAmount), 0);
-
-    return {
-      period: { startDate, endDate },
-      sales: sales.map((s) => ({
+    const salesItems = sales.map((s) => {
+      const totalAmount = toMoneyString(s.totalAmount);
+      const paidAmount = toMoneyString(s.paidAmount);
+      return {
         date: s.date,
         invoiceNumber: s.invoiceNumber,
         partyName: s.partyName,
-        totalAmount: Number(s.totalAmount),
-        totalTax: Number(s.totalTax),
-        paidAmount: Number(s.paidAmount),
-        outstanding: Number(s.totalAmount) - Number(s.paidAmount),
+        totalAmount,
+        totalTax: toMoneyString(s.totalTax),
+        paidAmount,
+        outstanding: moneySubtract(totalAmount, paidAmount),
         status: s.status,
-      })),
+      };
+    });
+
+    const totalAmount = moneySum(salesItems.map((s) => s.totalAmount));
+    const totalTax = moneySum(salesItems.map((s) => s.totalTax));
+    const totalPaid = moneySum(salesItems.map((s) => s.paidAmount));
+
+    return {
+      period: { startDate, endDate },
+      sales: salesItems,
       summary: {
         totalInvoices: sales.length,
         totalAmount,
         totalTax,
         totalPaid,
-        totalOutstanding: totalAmount - totalPaid,
+        totalOutstanding: moneySubtract(totalAmount, totalPaid),
       },
     };
   }
 
+  /**
+   * Party outstanding report — uses the party ledger abstraction to derive
+   * correct outstanding balances that account for:
+   *   opening_balance + invoices - payments - credit_notes
+   *
+   * This replaces the previous naive query that only subtracted payments from
+   * invoice totals, ignoring opening balances and credit notes.
+   */
   async getPartyOutstandingReport(businessId: number): Promise<PartyOutstandingReportResponseDto> {
-    const report = await reportingRepository.getPartyOutstandingReport(businessId);
+    const summaries = await partyLedgerService.getAllPartyLedgerSummaries(businessId);
 
-    const totalOutstanding = report.reduce((sum, r) => sum + Number(r.outstanding || 0), 0);
+    const totalOutstanding = moneySum(summaries.map((s) => s.outstanding));
 
     return {
-      parties: report
-        .filter((r) => Number(r.outstanding) !== 0)
-        .map((r) => ({
-          partyId: r.partyId,
-          partyName: r.partyName,
-          type: r.type,
-          totalInvoiced: Number(r.totalInvoiced),
-          totalPaid: Number(r.totalPaid),
-          outstanding: Number(r.outstanding),
+      parties: summaries
+        .filter((s) => moneyCompare(s.outstanding, "0") !== 0)
+        .map((s) => ({
+          partyId: s.partyId,
+          partyName: s.partyName,
+          type: s.partyType,
+          totalInvoiced: s.totalInvoiced,
+          totalPaid: s.totalPaid,
+          outstanding: s.outstanding,
         }))
-        .sort((a, b) => b.outstanding - a.outstanding),
+        // WHY: Sort descending by outstanding — highest debtors first
+        .sort((a, b) => moneyCompare(b.outstanding, a.outstanding)),
       summary: {
-        totalParties: report.length,
-        totalInvoiced: report.reduce((sum, r) => sum + Number(r.totalInvoiced), 0),
-        totalPaid: report.reduce((sum, r) => sum + Number(r.totalPaid), 0),
+        totalParties: summaries.length,
+        totalInvoiced: moneySum(summaries.map((s) => s.totalInvoiced)),
+        totalPaid: moneySum(summaries.map((s) => s.totalPaid)),
         totalOutstanding,
       },
     };
@@ -91,20 +110,22 @@ export class ReportingService {
 
     const sales = await reportingRepository.getProductSalesReport(businessId, start, end);
 
+    const productItems = sales.map((s) => ({
+      productId: s.productId,
+      productName: s.productName,
+      unit: s.unit,
+      totalQuantity: toMoneyString(s.totalQuantity as string | null),
+      totalAmount: toMoneyString(s.totalAmount as string | null),
+      avgPrice: toMoneyString(s.avgPrice as string | null),
+    }));
+
     return {
       period: { startDate, endDate },
-      products: sales.map((s) => ({
-        productId: s.productId,
-        productName: s.productName,
-        unit: s.unit,
-        totalQuantity: Number(s.totalQuantity),
-        totalAmount: Number(s.totalAmount),
-        avgPrice: Number(s.avgPrice),
-      })),
+      products: productItems,
       summary: {
         totalProducts: sales.length,
-        totalQuantity: sales.reduce((sum, s) => sum + Number(s.totalQuantity), 0),
-        totalAmount: sales.reduce((sum, s) => sum + Number(s.totalAmount), 0),
+        totalQuantity: moneySum(productItems.map((s) => s.totalQuantity)),
+        totalAmount: moneySum(productItems.map((s) => s.totalAmount)),
       },
     };
   }

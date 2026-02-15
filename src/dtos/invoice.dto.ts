@@ -40,7 +40,9 @@ export interface PaymentResponseDto {
 
 export interface InvoiceResponseDto {
   id: number;
+  businessId: number;
   invoiceNumber: string;
+  financialYear: string | null;
   partyId: number;
   invoiceDate: Date;
   dueDate: Date | null;
@@ -57,6 +59,7 @@ export interface InvoiceResponseDto {
   notes: string | null;
   storagePath: string | null;
   finalizedAt: Date | null;
+  deletedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -109,7 +112,9 @@ export function toPaymentResponseDto(payment: PaymentRow): PaymentResponseDto {
 export function toInvoiceResponseDto(invoice: InvoiceRow): InvoiceResponseDto {
   return {
     id: invoice.id,
+    businessId: invoice.business_id,
     invoiceNumber: invoice.invoice_number,
+    financialYear: invoice.financial_year,
     partyId: invoice.party_id,
     invoiceDate: invoice.invoice_date,
     dueDate: invoice.due_date,
@@ -126,6 +131,7 @@ export function toInvoiceResponseDto(invoice: InvoiceRow): InvoiceResponseDto {
     notes: invoice.notes,
     storagePath: invoice.storage_path,
     finalizedAt: invoice.finalized_at,
+    deletedAt: invoice.deleted_at,
     createdAt: invoice.created_at,
     updatedAt: invoice.updated_at,
   };

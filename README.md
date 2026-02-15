@@ -6,15 +6,23 @@ A comprehensive, multi-tenant billing and invoicing SaaS platform built with **B
 
 - **Multi-tenant Architecture** - Every record scoped by `business_id`
 - **Authentication & Authorization** - JWT access + refresh tokens with role-based access control
+- **Refresh Token Rotation** - DB-stored hashed tokens, one active per user, automatic rotation on refresh
 - **Invoicing Engine** - Draft/Final state management, atomic transactions, immutable finalized invoices
+- **Decimal-Safe Money** - All money fields are strings; arithmetic uses integer-scaled utility (`src/utils/money.ts`) to prevent float precision loss
 - **Inventory System** - Append-only stock ledger, automatic stock tracking
 - **GST/Tax Engine** - CGST/SGST/IGST calculation based on state, HSN/SAC codes
-- **Comprehensive Reporting** - Sales, GST, stock, and party outstanding reports
+- **Comprehensive Reporting** - Sales, GST, stock, and party outstanding reports with CSV export (max 12-month date range)
 - **Subscription Management** - Plan-based limits, usage tracking
-- **Credit Notes** - Issue credit notes against finalized invoices
-- **Audit Logging** - Track all critical actions (OWNER-only access)
+- **Credit Notes** - Issue credit notes against finalized invoices with inventory safety checks
+- **Invoice PDF** - Signed download URLs via Supabase Storage (graceful fallback if unconfigured)
+- **Idempotency** - `Idempotency-Key` header support on write endpoints; **required** for invoice finalization
+- **Audit Logging** - Track all critical actions with actor role (OWNER-only access)
+- **Stock Adjustment Guardrails** - OWNER-only, reason required, ±10,000 max per operation, before/after quantities in audit
+- **Soft Deletes** - Invoices are cancelled (not hard-deleted), parties/products/credit notes support `deletedAt`
+- **Rate Limiting** - Global (100 req/15 min) + stricter auth endpoints (10 req/15 min)
 - **CORS Protection** - Configurable allowed origins
-- **Production-Ready** - Strong typing, validation, error handling, rate limiting
+- **Supabase Storage** - Optional file storage for invoice PDFs with signed URL generation
+- **Production-Ready** - Strong typing, validation, error handling, Swagger/OpenAPI docs
 
 ## 📋 Tech Stack
 
@@ -24,6 +32,8 @@ A comprehensive, multi-tenant billing and invoicing SaaS platform built with **B
 - **Authentication**: JSON Web Tokens (JWT)
 - **Validation**: Zod
 - **Password**: bcryptjs
+- **Storage**: Supabase Storage (optional)
+- **API Docs**: Swagger UI (OpenAPI 3.0.3)
 
 ## 🏗️ Project Structure
 
@@ -62,13 +72,16 @@ billbook-api/
 │   ├── middleware/
 │   │   ├── auth.ts              # JWT auth + authorizeRole + enforceBusinessScope
 │   │   ├── error.ts             # Error handling
-│   │   └── rateLimit.ts         # Rate limiting
+│   │   ├── idempotency.ts       # Idempotency-Key guard (DB-backed, 24h TTL)
+│   │   └── rateLimit.ts         # Rate limiting (global + per-route)
 │   ├── utils/
 │   │   ├── base-repository.ts   # Generic CRUD repository (defaultScope, transactions)
 │   │   ├── jwt.ts               # JWT utilities
-│   │   ├── hash.ts              # Password hashing
+│   │   ├── hash.ts              # Password hashing + SHA-256 token hashing
+│   │   ├── money.ts             # Decimal-safe money arithmetic (integer-scaled)
 │   │   ├── request.helpers.ts   # Request context helpers (getUserId, getBusinessId)
 │   │   ├── response.helper.ts   # Response formatting
+│   │   ├── storage.ts           # Supabase Storage (upload, signed URL, delete)
 │   │   └── validation.ts        # Centralized Zod schemas
 │   └── modules/                 # Each module: routes → controller → service → repository
 │       ├── auth/                # User signup, login, logout, refresh
@@ -133,6 +146,11 @@ billbook-api/
    ALLOWED_ORIGINS=http://localhost:5173,http://localhost:3000
    PORT=3000
    NODE_ENV=development
+
+   # Optional — Supabase Storage for invoice PDFs
+   SUPABASE_URL=https://your-project.supabase.co
+   SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
+   SUPABASE_STORAGE_BUCKET=invoices
    ```
 
 6. **Push database schema**
@@ -227,7 +245,39 @@ curl -X POST http://localhost:3000/api/auth/login \
   }'
 ```
 
+**Response:**
+
+```json
+{
+  "success": true,
+  "data": {
+    "user": {
+      "id": 1,
+      "email": "user@example.com",
+      "firstName": "John",
+      "lastName": "Doe"
+    },
+    "business": {
+      "id": 1,
+      "name": "Acme Corp"
+    },
+    "tokens": {
+      "accessToken": "eyJhbGc...",
+      "refreshToken": "eyJhbGc...",
+      "expiresIn": "15m"
+    }
+  },
+  "message": "Login successful"
+}
+```
+
+> **Rate Limiting:** Auth endpoints (signup/login) are rate-limited to **10 requests per 15 minutes** per IP. Other endpoints allow 100 requests per 15 minutes.
+
 ### Refresh Token
+
+Refresh tokens are rotated on every use. The server stores a SHA-256 hash in the DB—
+only one active refresh token per user exists at any time. If a previously-rotated token
+is reused, all tokens for that user are revoked as a security precaution.
 
 ```bash
 curl -X POST http://localhost:3000/api/auth/refresh-token \
@@ -239,12 +289,12 @@ curl -X POST http://localhost:3000/api/auth/refresh-token \
 
 ### Logout
 
+Logout invalidates the user's refresh token in the database.
+
 ```bash
 curl -X POST http://localhost:3000/api/auth/logout \
   -H "Authorization: Bearer eyJhbGc..."
 ```
-
-> Stateless JWT — the client should discard tokens on logout. A token blacklist can be added for strict invalidation.
 
 ### Using Access Token
 
@@ -259,10 +309,13 @@ curl -X GET http://localhost:3000/api/business/profile \
 
 ### Create Invoice (Draft)
 
+Supports idempotency via the `Idempotency-Key` header to prevent duplicate invoices on retries.
+
 ```bash
 curl -X POST http://localhost:3000/api/invoices \
   -H "Authorization: Bearer eyJhbGc..." \
   -H "Content-Type: application/json" \
+  -H "Idempotency-Key: unique-request-id-123" \
   -d '{
     "partyId": 1,
     "invoiceDate": "2024-02-15",
@@ -293,9 +346,13 @@ curl -X POST http://localhost:3000/api/invoices \
 
 ### Finalize Invoice (OWNER only)
 
+Requires an `Idempotency-Key` header. Finalization is idempotent—if the invoice is
+already `FINAL`, the same response is returned without side effects.
+
 ```bash
 curl -X POST http://localhost:3000/api/invoices/1/finalize \
-  -H "Authorization: Bearer eyJhbGc..."
+  -H "Authorization: Bearer eyJhbGc..." \
+  -H "Idempotency-Key: finalize-inv-1-uuid"
 ```
 
 **Note:** Once finalized, invoice cannot be modified or deleted. Automatic stock ledger entries created. Issue a **credit note** instead.
@@ -318,6 +375,49 @@ curl -X PUT http://localhost:3000/api/invoices/1 \
       }
     ]
   }'
+```
+
+**Note:** When `discountAmount` or `discountPercent` changes, the server automatically recalculates `subTotal` and `totalAmount`. Returns `409 Conflict` for finalized or cancelled invoices.
+
+### Invoice PDF
+
+Retrieve a signed download URL for the invoice PDF (requires Supabase Storage configuration).
+
+```bash
+curl -X GET http://localhost:3000/api/invoices/1/pdf \
+  -H "Authorization: Bearer eyJhbGc..."
+```
+
+**Response (PDF available):**
+
+```json
+{
+  "success": true,
+  "data": {
+    "invoiceId": 1,
+    "invoiceNumber": "INV-2024-0001",
+    "downloadUrl": "https://your-project.supabase.co/storage/v1/...",
+    "format": "pdf",
+    "generatedAt": "2024-02-20T10:30:00.000Z"
+  },
+  "message": "Invoice PDF URL retrieved successfully"
+}
+```
+
+**Response (PDF not yet generated):**
+
+```json
+{
+  "success": true,
+  "data": {
+    "invoiceId": 1,
+    "invoiceNumber": "INV-2024-0001",
+    "downloadUrl": null,
+    "format": "pdf",
+    "generatedAt": null,
+    "message": "PDF not yet generated. Use invoice detail data for client-side rendering."
+  }
+}
 ```
 
 ### Record Payment
@@ -354,15 +454,20 @@ curl -X POST http://localhost:3000/api/products \
     "type": "STOCK",
     "hsnCode": "84213090",
     "unit": "pcs",
-    "sellingPrice": 150.00,
-    "purchasePrice": 100.00,
-    "cgstRate": 9,
-    "sgstRate": 9,
-    "igstRate": 18
+    "sellingPrice": "150.00",
+    "purchasePrice": "100.00",
+    "cgstRate": "9",
+    "sgstRate": "9",
+    "igstRate": "18"
   }'
 ```
 
-### Adjust Stock (Manual Adjustment)
+> **Money-as-string rule:** All price, tax rate, amount, discount, and balance fields must be sent and received as strings. The server uses integer-scaled arithmetic internally to avoid float precision loss.
+
+### Adjust Stock (Manual Adjustment, OWNER only)
+
+Quantity is bounded to ±10,000 per operation. Reason is required.
+The audit log records before/after stock quantities for forensic review.
 
 ```bash
 curl -X POST http://localhost:3000/api/products/1/adjust-stock \
@@ -455,17 +560,17 @@ curl -X GET "http://localhost:3000/api/tax/gst-summary?startDate=2024-01-01&endD
     "monthlyBreakdown": [
       {
         "month": "2024-01-01",
-        "cgst": 1500.0,
-        "sgst": 1500.0,
-        "igst": 0,
-        "totalTax": 3000.0,
-        "totalAmount": 50000.0,
+        "cgst": "1500.00",
+        "sgst": "1500.00",
+        "igst": "0.00",
+        "totalTax": "3000.00",
+        "totalAmount": "50000.00",
         "invoiceCount": 15
       }
     ],
-    "totalCgst": 3000.0,
-    "totalSgst": 3000.0,
-    "totalIgst": 0
+    "totalCgst": "3000.00",
+    "totalSgst": "3000.00",
+    "totalIgst": "0.00"
   }
 }
 ```
@@ -504,6 +609,29 @@ curl -X GET http://localhost:3000/api/reports/party-outstanding \
 ```bash
 curl -X GET "http://localhost:3000/api/reports/product-sales?startDate=2024-01-01&endDate=2024-02-28" \
   -H "Authorization: Bearer eyJhbGc..."
+```
+
+### Export Sales Report (JSON)
+
+```bash
+curl -X GET "http://localhost:3000/api/reports/sales/export?startDate=2024-01-01&endDate=2024-02-28" \
+  -H "Authorization: Bearer eyJhbGc..."
+```
+
+**Response:**
+
+```json
+{
+  "success": true,
+  "data": {
+    "format": "json",
+    "exportedAt": "2024-02-28T12:00:00.000Z",
+    "period": { "startDate": "2024-01-01", "endDate": "2024-02-28" },
+    "recordCount": 25,
+    "data": [...],
+    "summary": { "totalAmount": "150000.00", "totalTax": "27000.00" }
+  }
+}
 ```
 
 ## 👥 Multi-Tenant Architecture
@@ -549,6 +677,7 @@ Benefits:
 | `POST /api/invoices/:id/finalize`     | Finalize invoice        |
 | `DELETE /api/invoices/:id`            | Delete invoice          |
 | `DELETE /api/products/:id`            | Delete product          |
+| `POST /api/products/:id/adjust-stock` | Stock adjustment        |
 | `DELETE /api/parties/:id`             | Delete party            |
 | `POST /api/credit-notes/:id/finalize` | Finalize credit note    |
 | `DELETE /api/credit-notes/:id`        | Delete credit note      |
@@ -559,9 +688,42 @@ Benefits:
 
 All protected routes pass through:
 
-1. **`authenticate`** — Verify JWT, attach `req.user`
-2. **`enforceBusinessScope`** — Ensure `business_id` on every query matches the user's business
-3. **`authorizeRole("OWNER")`** — (on restricted routes) Reject non-OWNER users with 403
+1. **`rateLimit`** — Global rate limiting (100 req/15 min), stricter on auth (10 req/15 min)
+2. **`authenticate`** — Verify JWT, attach `req.user`
+3. **`enforceBusinessScope`** — Ensure `business_id` on every query matches the user's business
+4. **`authorizeRole("OWNER")`** — (on restricted routes) Reject non-OWNER users with 403
+5. **`idempotencyGuard`** — (on write endpoints) Prevent duplicate operations via `Idempotency-Key` header
+6. **`requireIdempotencyKey`** — (on finalize) Reject requests without `Idempotency-Key` header
+
+## 💰 Money Handling Rules
+
+This is a **financial system** — all money arithmetic is decimal-safe.
+
+| Rule                    | Detail                                                                                                                                                                       |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Input format**        | All money fields (prices, amounts, discounts, tax rates, balances) must be sent as **strings** (e.g. `"100.00"`, not `100`). Zod rejects numeric inputs at the API boundary. |
+| **Internal arithmetic** | `src/utils/money.ts` scales values to integer minor units (×100) before arithmetic, preventing floating-point drift (e.g. `0.1 + 0.2 ≠ 0.3`).                                |
+| **Output format**       | All money fields leave the API as strings.                                                                                                                                   |
+| **No `parseFloat`**     | Service-layer code never uses `parseFloat()` or `Number()` on money values.                                                                                                  |
+
+### Example — correct usage
+
+```typescript
+import { moneyAdd, moneyPercent, moneyMultiply } from "./utils/money";
+
+const lineTotal = moneyMultiply("100.00", "5"); // "500.00"
+const tax = moneyPercent(lineTotal, "18"); // "90.00"
+const total = moneyAdd(lineTotal, tax); // "590.00"
+```
+
+## 📅 Reporting Date Range Limits
+
+All date-range reports (sales, GST, product sales, exports) enforce:
+
+- **Maximum 12-month range** — requests exceeding this return `400 Bad Request`
+- **Start ≤ End** — start date must not be after end date
+
+These are validated at the Zod schema level (`DateRangeSchema`) before reaching service code.
 
 ## 📝 Audit Logging
 
@@ -631,20 +793,33 @@ Consistent error responses:
 - `403` - Forbidden (permission denied)
 - `404` - Not found
 - `409` - Conflict (duplicate, state violation)
-- `429` - Too many requests
+- `429` - Too many requests (rate limited)
 - `500` - Server error
 
 ## 🚦 Rate Limiting
 
-- **100 requests per 15 minutes** per IP
-- Resets automatically after window
+Two tiers of rate limiting are applied:
 
-**Headers Returned:**
+| Scope             | Limit                        | Endpoints                                  |
+| ----------------- | ---------------------------- | ------------------------------------------ |
+| **Global**        | 100 requests / 15 min per IP | All endpoints                              |
+| **Auth (strict)** | 10 requests / 15 min per IP  | `POST /api/auth/signup`, `/api/auth/login` |
+
+**Headers Returned on Every Response:**
 
 ```
 X-RateLimit-Limit: 100
 X-RateLimit-Remaining: 85
 X-RateLimit-Reset: 1708012345
+```
+
+When the limit is exceeded, the API returns `429 Too Many Requests`:
+
+```json
+{
+  "success": false,
+  "error": "Too many requests, please try again later"
+}
 ```
 
 ## 💾 Database Queries
@@ -702,6 +877,11 @@ JWT_REFRESH_SECRET=<min 32 chars, use strong random string>
 ALLOWED_ORIGINS=https://yourdomain.com
 PORT=3000
 NODE_ENV=production
+
+# Supabase Storage (optional — for invoice PDF storage)
+SUPABASE_URL=https://your-project.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=<service role key from Supabase dashboard>
+SUPABASE_STORAGE_BUCKET=invoices
 ```
 
 ## 🧪 Development
@@ -749,6 +929,13 @@ Interactive UI for exploring database
 6. **Strong Typing** - Fewer bugs, better DX
 7. **RBAC with Middleware** - `authorizeRole` + `enforceBusinessScope` for consistent authorization
 8. **CORS Lockdown** - `ALLOWED_ORIGINS` env var controls permitted origins
+9. **Idempotency Guard** - DB-backed `Idempotency-Key` with 24h TTL prevents duplicate write operations
+10. **Soft Deletes** - Invoices are cancelled (status → `CANCELLED`), records retain `deletedAt` timestamps
+11. **Graceful Degradation** - Supabase Storage is optional; PDF endpoints work without it
+12. **Money-as-String** - All money fields are strings; decimal-safe arithmetic via integer-scaled utility prevents float precision loss
+13. **Refresh Token Rotation** - DB-stored SHA-256 hash, one active token per user, automatic invalidation on rotation
+14. **Stock Adjustment Accountability** - OWNER-only, reason required, ±10k bounds, before/after quantities in audit log
+15. **Report Date Guardrails** - Max 12-month range on all date-range reports, enforced at Zod validation layer
 
 ## 📖 Architecture Patterns
 

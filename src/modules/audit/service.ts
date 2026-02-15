@@ -9,7 +9,8 @@ export class AuditService {
     action: string,
     resourceType: string,
     resourceId: number,
-    details?: Record<string, unknown>
+    details?: Record<string, unknown>,
+    actorRole?: string
   ) {
     return auditRepository.createAuditLog({
       businessId,
@@ -18,36 +19,45 @@ export class AuditService {
       resourceType,
       resourceId,
       details: details || null,
+      actorRole: actorRole || null,
     });
   }
 
+  /**
+   * Paginated audit log retrieval.
+   * Accepts page/pageSize (1-indexed) and converts to limit/offset for the repository.
+   */
   async getAuditLogs(
     businessId: number,
-    limit: number = 50,
-    offset: number = 0
+    page: number = 1,
+    pageSize: number = 20
   ): Promise<AuditLogListResponseDto> {
-    const logs = await auditRepository.getAuditLogs(businessId, limit, offset);
+    const limit = pageSize;
+    const offset = (page - 1) * pageSize;
+    const { logs, total } = await auditRepository.getAuditLogs(businessId, limit, offset);
 
     return {
       logs: logs.map(toAuditLogResponseDto),
-      page: Math.floor(offset / limit) + 1,
-      pageSize: limit,
-      count: logs.length,
+      page,
+      pageSize,
+      count: total,
     };
   }
 
   async getAuditLogsByAction(
     businessId: number,
     action: string,
-    limit: number = 50,
-    offset: number = 0
+    page: number = 1,
+    pageSize: number = 20
   ): Promise<AuditLogListResponseDto> {
+    const limit = pageSize;
+    const offset = (page - 1) * pageSize;
     const logs = await auditRepository.getAuditLogsByAction(businessId, action, limit, offset);
 
     return {
       logs: logs.map(toAuditLogResponseDto),
-      page: Math.floor(offset / limit) + 1,
-      pageSize: limit,
+      page,
+      pageSize,
       count: logs.length,
     };
   }

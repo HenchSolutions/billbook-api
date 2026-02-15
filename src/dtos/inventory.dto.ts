@@ -8,6 +8,7 @@ type StockLedgerRow = InferSelectModel<typeof stockLedger>;
 
 export interface ProductResponseDto {
   id: number;
+  businessId: number;
   name: string;
   type: string;
   hsnCode: string | null;
@@ -19,6 +20,7 @@ export interface ProductResponseDto {
   cgstRate: string | null;
   sgstRate: string | null;
   igstRate: string | null;
+  deletedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -45,12 +47,14 @@ export interface StockReportResponseDto {
 
 export interface StockMovementResponseDto {
   id: number;
+  businessId: number;
   productId: number;
   movementType: string;
   quantity: string;
   referenceId: number | null;
   referenceType: string | null;
   notes: string | null;
+  createdBy: number | null;
   createdAt: Date;
 }
 
@@ -64,6 +68,7 @@ export interface StockLedgerResponseDto {
 export function toProductResponseDto(product: ProductRow): ProductResponseDto {
   return {
     id: product.id,
+    businessId: product.business_id,
     name: product.name,
     type: product.type,
     hsnCode: product.hsn_code,
@@ -75,6 +80,7 @@ export function toProductResponseDto(product: ProductRow): ProductResponseDto {
     cgstRate: product.cgst_rate,
     sgstRate: product.sgst_rate,
     igstRate: product.igst_rate,
+    deletedAt: product.deleted_at,
     createdAt: product.created_at,
     updatedAt: product.updated_at,
   };
@@ -93,12 +99,14 @@ export function toProductDetailResponseDto(
 export function toStockMovementResponseDto(movement: StockLedgerRow): StockMovementResponseDto {
   return {
     id: movement.id,
+    businessId: movement.business_id,
     productId: movement.product_id,
     movementType: movement.movement_type,
     quantity: movement.quantity,
     referenceId: movement.reference_id,
     referenceType: movement.reference_type,
     notes: movement.notes,
+    createdBy: movement.created_by,
     createdAt: movement.created_at,
   };
 }

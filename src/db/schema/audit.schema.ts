@@ -11,6 +11,9 @@ export const auditLogs = pgTable(
       .notNull()
       .references(() => businesses.id, { onDelete: "cascade" }),
     user_id: integer("user_id").references(() => users.id),
+    // Actor role at the time of the action (OWNER/STAFF). Captured for forensic audit
+    // so role changes after the fact don't obscure who had what access.
+    actor_role: varchar("actor_role", { length: 20 }),
     action: varchar("action", { length: 50 }).notNull(),
     resource_type: varchar("resource_type", { length: 100 }).notNull(),
     resource_id: integer("resource_id"),

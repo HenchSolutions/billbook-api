@@ -1,4 +1,4 @@
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, count } from "drizzle-orm";
 import { db } from "../../db/client";
 import { auditLogs } from "../../db/schema";
 
@@ -10,12 +10,14 @@ export class AuditRepository {
     resourceType: string;
     resourceId: number;
     details: Record<string, unknown> | null;
+    actorRole?: string | null;
   }) {
     const result = await db
       .insert(auditLogs)
       .values({
         business_id: data.businessId,
         user_id: data.userId,
+        actor_role: data.actorRole || null,
         action: data.action,
         resource_type: data.resourceType,
         resource_id: data.resourceId,
@@ -25,14 +27,22 @@ export class AuditRepository {
     return result[0];
   }
 
+  /**
+   * Returns paginated audit logs with total count for proper pagination.
+   */
   async getAuditLogs(businessId: number, limit: number = 50, offset: number = 0) {
-    return db
-      .select()
-      .from(auditLogs)
-      .where(eq(auditLogs.business_id, businessId))
-      .orderBy(desc(auditLogs.created_at))
-      .limit(limit)
-      .offset(offset);
+    const [logs, totalResult] = await Promise.all([
+      db
+        .select()
+        .from(auditLogs)
+        .where(eq(auditLogs.business_id, businessId))
+        .orderBy(desc(auditLogs.created_at))
+        .limit(limit)
+        .offset(offset),
+      db.select({ total: count() }).from(auditLogs).where(eq(auditLogs.business_id, businessId)),
+    ]);
+
+    return { logs, total: totalResult[0]?.total ?? 0 };
   }
 
   async getAuditLogsByAction(
