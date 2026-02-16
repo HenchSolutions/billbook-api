@@ -1,6 +1,6 @@
 import cors from "cors";
 import express, { Express } from "express";
-import helmet from "helmet";
+import { default as helmet } from "helmet";
 import swaggerUi from "swagger-ui-express";
 import { config } from "./config.js";
 import { RATE_LIMIT, UPLOAD } from "./constants/index.js";
