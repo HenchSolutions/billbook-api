@@ -1,6 +1,6 @@
 import cors from "cors";
-import express, { Express } from "express";
-import { default as helmet } from "helmet";
+import express, { Express, RequestHandler } from "express";
+import * as helmetModule from "helmet";
 import swaggerUi from "swagger-ui-express";
 import { config } from "./config.js";
 import { RATE_LIMIT, UPLOAD } from "./constants/index.js";
@@ -9,11 +9,14 @@ import { rateLimit } from "./middleware/rateLimit.js";
 import apiRoutes from "./routers.js";
 import swaggerDocument from "./swagger.js";
 
+// Workaround for helmet ESM/CJS interop with NodeNext module resolution
+const helmet = (helmetModule as unknown as { default: typeof helmetModule.default }).default;
+
 export const createApp = (): Express => {
   const app: Express = express();
 
   // Security headers
-  app.use(helmet());
+  app.use(helmet() as RequestHandler);
 
   // CORS — restrict origins in production
   const allowedOrigins = process.env.ALLOWED_ORIGINS
