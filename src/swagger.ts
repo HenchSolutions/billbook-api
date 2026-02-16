@@ -169,6 +169,108 @@ const swaggerDefinition = {
           financialYearStart: { type: "integer" as const, minimum: 1, maximum: 12, default: 4 },
         },
       },
+      DashboardMetrics: {
+        type: "object" as const,
+        properties: {
+          business: {
+            type: "object" as const,
+            properties: {
+              id: { type: "integer" as const },
+              name: { type: "string" as const },
+              gstin: { type: "string" as const, nullable: true },
+              taxType: { type: "string" as const },
+            },
+          },
+          metrics: {
+            type: "object" as const,
+            properties: {
+              totalInvoices: { type: "integer" as const, example: 150 },
+              totalRevenue: { type: "number" as const, example: 250000.5 },
+              totalPaid: { type: "number" as const, example: 200000.0 },
+              totalOutstanding: { type: "number" as const, example: 50000.5 },
+              totalProducts: { type: "integer" as const, example: 45 },
+              totalParties: { type: "integer" as const, example: 30 },
+            },
+          },
+          revenueByMonth: {
+            type: "array" as const,
+            items: {
+              type: "object" as const,
+              properties: {
+                month: { type: "string" as const, example: "2026-01" },
+                revenue: { type: "number" as const, example: 25000.0 },
+                invoiceCount: { type: "integer" as const, example: 15 },
+              },
+            },
+          },
+          topProducts: {
+            type: "array" as const,
+            items: {
+              type: "object" as const,
+              properties: {
+                productId: { type: "integer" as const },
+                productName: { type: "string" as const, example: "Widget Pro" },
+                totalRevenue: { type: "number" as const, example: 50000.0 },
+                totalQuantity: { type: "number" as const, example: 120 },
+              },
+            },
+          },
+          topCustomers: {
+            type: "array" as const,
+            items: {
+              type: "object" as const,
+              properties: {
+                partyId: { type: "integer" as const },
+                partyName: { type: "string" as const, example: "ABC Industries" },
+                totalRevenue: { type: "number" as const, example: 75000.0 },
+                invoiceCount: { type: "integer" as const, example: 25 },
+              },
+            },
+          },
+          invoiceStatusBreakdown: {
+            type: "array" as const,
+            items: {
+              type: "object" as const,
+              properties: {
+                status: { type: "string" as const, example: "FINAL" },
+                count: { type: "integer" as const, example: 120 },
+                totalAmount: { type: "number" as const, example: 180000.0 },
+              },
+            },
+          },
+          paymentStatusBreakdown: {
+            type: "array" as const,
+            items: {
+              type: "object" as const,
+              properties: {
+                status: {
+                  type: "string" as const,
+                  enum: ["PAID", "PARTIAL", "UNPAID"],
+                  example: "PAID",
+                },
+                count: { type: "integer" as const, example: 80 },
+                totalAmount: { type: "number" as const, example: 120000.0 },
+                totalPaid: { type: "number" as const, example: 120000.0 },
+              },
+            },
+          },
+          recentInvoices: {
+            type: "array" as const,
+            items: {
+              type: "object" as const,
+              properties: {
+                id: { type: "integer" as const },
+                invoiceNumber: { type: "string" as const, example: "INV-2026-001" },
+                invoiceDate: { type: "string" as const, format: "date-time" },
+                partyName: { type: "string" as const, example: "XYZ Corp" },
+                totalAmount: { type: "number" as const, example: 5000.0 },
+                paidAmount: { type: "number" as const, example: 2500.0 },
+                status: { type: "string" as const, example: "FINAL" },
+              },
+            },
+          },
+        },
+      },
       CreateProduct: {
         type: "object" as const,
         required: ["name", "type"],
@@ -897,7 +999,22 @@ const swaggerDefinition = {
         tags: ["Business"],
         security: [{ BearerAuth: [] }],
         responses: {
-          "200": { description: "Dashboard metrics" },
+          "200": {
+            description:
+              "Dashboard metrics with revenue trends, top products, customers, and recent activity",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    success: { type: "boolean", example: true },
+                    data: { $ref: "#/components/schemas/DashboardMetrics" },
+                    message: { type: "string", example: "Dashboard data retrieved successfully" },
+                  },
+                },
+              },
+            },
+          },
           "401": { $ref: "#/components/responses/Unauthorized" },
         },
       },

@@ -59,10 +59,49 @@ export interface BusinessDashboardResponseDto {
   };
   metrics: {
     totalInvoices: number;
-    totalAmount: number;
+    totalRevenue: number;
+    totalPaid: number;
+    totalOutstanding: number;
     totalProducts: number;
     totalParties: number;
   };
+  revenueByMonth: Array<{
+    month: string;
+    revenue: number;
+    invoiceCount: number;
+  }>;
+  topProducts: Array<{
+    productId: number;
+    productName: string;
+    totalRevenue: number;
+    totalQuantity: number;
+  }>;
+  topCustomers: Array<{
+    partyId: number;
+    partyName: string;
+    totalRevenue: number;
+    invoiceCount: number;
+  }>;
+  invoiceStatusBreakdown: Array<{
+    status: string | null;
+    count: number;
+    totalAmount: number;
+  }>;
+  paymentStatusBreakdown: Array<{
+    status: string;
+    count: number;
+    totalAmount: number;
+    totalPaid: number;
+  }>;
+  recentInvoices: Array<{
+    id: number;
+    invoiceNumber: string;
+    invoiceDate: Date | string;
+    partyName: string;
+    totalAmount: number;
+    paidAmount: number;
+    status: string | null;
+  }>;
 }
 
 // Mapper functions

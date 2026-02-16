@@ -16,16 +16,15 @@ export const createApp = (): Express => {
   app.use(helmet());
 
   // CORS — restrict origins in production
-  const corsOptions: cors.CorsOptions = config.isDev
-    ? {}
-    : {
-        origin: process.env.ALLOWED_ORIGINS
-          ? process.env.ALLOWED_ORIGINS.split(",").map((o) => o.trim())
-          : [],
-        methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allowedHeaders: ["Content-Type", "Authorization", "Idempotency-Key"],
-        credentials: true,
-      };
+  const allowedOrigins = process.env.ALLOWED_ORIGINS
+    ? process.env.ALLOWED_ORIGINS.split(",").map((o) => o.trim())
+    : [];
+  const corsOptions: cors.CorsOptions = {
+    origin: config.isDev ? (allowedOrigins.length ? allowedOrigins : true) : allowedOrigins,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization", "Idempotency-Key"],
+    credentials: true,
+  };
   app.use(cors(corsOptions));
 
   // Body parsing middleware

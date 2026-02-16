@@ -42,7 +42,24 @@ export class BusinessService {
   async getBusinessDashboard(businessId: number) {
     const business = await this.getBusinessProfile(businessId);
 
-    const metrics = await businessRepository.getBusinessMetrics(businessId);
+    // Fetch all dashboard data in parallel
+    const [
+      metrics,
+      revenueByMonth,
+      topProducts,
+      topCustomers,
+      statusBreakdown,
+      paymentStatus,
+      recentInvoices,
+    ] = await Promise.all([
+      businessRepository.getBusinessMetrics(businessId),
+      businessRepository.getRevenueByMonth(businessId, 12),
+      businessRepository.getTopProducts(businessId, 5),
+      businessRepository.getTopCustomers(businessId, 5),
+      businessRepository.getInvoiceStatusBreakdown(businessId),
+      businessRepository.getPaymentStatusBreakdown(businessId),
+      businessRepository.getRecentInvoices(businessId, 10),
+    ]);
 
     return {
       business: {
@@ -53,10 +70,50 @@ export class BusinessService {
       },
       metrics: {
         totalInvoices: Number(metrics.invoices?.totalInvoices || 0),
-        totalAmount: Number(metrics.invoices?.totalAmount || 0),
+        totalRevenue: Number(metrics.invoices?.totalAmount || 0),
+        totalPaid: Number(metrics.invoices?.totalPaid || 0),
+        totalOutstanding:
+          Number(metrics.invoices?.totalAmount || 0) - Number(metrics.invoices?.totalPaid || 0),
         totalProducts: Number(metrics.products?.totalProducts || 0),
         totalParties: Number(metrics.parties?.totalParties || 0),
       },
+      revenueByMonth: revenueByMonth.map((item) => ({
+        month: item.month,
+        revenue: Number(item.revenue || 0),
+        invoiceCount: Number(item.invoiceCount || 0),
+      })),
+      topProducts: topProducts.map((item) => ({
+        productId: item.productId,
+        productName: item.productName,
+        totalRevenue: Number(item.totalRevenue || 0),
+        totalQuantity: Number(item.totalQuantity || 0),
+      })),
+      topCustomers: topCustomers.map((item) => ({
+        partyId: item.partyId,
+        partyName: item.partyName,
+        totalRevenue: Number(item.totalRevenue || 0),
+        invoiceCount: Number(item.invoiceCount || 0),
+      })),
+      invoiceStatusBreakdown: statusBreakdown.map((item) => ({
+        status: item.status,
+        count: Number(item.count || 0),
+        totalAmount: Number(item.totalAmount || 0),
+      })),
+      paymentStatusBreakdown: paymentStatus.map((item) => ({
+        status: item.status,
+        count: Number(item.count || 0),
+        totalAmount: Number(item.totalAmount || 0),
+        totalPaid: Number(item.totalPaid || 0),
+      })),
+      recentInvoices: recentInvoices.map((item) => ({
+        id: item.id,
+        invoiceNumber: item.invoiceNumber,
+        invoiceDate: item.invoiceDate,
+        partyName: item.partyName,
+        totalAmount: Number(item.totalAmount || 0),
+        paidAmount: Number(item.paidAmount || 0),
+        status: item.status,
+      })),
     };
   }
 }
