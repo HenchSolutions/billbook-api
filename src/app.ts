@@ -1,6 +1,6 @@
 import cors from "cors";
 import express, { Express } from "express";
-import * as helmetModule from "helmet";
+import helmet from "helmet";
 import swaggerUi from "swagger-ui-express";
 import { config } from "./config.js";
 import { RATE_LIMIT, UPLOAD } from "./constants/index.js";
@@ -8,8 +8,6 @@ import { errorHandler } from "./middleware/error.js";
 import { rateLimit } from "./middleware/rateLimit.js";
 import apiRoutes from "./routers.js";
 import swaggerDocument from "./swagger.js";
-
-const helmet = helmetModule.default || helmetModule;
 
 export const createApp = (): Express => {
   const app: Express = express();
