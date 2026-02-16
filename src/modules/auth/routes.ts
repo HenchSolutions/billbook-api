@@ -6,8 +6,8 @@ import { authController } from "./controller.js";
 
 const router = Router();
 
-// Stricter rate limit for auth endpoints (10 requests per 15 minutes)
-const authRateLimit = rateLimit(15 * 60 * 1000, 10);
+// Rate limit for auth endpoints (50 requests per 15 minutes)
+const authRateLimit = rateLimit(15 * 60 * 1000, 50);
 
 /**
  * POST /auth/signup

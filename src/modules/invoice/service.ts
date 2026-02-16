@@ -18,6 +18,7 @@ import {
   moneySum,
   moneyNegate,
   moneyCompare,
+  moneyIsZero,
   toMoneyString,
 } from "../../utils/money.js";
 import { getSignedUrl, uploadFile } from "../../utils/storage.js";
@@ -32,6 +33,26 @@ type InvoiceWithItems = NonNullable<
   Awaited<ReturnType<typeof invoiceRepository.getInvoiceWithItems>>
 >;
 type InvoiceItemRow = InferSelectModel<typeof invoiceItems>;
+
+function buildRateLabel(values: Array<string | null | undefined>): string {
+  const rates = new Set<string>();
+  for (const v of values) {
+    const normalized = toMoneyString(v);
+    if (normalized !== "0.00") rates.add(normalized);
+  }
+  if (rates.size === 0) return "0%";
+  if (rates.size === 1) return `${Array.from(rates)[0]}%`;
+  return "Varies";
+}
+
+function toUpdatedAtMs(value: unknown): number {
+  if (value instanceof Date) return value.getTime();
+  if (typeof value === "string" || typeof value === "number") {
+    const ms = new Date(value).getTime();
+    return Number.isFinite(ms) ? ms : Date.now();
+  }
+  return Date.now();
+}
 type StockProductRow = { id: number; name: string; type: string };
 
 export class InvoiceService {
@@ -111,15 +132,38 @@ export class InvoiceService {
 
     const itemRows: InvoiceItemRow[] = invoice.items || [];
     const productIds: number[] = Array.from(new Set(itemRows.map((item) => item.product_id)));
-    const productRows: Array<{ id: number; name: string }> = productIds.length
+    const productRows: Array<{
+      id: number;
+      name: string;
+      hsnCode: string | null;
+      sacCode: string | null;
+    }> = productIds.length
       ? ((await db
-          .select({ id: products.id, name: products.name })
+          .select({
+            id: products.id,
+            name: products.name,
+            hsnCode: products.hsn_code,
+            sacCode: products.sac_code,
+          })
           .from(products)
           .where(
             and(eq(products.business_id, businessId), inArray(products.id, productIds))
-          )) as Array<{ id: number; name: string }>)
+          )) as Array<{
+          id: number;
+          name: string;
+          hsnCode: string | null;
+          sacCode: string | null;
+        }>)
       : [];
-    const productMap = new Map<number, string>(productRows.map((row) => [row.id, row.name]));
+    const productMap = new Map<
+      number,
+      { name: string; hsnCode: string | null; sacCode: string | null }
+    >(
+      productRows.map((row) => [
+        row.id,
+        { name: row.name, hsnCode: row.hsnCode, sacCode: row.sacCode },
+      ])
+    );
 
     const items = itemRows.map((item) => {
       const cgst = toMoneyString(item.cgst_amount);
@@ -127,8 +171,12 @@ export class InvoiceService {
       const igst = toMoneyString(item.igst_amount);
       const taxTotal = moneyAdd(moneyAdd(cgst, sgst), igst);
 
+      const product = productMap.get(item.product_id);
+
       return {
-        name: productMap.get(item.product_id) ?? `Product ${item.product_id}`,
+        name: product?.name ?? `Product ${item.product_id}`,
+        hsnCode: product?.hsnCode ?? null,
+        sacCode: product?.sacCode ?? null,
         quantity: item.quantity,
         unitPrice: item.unit_price,
         lineTotal: item.line_total,
@@ -136,6 +184,15 @@ export class InvoiceService {
       };
     });
 
+    const balanceDue = moneySubtract(
+      toMoneyString(invoice.total_amount),
+      toMoneyString(invoice.paid_amount)
+    );
+    const isPaid = moneyIsZero(balanceDue);
+
+    const cgstRateLabel = buildRateLabel(itemRows.map((i) => i.cgst_rate));
+    const sgstRateLabel = buildRateLabel(itemRows.map((i) => i.sgst_rate));
+    const igstRateLabel = buildRateLabel(itemRows.map((i) => i.igst_rate));
     return {
       invoiceNumber: invoice.invoice_number,
       invoiceDate: invoice.invoice_date,
@@ -143,6 +200,8 @@ export class InvoiceService {
       business: {
         name: business.name,
         gstin: business.gstin,
+        email: business.email,
+        phone: business.phone,
         address: business.address,
         city: business.city,
         state: business.state,
@@ -151,6 +210,8 @@ export class InvoiceService {
       party: {
         name: party.name,
         gstin: party.gstin,
+        email: party.email,
+        phone: party.phone,
         address: party.address,
         city: party.city,
         state: party.state,
@@ -161,8 +222,15 @@ export class InvoiceService {
       discountAmount: invoice.discount_amount,
       discountPercent: invoice.discount_percent,
       totalTax: invoice.total_tax,
+      taxSummary: {
+        cgst: { rate: cgstRateLabel, amount: toMoneyString(invoice.cgst_amount) },
+        sgst: { rate: sgstRateLabel, amount: toMoneyString(invoice.sgst_amount) },
+        igst: { rate: igstRateLabel, amount: toMoneyString(invoice.igst_amount) },
+      },
       totalAmount: invoice.total_amount,
       paidAmount: invoice.paid_amount,
+      balanceDue,
+      isPaid,
       notes: invoice.notes,
     };
   }
@@ -357,21 +425,30 @@ export class InvoiceService {
   async getInvoicePdfMetadata(invoiceId: number, businessId: number) {
     const invoice = await this.getInvoice(invoiceId, businessId);
 
+    const updatedAtMs = toUpdatedAtMs(invoice.updated_at);
+    const versionedStoragePath = `invoices/${businessId}/${invoice.invoice_number}-${invoice.id}-${updatedAtMs}.pdf`;
+
     if (invoice.storage_path) {
-      const signedUrl = await getSignedUrl(invoice.storage_path);
-      return {
-        invoice,
-        downloadUrl: signedUrl ?? invoice.storage_path,
-        generatedAt: new Date().toISOString(),
-        storageConfigured: true,
-      };
+      // Use cached PDF only if it matches the current invoice version.
+      if (invoice.storage_path === versionedStoragePath) {
+        const signedUrl = await getSignedUrl(invoice.storage_path);
+        return {
+          invoice,
+          downloadUrl: signedUrl ?? invoice.storage_path,
+          generatedAt: new Date().toISOString(),
+          storageConfigured: true,
+        };
+      }
     }
 
     const pdfData = await this.buildInvoicePdfData(invoice, businessId);
     const pdfBytes = await renderInvoicePdf(pdfData);
-    const storagePath = `invoices/${businessId}/${invoice.invoice_number}-${invoice.id}.pdf`;
 
-    const storedPath = await uploadFile(storagePath, Buffer.from(pdfBytes), "application/pdf");
+    const storedPath = await uploadFile(
+      versionedStoragePath,
+      Buffer.from(pdfBytes),
+      "application/pdf"
+    );
     if (!storedPath) {
       return {
         invoice,
@@ -383,7 +460,6 @@ export class InvoiceService {
 
     await invoiceRepository.update(invoice.id, {
       storage_path: storedPath,
-      updated_at: new Date(),
     });
 
     const signedUrl = await getSignedUrl(storedPath);
@@ -436,7 +512,7 @@ export class InvoiceService {
       });
     }
 
-    const updateData: Record<string, unknown> = { updated_at: new Date() };
+    const updateData: Record<string, unknown> = { updated_at: new Date(), storage_path: null };
     if (updates.partyId !== undefined) updateData.party_id = updates.partyId;
     if (updates.invoiceDate !== undefined) updateData.invoice_date = new Date(updates.invoiceDate);
     if (updates.dueDate !== undefined) updateData.due_date = new Date(updates.dueDate);

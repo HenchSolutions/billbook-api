@@ -69,6 +69,7 @@ export class InvoiceRepository extends BaseRepository<typeof invoices> {
       .set({
         status: "FINAL",
         finalized_at: new Date(),
+        storage_path: null,
         updated_at: new Date(),
       })
       .where(eq(invoices.id, id))
@@ -106,6 +107,7 @@ export class InvoiceRepository extends BaseRepository<typeof invoices> {
       .update(invoices)
       .set({
         paid_amount: paidAmount,
+        storage_path: null,
         updated_at: new Date(),
       })
       .where(eq(invoices.id, invoiceId))
@@ -146,6 +148,7 @@ export class InvoiceRepository extends BaseRepository<typeof invoices> {
         status: "CANCELLED",
         is_deleted: true,
         deleted_at: new Date(),
+        storage_path: null,
         updated_at: new Date(),
       },
       tx
