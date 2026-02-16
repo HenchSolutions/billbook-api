@@ -3,11 +3,11 @@ import {
   toProductResponseDto,
   toProductDetailResponseDto,
   toStockMovementResponseDto,
-} from "../../dtos";
-import { getBusinessId, getUserId, getUser } from "../../utils/request.helpers";
-import { ResponseHelper } from "../../utils/response.helper";
-import { ProductSchema, StockAdjustmentSchema } from "../../utils/validation";
-import { inventoryService } from "./service";
+} from "../../dtos/index.js";
+import { getBusinessId, getUserId, getUser } from "../../utils/request.helpers.js";
+import { ResponseHelper } from "../../utils/response.helper.js";
+import { ProductSchema, StockAdjustmentSchema } from "../../utils/validation.js";
+import { inventoryService } from "./service.js";
 
 export class InventoryController {
   async createProduct(req: Request, res: Response) {

@@ -1,9 +1,9 @@
 import { Request, Response } from "express";
-import { toCreditNoteResponseDto } from "../../dtos";
-import { getBusinessId, getUserId, getUser } from "../../utils/request.helpers";
-import { ResponseHelper } from "../../utils/response.helper";
-import { CreditNoteSchema } from "../../utils/validation";
-import { creditNoteService } from "./service";
+import { toCreditNoteResponseDto } from "../../dtos/index.js";
+import { getBusinessId, getUserId, getUser } from "../../utils/request.helpers.js";
+import { ResponseHelper } from "../../utils/response.helper.js";
+import { CreditNoteSchema } from "../../utils/validation.js";
+import { creditNoteService } from "./service.js";
 
 export class CreditNoteController {
   async createCreditNote(req: Request, res: Response) {

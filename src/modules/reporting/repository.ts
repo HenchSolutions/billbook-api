@@ -1,6 +1,6 @@
 import { eq, and, gte, lte, sql, desc } from "drizzle-orm";
-import { db } from "../../db/client";
-import { invoices, invoiceItems, parties, products } from "../../db/schema";
+import { db } from "../../db/client.js";
+import { invoices, invoiceItems, parties, products } from "../../db/schema/index.js";
 
 export class ReportingRepository {
   async getSalesReport(businessId: number, startDate: Date, endDate: Date, limit: number = 500) {

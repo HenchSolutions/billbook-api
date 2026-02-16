@@ -1,5 +1,5 @@
 import { eq, and, sql, desc, gte } from "drizzle-orm";
-import { db } from "../../db/client";
+import { db } from "../../db/client.js";
 import {
   businesses,
   businessUsers,
@@ -8,8 +8,8 @@ import {
   products,
   parties,
   invoiceItems,
-} from "../../db/schema";
-import { BaseRepository } from "../../utils/base-repository";
+} from "../../db/schema/index.js";
+import { BaseRepository } from "../../utils/base-repository.js";
 
 export class BusinessRepository extends BaseRepository<typeof businesses> {
   constructor() {

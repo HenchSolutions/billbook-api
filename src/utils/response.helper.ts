@@ -1,5 +1,5 @@
 import { Response } from "express";
-import { ApiResponseDto } from "../dtos/common.dto";
+import { ApiResponseDto } from "../dtos/common.dto.js";
 
 export class ResponseHelper {
   static success<T>(res: Response, data: T, message?: string, statusCode: number = 200): Response {

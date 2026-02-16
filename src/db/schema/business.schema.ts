@@ -10,13 +10,13 @@ import {
   unique,
   varchar,
 } from "drizzle-orm/pg-core";
-import { auditLogs } from "./audit.schema";
-import { invoices } from "./invoices.schema";
-import { parties } from "./parties.schema";
-import { products } from "./products.schema";
-import { stockLedger } from "./stock.schema";
-import { subscriptions } from "./subscriptions.schema";
-import { users } from "./users.schema";
+import { auditLogs } from "./audit.schema.js";
+import { invoices } from "./invoices.schema.js";
+import { parties } from "./parties.schema.js";
+import { products } from "./products.schema.js";
+import { stockLedger } from "./stock.schema.js";
+import { subscriptions } from "./subscriptions.schema.js";
+import { users } from "./users.schema.js";
 
 export const businesses = pgTable(
   "businesses",

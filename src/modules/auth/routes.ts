@@ -1,8 +1,8 @@
 import { Router } from "express";
-import { authenticateUser } from "../../middleware/auth";
-import { asyncHandler } from "../../middleware/error";
-import { rateLimit } from "../../middleware/rateLimit";
-import { authController } from "./controller";
+import { authenticateUser } from "../../middleware/auth.js";
+import { asyncHandler } from "../../middleware/error.js";
+import { rateLimit } from "../../middleware/rateLimit.js";
+import { authController } from "./controller.js";
 
 const router = Router();
 

@@ -1,7 +1,7 @@
 import { Router } from "express";
-import { authenticateUser, authorizeRole, enforceBusinessScope } from "../../middleware/auth";
-import { asyncHandler } from "../../middleware/error";
-import { inventoryController } from "./controller";
+import { authenticateUser, authorizeRole, enforceBusinessScope } from "../../middleware/auth.js";
+import { asyncHandler } from "../../middleware/error.js";
+import { inventoryController } from "./controller.js";
 
 const router = Router();
 

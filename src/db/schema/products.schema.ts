@@ -10,9 +10,9 @@ import {
   timestamp,
   varchar,
 } from "drizzle-orm/pg-core";
-import { businesses } from "./business.schema";
-import { invoiceItems } from "./invoices.schema";
-import { stockLedger } from "./stock.schema";
+import { businesses } from "./business.schema.js";
+import { invoiceItems } from "./invoices.schema.js";
+import { stockLedger } from "./stock.schema.js";
 
 export const products = pgTable(
   "products",

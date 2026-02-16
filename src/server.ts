@@ -1,6 +1,6 @@
-import { createApp } from "./app";
-import { config, validateConfig } from "./config";
-import { pool } from "./db/client";
+import { createApp } from "./app.js";
+import { config, validateConfig } from "./config.js";
+import { pool } from "./db/client.js";
 
 const startServer = async () => {
   validateConfig();

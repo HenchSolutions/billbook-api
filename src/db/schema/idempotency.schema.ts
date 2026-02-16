@@ -18,7 +18,7 @@ import {
   unique,
   varchar,
 } from "drizzle-orm/pg-core";
-import { businesses } from "./business.schema";
+import { businesses } from "./business.schema.js";
 
 export const idempotencyKeys = pgTable(
   "idempotency_keys",

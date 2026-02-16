@@ -10,4 +10,4 @@ export const UPLOAD = {
 } as const;
 
 // Export error classes and enums
-export * from "./errors";
+export * from "./errors.js";

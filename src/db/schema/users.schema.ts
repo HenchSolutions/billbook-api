@@ -1,6 +1,6 @@
 import { relations } from "drizzle-orm";
 import { boolean, index, pgTable, serial, timestamp, varchar } from "drizzle-orm/pg-core";
-import { businessUsers } from "./business.schema";
+import { businessUsers } from "./business.schema.js";
 
 export const users = pgTable(
   "users",

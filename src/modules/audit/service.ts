@@ -1,6 +1,6 @@
-import type { AuditLogListResponseDto } from "../../dtos";
-import { toAuditLogResponseDto } from "../../dtos";
-import { auditRepository } from "./repository";
+import type { AuditLogListResponseDto } from "../../dtos/index.js";
+import { toAuditLogResponseDto } from "../../dtos/index.js";
+import { auditRepository } from "./repository.js";
 
 export class AuditService {
   async logAction(

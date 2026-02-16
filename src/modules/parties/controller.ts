@@ -1,9 +1,9 @@
 import { Request, Response } from "express";
-import { toPartyResponseDto } from "../../dtos";
-import { getBusinessId, getUserId, getUser } from "../../utils/request.helpers";
-import { ResponseHelper } from "../../utils/response.helper";
-import { PartySchema } from "../../utils/validation";
-import { partyService } from "./service";
+import { toPartyResponseDto } from "../../dtos/index.js";
+import { getBusinessId, getUserId, getUser } from "../../utils/request.helpers.js";
+import { ResponseHelper } from "../../utils/response.helper.js";
+import { PartySchema } from "../../utils/validation.js";
+import { partyService } from "./service.js";
 
 export class PartyController {
   async createParty(req: Request, res: Response) {

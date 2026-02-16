@@ -1,7 +1,7 @@
-import { ApiError, ErrorCode } from "../../constants";
-import type { PlanListResponseDto, SubscriptionResponseDto } from "../../dtos";
-import { toPlanResponseDto, toSubscriptionResponseDto } from "../../dtos";
-import { subscriptionRepository } from "./repository";
+import { ApiError, ErrorCode } from "../../constants/index.js";
+import type { PlanListResponseDto, SubscriptionResponseDto } from "../../dtos/index.js";
+import { toPlanResponseDto, toSubscriptionResponseDto } from "../../dtos/index.js";
+import { subscriptionRepository } from "./repository.js";
 
 export class SubscriptionService {
   async getAvailablePlans(): Promise<PlanListResponseDto> {

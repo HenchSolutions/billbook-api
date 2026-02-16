@@ -1,9 +1,9 @@
 import { Request, Response } from "express";
-import { toBusinessProfileResponseDto, toBusinessUserResponseDto } from "../../dtos";
-import { getBusinessId } from "../../utils/request.helpers";
-import { ResponseHelper } from "../../utils/response.helper";
-import { BusinessProfileSchema } from "../../utils/validation";
-import { businessService } from "./service";
+import { toBusinessProfileResponseDto, toBusinessUserResponseDto } from "../../dtos/index.js";
+import { getBusinessId } from "../../utils/request.helpers.js";
+import { ResponseHelper } from "../../utils/response.helper.js";
+import { BusinessProfileSchema } from "../../utils/validation.js";
+import { businessService } from "./service.js";
 
 export class BusinessController {
   async getProfile(req: Request, res: Response) {

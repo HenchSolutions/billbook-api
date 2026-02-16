@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
-import { db } from "../../db/client";
-import { parties } from "../../db/schema";
-import { BaseRepository, type DrizzleTx } from "../../utils/base-repository";
+import { db } from "../../db/client.js";
+import { parties } from "../../db/schema/index.js";
+import { BaseRepository, type DrizzleTx } from "../../utils/base-repository.js";
 
 export class PartyRepository extends BaseRepository<typeof parties> {
   constructor() {

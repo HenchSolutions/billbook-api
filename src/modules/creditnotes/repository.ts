@@ -1,7 +1,7 @@
 import { eq, and, desc, sql } from "drizzle-orm";
-import { db } from "../../db/client";
-import { creditNotes } from "../../db/schema";
-import { BaseRepository, type DrizzleTx } from "../../utils/base-repository";
+import { db } from "../../db/client.js";
+import { creditNotes } from "../../db/schema/index.js";
+import { BaseRepository, type DrizzleTx } from "../../utils/base-repository.js";
 
 export class CreditNoteRepository extends BaseRepository<typeof creditNotes> {
   constructor() {

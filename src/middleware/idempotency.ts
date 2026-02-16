@@ -17,8 +17,8 @@
 import crypto from "crypto";
 import { eq, and, gt } from "drizzle-orm";
 import { NextFunction, Request, Response } from "express";
-import { db } from "../db/client";
-import { idempotencyKeys } from "../db/schema";
+import { db } from "../db/client.js";
+import { idempotencyKeys } from "../db/schema/index.js";
 
 const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 

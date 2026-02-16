@@ -1,12 +1,12 @@
-import { ApiError, ErrorCode } from "../../constants";
+import { ApiError, ErrorCode } from "../../constants/index.js";
 import type {
   SalesReportResponseDto,
   PartyOutstandingReportResponseDto,
   ProductSalesReportResponseDto,
-} from "../../dtos";
-import { moneySubtract, moneySum, moneyCompare, toMoneyString } from "../../utils/money";
-import { partyLedgerService } from "../parties/ledger.service";
-import { reportingRepository } from "./repository";
+} from "../../dtos/index.js";
+import { moneySubtract, moneySum, moneyCompare, toMoneyString } from "../../utils/money.js";
+import { partyLedgerService } from "../parties/ledger.service.js";
+import { reportingRepository } from "./repository.js";
 
 export class ReportingService {
   async getSalesReport(

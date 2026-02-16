@@ -1,12 +1,12 @@
 import { eq } from "drizzle-orm";
-import { ApiError, ErrorCode } from "../../constants";
-import { invoices, invoiceItems, payments, stockLedger } from "../../db/schema";
+import { ApiError, ErrorCode } from "../../constants/index.js";
+import { invoices, invoiceItems, payments, stockLedger } from "../../db/schema/index.js";
 import {
   ICreateInvoiceItem,
   IInvoiceLineItem,
   IInvoiceListFilters,
   ITaxBreakdown,
-} from "../../interfaces";
+} from "../../interfaces/index.js";
 import {
   moneyAdd,
   moneySubtract,
@@ -16,13 +16,13 @@ import {
   moneyNegate,
   moneyCompare,
   toMoneyString,
-} from "../../utils/money";
-import { auditService } from "../audit/service";
-import { businessRepository } from "../business/repository";
-import { productRepository } from "../inventory/repository";
-import { partyRepository } from "../parties/repository";
-import { subscriptionService } from "../subscription/service";
-import { invoiceRepository } from "./repository";
+} from "../../utils/money.js";
+import { auditService } from "../audit/service.js";
+import { businessRepository } from "../business/repository.js";
+import { productRepository } from "../inventory/repository.js";
+import { partyRepository } from "../parties/repository.js";
+import { subscriptionService } from "../subscription/service.js";
+import { invoiceRepository } from "./repository.js";
 
 export class InvoiceService {
   /**
@@ -239,7 +239,7 @@ export class InvoiceService {
 
     // Increment subscription invoice counter
     try {
-      const { subscriptionRepository } = await import("../subscription/repository");
+      const { subscriptionRepository } = await import("../subscription/repository.js");
       await subscriptionRepository.incrementInvoiceCount(businessId);
     } catch {
       // Non-critical — don't fail invoice creation if counter update fails

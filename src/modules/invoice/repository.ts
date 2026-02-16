@@ -1,8 +1,8 @@
 import { eq, and, desc, sql, gte, lte, count } from "drizzle-orm";
-import { db } from "../../db/client";
-import { invoices, invoiceItems, payments } from "../../db/schema";
-import { BaseRepository, type DrizzleTx } from "../../utils/base-repository";
-import { moneyAdd } from "../../utils/money";
+import { db } from "../../db/client.js";
+import { invoices, invoiceItems, payments } from "../../db/schema/index.js";
+import { BaseRepository, type DrizzleTx } from "../../utils/base-repository.js";
+import { moneyAdd } from "../../utils/money.js";
 
 export class InvoiceRepository extends BaseRepository<typeof invoices> {
   constructor() {

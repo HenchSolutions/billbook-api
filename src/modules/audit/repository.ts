@@ -1,6 +1,6 @@
 import { eq, and, desc, count } from "drizzle-orm";
-import { db } from "../../db/client";
-import { auditLogs } from "../../db/schema";
+import { db } from "../../db/client.js";
+import { auditLogs } from "../../db/schema/index.js";
 
 export class AuditRepository {
   async createAuditLog(data: {

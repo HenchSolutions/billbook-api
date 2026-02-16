@@ -1,10 +1,10 @@
 import { eq } from "drizzle-orm";
-import { ApiError, ErrorCode } from "../../constants";
-import { creditNotes } from "../../db/schema";
-import { moneyAdd, moneyCompare, moneyIsPositive, toMoneyString } from "../../utils/money";
-import { auditService } from "../audit/service";
-import { invoiceRepository } from "../invoice/repository";
-import { creditNoteRepository } from "./repository";
+import { ApiError, ErrorCode } from "../../constants/index.js";
+import { creditNotes } from "../../db/schema/index.js";
+import { moneyAdd, moneyCompare, moneyIsPositive, toMoneyString } from "../../utils/money.js";
+import { auditService } from "../audit/service.js";
+import { invoiceRepository } from "../invoice/repository.js";
+import { creditNoteRepository } from "./repository.js";
 
 export class CreditNoteService {
   private async getOwnedCreditNote(creditNoteId: number, businessId: number) {

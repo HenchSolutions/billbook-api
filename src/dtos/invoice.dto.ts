@@ -1,5 +1,5 @@
 import { InferSelectModel } from "drizzle-orm";
-import { invoices, invoiceItems, payments } from "../db/schema";
+import { invoices, invoiceItems, payments } from "../db/schema/index.js";
 
 // Invoice Response DTOs
 

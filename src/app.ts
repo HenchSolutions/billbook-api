@@ -2,12 +2,12 @@ import cors from "cors";
 import express, { Express } from "express";
 import helmet from "helmet";
 import swaggerUi from "swagger-ui-express";
-import { config } from "./config";
-import { RATE_LIMIT, UPLOAD } from "./constants";
-import { errorHandler } from "./middleware/error";
-import { rateLimit } from "./middleware/rateLimit";
-import apiRoutes from "./routers";
-import swaggerDocument from "./swagger";
+import { config } from "./config.js";
+import { RATE_LIMIT, UPLOAD } from "./constants/index.js";
+import { errorHandler } from "./middleware/error.js";
+import { rateLimit } from "./middleware/rateLimit.js";
+import apiRoutes from "./routers.js";
+import swaggerDocument from "./swagger.js";
 
 export const createApp = (): Express => {
   const app: Express = express();

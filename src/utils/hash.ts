@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import bcryptjs from "bcryptjs";
-import { config } from "../config";
+import { config } from "../config.js";
 
 export const hashPassword = async (password: string): Promise<string> => {
   return bcryptjs.hash(password, config.bcryptRounds);

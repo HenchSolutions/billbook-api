@@ -1,10 +1,10 @@
 import { eq, and } from "drizzle-orm";
 import { NextFunction, Request, Response } from "express";
-import { ApiError, ErrorCode } from "../constants";
-import { db } from "../db/client";
-import { businessUsers } from "../db/schema";
-import { IJWTPayload } from "../interfaces";
-import { verifyAccessToken } from "../utils/jwt";
+import { ApiError, ErrorCode } from "../constants/index.js";
+import { db } from "../db/client.js";
+import { businessUsers } from "../db/schema/index.js";
+import { IJWTPayload } from "../interfaces/index.js";
+import { verifyAccessToken } from "../utils/jwt.js";
 
 // Augment Express Request type with user data
 declare global {

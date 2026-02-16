@@ -1,15 +1,19 @@
 import { Request, Response } from "express";
-import { toInvoiceResponseDto, toInvoiceDetailResponseDto, toPaymentResponseDto } from "../../dtos";
-import { getBusinessId, getUserId, getUser } from "../../utils/request.helpers";
-import { ResponseHelper } from "../../utils/response.helper";
-import { getSignedUrl } from "../../utils/storage";
+import {
+  toInvoiceResponseDto,
+  toInvoiceDetailResponseDto,
+  toPaymentResponseDto,
+} from "../../dtos/index.js";
+import { getBusinessId, getUserId, getUser } from "../../utils/request.helpers.js";
+import { ResponseHelper } from "../../utils/response.helper.js";
+import { getSignedUrl } from "../../utils/storage.js";
 import {
   CreateInvoiceSchema,
   RecordPaymentSchema,
   PaginationSchema,
   UpdateInvoiceSchema,
-} from "../../utils/validation";
-import { invoiceService } from "./service";
+} from "../../utils/validation.js";
+import { invoiceService } from "./service.js";
 
 export class InvoiceController {
   async createInvoice(req: Request, res: Response) {

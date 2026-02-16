@@ -1,8 +1,8 @@
 import { Request, Response } from "express";
-import { getBusinessId } from "../../utils/request.helpers";
-import { ResponseHelper } from "../../utils/response.helper";
-import { AuditActionSchema, PaginationSchema } from "../../utils/validation";
-import { auditService } from "./service";
+import { getBusinessId } from "../../utils/request.helpers.js";
+import { ResponseHelper } from "../../utils/response.helper.js";
+import { AuditActionSchema, PaginationSchema } from "../../utils/validation.js";
+import { auditService } from "./service.js";
 
 export class AuditController {
   async getAuditLogs(req: Request, res: Response) {

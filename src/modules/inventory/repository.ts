@@ -1,7 +1,7 @@
 import { eq, and, sql } from "drizzle-orm";
-import { db } from "../../db/client";
-import { products, stockLedger } from "../../db/schema";
-import { BaseRepository, type DrizzleTx } from "../../utils/base-repository";
+import { db } from "../../db/client.js";
+import { products, stockLedger } from "../../db/schema/index.js";
+import { BaseRepository, type DrizzleTx } from "../../utils/base-repository.js";
 
 export class ProductRepository extends BaseRepository<typeof products> {
   constructor() {

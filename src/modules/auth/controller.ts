@@ -1,9 +1,9 @@
 import { Request, Response } from "express";
-import { AuthResponseDto, CurrentUserResponseDto } from "../../dtos";
-import { getUser, getUserId } from "../../utils/request.helpers";
-import { ResponseHelper } from "../../utils/response.helper";
-import { LoginSchema, RefreshTokenSchema, SignupSchema } from "../../utils/validation";
-import { authService } from "./service";
+import { AuthResponseDto, CurrentUserResponseDto } from "../../dtos/index.js";
+import { getUser, getUserId } from "../../utils/request.helpers.js";
+import { ResponseHelper } from "../../utils/response.helper.js";
+import { LoginSchema, RefreshTokenSchema, SignupSchema } from "../../utils/validation.js";
+import { authService } from "./service.js";
 
 export class AuthController {
   async signup(req: Request, res: Response) {

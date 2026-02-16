@@ -1,5 +1,5 @@
 import { InferSelectModel } from "drizzle-orm";
-import { parties } from "../db/schema";
+import { parties } from "../db/schema/index.js";
 
 // Party Response DTOs
 

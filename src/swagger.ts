@@ -1,4 +1,4 @@
-import { config } from "./config";
+import { config } from "./config.js";
 
 const swaggerDefinition = {
   openapi: "3.0.3",

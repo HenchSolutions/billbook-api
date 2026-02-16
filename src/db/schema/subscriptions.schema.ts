@@ -10,7 +10,7 @@ import {
   timestamp,
   varchar,
 } from "drizzle-orm/pg-core";
-import { businesses } from "./business.schema";
+import { businesses } from "./business.schema.js";
 
 export const plans = pgTable("plans", {
   id: serial("id").primaryKey(),

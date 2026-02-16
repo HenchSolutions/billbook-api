@@ -1,8 +1,8 @@
 import { Router } from "express";
-import { authenticateUser, authorizeRole, enforceBusinessScope } from "../../middleware/auth";
-import { asyncHandler } from "../../middleware/error";
-import { idempotencyGuard, requireIdempotencyKey } from "../../middleware/idempotency";
-import { invoiceController } from "./controller";
+import { authenticateUser, authorizeRole, enforceBusinessScope } from "../../middleware/auth.js";
+import { asyncHandler } from "../../middleware/error.js";
+import { idempotencyGuard, requireIdempotencyKey } from "../../middleware/idempotency.js";
+import { invoiceController } from "./controller.js";
 
 const router = Router();
 

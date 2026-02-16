@@ -1,5 +1,5 @@
 import { InferSelectModel } from "drizzle-orm";
-import { plans, subscriptions } from "../db/schema";
+import { plans, subscriptions } from "../db/schema/index.js";
 
 // Subscription Response DTOs
 

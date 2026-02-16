@@ -1,10 +1,10 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { ApiError, ErrorCode } from "../../constants";
-import { products } from "../../db/schema";
-import { ProductSchema } from "../../utils/validation";
-import { auditService } from "../audit/service";
-import { productRepository } from "./repository";
+import { ApiError, ErrorCode } from "../../constants/index.js";
+import { products } from "../../db/schema/index.js";
+import { ProductSchema } from "../../utils/validation.js";
+import { auditService } from "../audit/service.js";
+import { productRepository } from "./repository.js";
 
 export class InventoryService {
   async createProduct(

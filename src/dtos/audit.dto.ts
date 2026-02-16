@@ -1,5 +1,5 @@
 import { InferSelectModel } from "drizzle-orm";
-import { auditLogs } from "../db/schema";
+import { auditLogs } from "../db/schema/index.js";
 
 // Audit Response DTOs
 

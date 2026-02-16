@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { ApiError, ErrorCode } from "../../constants";
-import { BusinessProfileSchema } from "../../utils/validation";
-import { businessRepository } from "./repository";
+import { ApiError, ErrorCode } from "../../constants/index.js";
+import { BusinessProfileSchema } from "../../utils/validation.js";
+import { businessRepository } from "./repository.js";
 
 export class BusinessService {
   async getBusinessProfile(businessId: number) {

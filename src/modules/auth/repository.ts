@@ -1,6 +1,6 @@
 import { eq, and } from "drizzle-orm";
-import { db } from "../../db/client";
-import { users, businesses, businessUsers } from "../../db/schema";
+import { db } from "../../db/client.js";
+import { users, businesses, businessUsers } from "../../db/schema/index.js";
 
 interface CreateUserData {
   email: string;

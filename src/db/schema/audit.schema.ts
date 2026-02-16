@@ -1,7 +1,7 @@
 import { relations } from "drizzle-orm";
 import { index, integer, pgTable, serial, text, timestamp, varchar } from "drizzle-orm/pg-core";
-import { businesses } from "./business.schema";
-import { users } from "./users.schema";
+import { businesses } from "./business.schema.js";
+import { users } from "./users.schema.js";
 
 export const auditLogs = pgTable(
   "audit_logs",

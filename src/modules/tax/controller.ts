@@ -1,8 +1,8 @@
 import { Request, Response } from "express";
-import { getBusinessId } from "../../utils/request.helpers";
-import { ResponseHelper } from "../../utils/response.helper";
-import { DateRangeSchema } from "../../utils/validation";
-import { taxService } from "./service";
+import { getBusinessId } from "../../utils/request.helpers.js";
+import { ResponseHelper } from "../../utils/response.helper.js";
+import { DateRangeSchema } from "../../utils/validation.js";
+import { taxService } from "./service.js";
 
 export class TaxController {
   async getGSTSummary(req: Request, res: Response) {

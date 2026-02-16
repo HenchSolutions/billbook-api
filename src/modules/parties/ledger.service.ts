@@ -12,9 +12,9 @@
  * over invoices, payments, and credit notes.
  */
 import { eq, and, sql } from "drizzle-orm";
-import { db } from "../../db/client";
-import { parties, invoices, payments, creditNotes } from "../../db/schema";
-import { moneyAdd, moneySubtract, toMoneyString } from "../../utils/money";
+import { db } from "../../db/client.js";
+import { parties, invoices, payments, creditNotes } from "../../db/schema/index.js";
+import { moneyAdd, moneySubtract, toMoneyString } from "../../utils/money.js";
 
 export interface PartyLedgerEntry {
   type: "OPENING_BALANCE" | "INVOICE" | "PAYMENT" | "CREDIT_NOTE";

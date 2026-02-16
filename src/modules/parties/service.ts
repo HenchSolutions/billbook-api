@@ -1,10 +1,10 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { ApiError, ErrorCode } from "../../constants";
-import { parties } from "../../db/schema";
-import { PartySchema } from "../../utils/validation";
-import { auditService } from "../audit/service";
-import { partyRepository } from "./repository";
+import { ApiError, ErrorCode } from "../../constants/index.js";
+import { parties } from "../../db/schema/index.js";
+import { PartySchema } from "../../utils/validation.js";
+import { auditService } from "../audit/service.js";
+import { partyRepository } from "./repository.js";
 
 export class PartyService {
   async createParty(

@@ -1,8 +1,8 @@
 import { Request, Response, NextFunction } from "express";
 import { ZodError } from "zod";
-import { config } from "../config";
-import { ApiError } from "../constants";
-import { ApiResponseDto } from "../dtos";
+import { config } from "../config.js";
+import { ApiError } from "../constants/index.js";
+import { ApiResponseDto } from "../dtos/index.js";
 
 export const errorHandler = (error: unknown, _req: Request, res: Response, _next: NextFunction) => {
   // Zod validation errors

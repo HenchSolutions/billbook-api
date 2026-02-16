@@ -1,2 +1,2 @@
-export * from "./auth.interface";
-export * from "./invoice.interface";
+export * from "./auth.interface.js";
+export * from "./invoice.interface.js";

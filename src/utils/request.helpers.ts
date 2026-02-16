@@ -1,6 +1,6 @@
 import { Request } from "express";
-import { ApiError, ErrorCode } from "../constants";
-import { IJWTPayload } from "../interfaces";
+import { ApiError, ErrorCode } from "../constants/index.js";
+import { IJWTPayload } from "../interfaces/index.js";
 
 export function getBusinessId(req: Request): number {
   if (req.businessId == null) {

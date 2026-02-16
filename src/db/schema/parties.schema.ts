@@ -10,8 +10,8 @@ import {
   timestamp,
   varchar,
 } from "drizzle-orm/pg-core";
-import { businesses } from "./business.schema";
-import { invoices } from "./invoices.schema";
+import { businesses } from "./business.schema.js";
+import { invoices } from "./invoices.schema.js";
 
 export const parties = pgTable(
   "parties",

@@ -1,5 +1,5 @@
 import { InferSelectModel } from "drizzle-orm";
-import { creditNotes } from "../db/schema";
+import { creditNotes } from "../db/schema/index.js";
 
 // Credit Note Response DTOs
 

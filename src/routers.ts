@@ -1,14 +1,14 @@
 import { Router } from "express";
-import auditRoutes from "./modules/audit/routes";
-import authRoutes from "./modules/auth/routes";
-import businessRoutes from "./modules/business/routes";
-import creditNoteRoutes from "./modules/creditnotes/routes";
-import inventoryRoutes from "./modules/inventory/routes";
-import invoiceRoutes from "./modules/invoice/routes";
-import partyRoutes from "./modules/parties/routes";
-import reportingRoutes from "./modules/reporting/routes";
-import subscriptionRoutes from "./modules/subscription/routes";
-import taxRoutes from "./modules/tax/routes";
+import auditRoutes from "./modules/audit/routes.js";
+import authRoutes from "./modules/auth/routes.js";
+import businessRoutes from "./modules/business/routes.js";
+import creditNoteRoutes from "./modules/creditnotes/routes.js";
+import inventoryRoutes from "./modules/inventory/routes.js";
+import invoiceRoutes from "./modules/invoice/routes.js";
+import partyRoutes from "./modules/parties/routes.js";
+import reportingRoutes from "./modules/reporting/routes.js";
+import subscriptionRoutes from "./modules/subscription/routes.js";
+import taxRoutes from "./modules/tax/routes.js";
 
 const router = Router();
 

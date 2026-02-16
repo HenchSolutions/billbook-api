@@ -1,9 +1,9 @@
-import { ApiError, ErrorCode } from "../../constants";
-import { IJWTPayload, ITokenPair } from "../../interfaces";
-import { hashPassword, hashToken, verifyPassword } from "../../utils/hash";
-import { createTokenPair, verifyRefreshToken } from "../../utils/jwt";
-import { subscriptionRepository } from "../subscription/repository";
-import { authRepository } from "./repository";
+import { ApiError, ErrorCode } from "../../constants/index.js";
+import { IJWTPayload, ITokenPair } from "../../interfaces/index.js";
+import { hashPassword, hashToken, verifyPassword } from "../../utils/hash.js";
+import { createTokenPair, verifyRefreshToken } from "../../utils/jwt.js";
+import { subscriptionRepository } from "../subscription/repository.js";
+import { authRepository } from "./repository.js";
 
 export class AuthService {
   async signup(

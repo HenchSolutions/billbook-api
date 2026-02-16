@@ -1,12 +1,12 @@
-import { ApiError, ErrorCode } from "../../constants";
+import { ApiError, ErrorCode } from "../../constants/index.js";
 import type {
   GSTSummaryResponseDto,
   GSTMonthlyBreakdownDto,
   ItemizedTaxReportResponseDto,
   ItemizedTaxItemDto,
-} from "../../dtos";
-import { moneySum, toMoneyString } from "../../utils/money";
-import { taxRepository } from "./repository";
+} from "../../dtos/index.js";
+import { moneySum, toMoneyString } from "../../utils/money.js";
+import { taxRepository } from "./repository.js";
 
 export class TaxService {
   async getGSTSummary(

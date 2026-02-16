@@ -9,9 +9,9 @@ import {
   timestamp,
   varchar,
 } from "drizzle-orm/pg-core";
-import { businesses } from "./business.schema";
-import { products } from "./products.schema";
-import { users } from "./users.schema";
+import { businesses } from "./business.schema.js";
+import { products } from "./products.schema.js";
+import { users } from "./users.schema.js";
 
 export const stockLedger = pgTable(
   "stock_ledger",

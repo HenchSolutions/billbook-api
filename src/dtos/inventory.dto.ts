@@ -1,5 +1,5 @@
 import { InferSelectModel } from "drizzle-orm";
-import { products, stockLedger } from "../db/schema";
+import { products, stockLedger } from "../db/schema/index.js";
 
 // Inventory / Product Response DTOs
 

@@ -1,5 +1,5 @@
 import { InferSelectModel } from "drizzle-orm";
-import { businesses } from "../db/schema";
+import { businesses } from "../db/schema/index.js";
 
 // Business Response DTOs
 

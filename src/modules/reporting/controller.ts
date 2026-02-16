@@ -1,8 +1,8 @@
 import { Request, Response } from "express";
-import { getBusinessId } from "../../utils/request.helpers";
-import { ResponseHelper } from "../../utils/response.helper";
-import { DateRangeSchema } from "../../utils/validation";
-import { reportingService } from "./service";
+import { getBusinessId } from "../../utils/request.helpers.js";
+import { ResponseHelper } from "../../utils/response.helper.js";
+import { DateRangeSchema } from "../../utils/validation.js";
+import { reportingService } from "./service.js";
 
 export class ReportingController {
   async getSalesReport(req: Request, res: Response) {

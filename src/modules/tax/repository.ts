@@ -1,6 +1,6 @@
 import { eq, and, gte, lte, sql } from "drizzle-orm";
-import { db } from "../../db/client";
-import { invoices } from "../../db/schema";
+import { db } from "../../db/client.js";
+import { invoices } from "../../db/schema/index.js";
 
 export class TaxRepository {
   async getGSTSummary(businessId: number, startDate: Date, endDate: Date) {

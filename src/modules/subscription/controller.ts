@@ -1,8 +1,8 @@
 import { Request, Response } from "express";
-import { getBusinessId } from "../../utils/request.helpers";
-import { ResponseHelper } from "../../utils/response.helper";
-import { CreateSubscriptionSchema } from "../../utils/validation";
-import { subscriptionService } from "./service";
+import { getBusinessId } from "../../utils/request.helpers.js";
+import { ResponseHelper } from "../../utils/response.helper.js";
+import { CreateSubscriptionSchema } from "../../utils/validation.js";
+import { subscriptionService } from "./service.js";
 
 export class SubscriptionController {
   async getPlans(_req: Request, res: Response) {
