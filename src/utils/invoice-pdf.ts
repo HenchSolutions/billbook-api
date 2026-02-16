@@ -1,4 +1,5 @@
-import { Document, Page, Text, View, StyleSheet, pdf } from "@react-pdf/renderer";
+import { fileURLToPath } from "node:url";
+import { Document, Page, Text, View, StyleSheet, pdf, Font } from "@react-pdf/renderer";
 import React from "react";
 
 interface InvoicePdfBusiness {
@@ -56,25 +57,42 @@ interface InvoicePdfData {
   notes?: string | null;
 }
 
+let fontsRegistered = false;
+
+function registerFontsOnce() {
+  if (fontsRegistered) return;
+
+  const notoSansPath = fileURLToPath(new URL("../assets/fonts/NotoSans.ttf", import.meta.url));
+  Font.register({
+    family: "NotoSans",
+    src: notoSansPath,
+  });
+
+  fontsRegistered = true;
+}
+
 const DEFAULT_CURRENCY_SYMBOL = "\u20B9";
 
-function formatMoney(
-  value: string | null | undefined,
-  currencySymbol = DEFAULT_CURRENCY_SYMBOL
-): string {
+function formatAmount(value: string | null | undefined): string {
   const raw = (value ?? "0").toString();
   const n = Number(raw);
   if (!Number.isFinite(n)) return raw;
 
   try {
-    const formatted = new Intl.NumberFormat("en-IN", {
+    return new Intl.NumberFormat("en-IN", {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     }).format(n);
-    return `${currencySymbol}${formatted}`;
   } catch {
-    return `${currencySymbol}${n.toFixed(2)}`;
+    return n.toFixed(2);
   }
+}
+
+function formatMoney(
+  value: string | null | undefined,
+  currencySymbol = DEFAULT_CURRENCY_SYMBOL
+): string {
+  return `${currencySymbol}${formatAmount(value)}`;
 }
 
 function formatDate(value?: Date | null): string {
@@ -200,6 +218,8 @@ async function normalizePdfOutput(out: unknown): Promise<Uint8Array> {
 }
 
 export async function renderInvoicePdf(data: InvoicePdfData): Promise<Uint8Array> {
+  registerFontsOnce();
+
   const styles = StyleSheet.create({
     page: {
       paddingTop: 32,
@@ -207,7 +227,7 @@ export async function renderInvoicePdf(data: InvoicePdfData): Promise<Uint8Array
       paddingHorizontal: 32,
       fontSize: 10,
       color: "#111827",
-      fontFamily: "Times-Roman",
+      fontFamily: "NotoSans",
     },
     headerBar: {
       backgroundColor: "#111827",

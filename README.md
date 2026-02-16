@@ -15,6 +15,7 @@ A comprehensive, multi-tenant billing and invoicing SaaS platform built with **B
 - **Subscription Management** - Plan-based limits, usage tracking
 - **Credit Notes** - Issue credit notes against finalized invoices with inventory safety checks
 - **Invoice PDF** - Server-side PDF generation via `@react-pdf/renderer` with signed download URLs via Supabase Storage (graceful fallback if unconfigured)
+- **₹ Currency Rendering** - PDFs embed a Unicode-capable font so the rupee symbol renders correctly across viewers
 - **Multi-page Invoices** - Large item lists automatically flow to page 2/3+ with repeating table headers
 - **HSN/SAC in PDFs** - Line items include HSN/SAC codes when present on the product/service
 - **Idempotency** - `Idempotency-Key` header support on write endpoints; **required** for invoice finalization
@@ -81,6 +82,8 @@ billbook-api/
 │   │   ├── jwt.ts               # JWT utilities
 │   │   ├── hash.ts              # Password hashing + SHA-256 token hashing
 │   │   ├── invoice-pdf.ts        # Invoice PDF renderer (React-PDF)
+│   ├── assets/
+│   │   └── fonts/                # Embedded PDF fonts (see OFL/Apache license files inside)
 │   │   ├── money.ts             # Decimal-safe money arithmetic (integer-scaled)
 │   │   ├── request.helpers.ts   # Request context helpers (getUserId, getBusinessId)
 │   │   ├── response.helper.ts   # Response formatting
