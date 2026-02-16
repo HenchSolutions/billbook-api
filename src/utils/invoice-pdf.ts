@@ -1,0 +1,687 @@
+import { Document, Page, Text, View, StyleSheet, pdf } from "@react-pdf/renderer";
+import React from "react";
+
+interface InvoicePdfBusiness {
+  name: string;
+  gstin?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  address?: string | null;
+  city?: string | null;
+  state?: string | null;
+  postalCode?: string | null;
+}
+
+interface InvoicePdfParty {
+  name: string;
+  gstin?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  address?: string | null;
+  city?: string | null;
+  state?: string | null;
+  postalCode?: string | null;
+}
+
+interface InvoicePdfItem {
+  name: string;
+  hsnCode?: string | null;
+  sacCode?: string | null;
+  quantity: string;
+  unitPrice: string;
+  lineTotal: string;
+  taxTotal: string;
+}
+
+interface InvoicePdfData {
+  invoiceNumber: string;
+  invoiceDate: Date;
+  dueDate?: Date | null;
+  business: InvoicePdfBusiness;
+  party: InvoicePdfParty;
+  items: InvoicePdfItem[];
+  subTotal: string;
+  discountAmount: string | null;
+  discountPercent: string | null;
+  totalTax: string | null;
+  taxSummary?: {
+    cgst: { rate: string; amount: string };
+    sgst: { rate: string; amount: string };
+    igst: { rate: string; amount: string };
+  };
+  totalAmount: string;
+  paidAmount: string | null;
+  balanceDue: string;
+  isPaid?: boolean;
+  notes?: string | null;
+}
+
+const DEFAULT_CURRENCY_SYMBOL = "\u20B9";
+
+function formatMoney(
+  value: string | null | undefined,
+  currencySymbol = DEFAULT_CURRENCY_SYMBOL
+): string {
+  const raw = (value ?? "0").toString();
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return raw;
+
+  try {
+    const formatted = new Intl.NumberFormat("en-IN", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(n);
+    return `${currencySymbol}${formatted}`;
+  } catch {
+    return `${currencySymbol}${n.toFixed(2)}`;
+  }
+}
+
+function formatDate(value?: Date | null): string {
+  if (!value) return "-";
+  const yyyy = value.getFullYear();
+  const mm = String(value.getMonth() + 1).padStart(2, "0");
+  const dd = String(value.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function formatAddress(
+  address?: string | null,
+  city?: string | null,
+  state?: string | null,
+  postalCode?: string | null
+): string {
+  const parts = [address, city, state, postalCode].filter(Boolean);
+  return parts.length ? parts.join(", ") : "-";
+}
+
+function estimateRowUnits(item: InvoicePdfItem): number {
+  let units = 2;
+  if (item.hsnCode || item.sacCode) units += 1;
+
+  const extraName = Math.max(0, item.name.length - 30);
+  units += Math.floor(extraName / 30);
+
+  return Math.min(units, 6);
+}
+
+function chunkItemsForPages(items: InvoicePdfItem[]): InvoicePdfItem[][] {
+  const firstPageCapacity = 34;
+  const nextPageCapacity = 48;
+
+  const chunks: InvoicePdfItem[][] = [];
+  let current: InvoicePdfItem[] = [];
+  let capacity = firstPageCapacity;
+  let used = 0;
+
+  for (const item of items) {
+    const u = estimateRowUnits(item);
+    if (current.length > 0 && used + u > capacity) {
+      chunks.push(current);
+      current = [];
+      capacity = nextPageCapacity;
+      used = 0;
+    }
+
+    current.push(item);
+    used += u;
+  }
+
+  if (current.length) chunks.push(current);
+  return chunks;
+}
+
+async function readWebStream(stream: ReadableStream<Uint8Array>): Promise<Uint8Array> {
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+
+  let done = false;
+  while (!done) {
+    const result = await reader.read();
+    done = result.done;
+    const value = result.value;
+    if (value) {
+      chunks.push(value);
+      total += value.byteLength;
+    }
+  }
+
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.byteLength;
+  }
+  return out;
+}
+
+async function readNodeStream(stream: NodeJS.ReadableStream): Promise<Uint8Array> {
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+
+  await new Promise<void>((resolve, reject) => {
+    stream.on("data", (chunk: Uint8Array) => {
+      const u8 = chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk);
+      chunks.push(u8);
+      total += u8.byteLength;
+    });
+    stream.on("end", () => resolve());
+    stream.on("error", (err) => reject(err));
+  });
+
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.byteLength;
+  }
+  return out;
+}
+
+async function normalizePdfOutput(out: unknown): Promise<Uint8Array> {
+  if (out instanceof Uint8Array) return out;
+  if (out instanceof ArrayBuffer) return new Uint8Array(out);
+
+  if (out && typeof (out as { arrayBuffer?: unknown }).arrayBuffer === "function") {
+    const ab = await (out as { arrayBuffer: () => Promise<ArrayBuffer> }).arrayBuffer();
+    return new Uint8Array(ab);
+  }
+
+  if (out && typeof (out as { getReader?: unknown }).getReader === "function") {
+    return readWebStream(out as ReadableStream<Uint8Array>);
+  }
+
+  if (out && typeof (out as { on?: unknown }).on === "function") {
+    return readNodeStream(out as NodeJS.ReadableStream);
+  }
+
+  throw new Error("Unsupported PDF output type from renderer");
+}
+
+export async function renderInvoicePdf(data: InvoicePdfData): Promise<Uint8Array> {
+  const styles = StyleSheet.create({
+    page: {
+      paddingTop: 32,
+      paddingBottom: 36,
+      paddingHorizontal: 32,
+      fontSize: 10,
+      color: "#111827",
+      fontFamily: "Times-Roman",
+    },
+    headerBar: {
+      backgroundColor: "#111827",
+      padding: 16,
+      borderRadius: 8,
+      marginBottom: 16,
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "flex-start",
+    },
+    headerLeft: {
+      flexGrow: 1,
+      paddingRight: 12,
+    },
+    headerBusinessName: {
+      fontSize: 16,
+      color: "#FFFFFF",
+      fontWeight: 700,
+    },
+    headerMeta: {
+      marginTop: 6,
+      color: "#E5E7EB",
+      fontSize: 9,
+    },
+    headerRight: {
+      alignItems: "flex-end",
+    },
+    paidBadge: {
+      marginTop: 6,
+      paddingVertical: 3,
+      paddingHorizontal: 8,
+      borderRadius: 999,
+      backgroundColor: "#F3F4F6",
+      border: "1px solid #E5E7EB",
+    },
+    paidBadgeText: {
+      fontSize: 9,
+      fontWeight: 700,
+      color: "#111827",
+    },
+    headerTitle: {
+      fontSize: 18,
+      color: "#FFFFFF",
+      fontWeight: 700,
+    },
+    headerInvoiceNo: {
+      marginTop: 4,
+      color: "#E5E7EB",
+      fontSize: 10,
+    },
+    metaCard: {
+      border: "1px solid #E5E7EB",
+      backgroundColor: "#F9FAFB",
+      padding: 10,
+      borderRadius: 8,
+      marginBottom: 12,
+    },
+    metaLine: {
+      fontSize: 9,
+      color: "#374151",
+      marginBottom: 2,
+    },
+    twoCol: {
+      flexDirection: "row",
+      gap: 12,
+      marginBottom: 12,
+    },
+    card: {
+      flexGrow: 1,
+      flexBasis: 0,
+      border: "1px solid #E5E7EB",
+      backgroundColor: "#F9FAFB",
+      padding: 12,
+      borderRadius: 8,
+    },
+    cardTitle: {
+      fontSize: 10,
+      color: "#111827",
+      fontWeight: 700,
+      marginBottom: 6,
+    },
+    cardName: {
+      fontSize: 10,
+      fontWeight: 700,
+      marginBottom: 3,
+    },
+    muted: {
+      fontSize: 9,
+      color: "#4B5563",
+      marginBottom: 2,
+    },
+    table: {
+      border: "1px solid #E5E7EB",
+      marginBottom: 12,
+    },
+    tableHeader: {
+      backgroundColor: "#F3F4F6",
+      paddingVertical: 8,
+      paddingHorizontal: 10,
+      flexDirection: "row",
+      borderBottom: "1px solid #E5E7EB",
+    },
+    th: {
+      fontSize: 9,
+      fontWeight: 700,
+      color: "#111827",
+    },
+    tr: {
+      paddingVertical: 8,
+      paddingHorizontal: 10,
+      flexDirection: "row",
+      borderBottom: "1px solid #F3F4F6",
+    },
+    td: {
+      fontSize: 9,
+      color: "#111827",
+    },
+    itemName: {
+      fontSize: 9,
+      color: "#111827",
+      lineHeight: 1.2,
+    },
+    itemCode: {
+      fontSize: 8,
+      color: "#4B5563",
+      lineHeight: 1.2,
+    },
+    colItem: { flexGrow: 1, flexBasis: 0, paddingRight: 8 },
+    colQty: { width: 48, textAlign: "right" },
+    colUnit: { width: 70, textAlign: "right" },
+    colTax: { width: 70, textAlign: "right" },
+    colTotal: { width: 80, textAlign: "right" },
+    totalsWrap: {
+      flexDirection: "row",
+      justifyContent: "flex-end",
+      marginBottom: 12,
+    },
+    taxCard: {
+      border: "1px solid #E5E7EB",
+      backgroundColor: "#F9FAFB",
+      padding: 12,
+      borderRadius: 8,
+      marginBottom: 12,
+    },
+    taxTitle: {
+      fontSize: 10,
+      fontWeight: 700,
+      marginBottom: 8,
+    },
+    taxRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      marginBottom: 4,
+    },
+    taxLeft: {
+      fontSize: 9,
+      color: "#374151",
+    },
+    taxRight: {
+      fontSize: 9,
+      color: "#111827",
+    },
+    totalsCard: {
+      width: 240,
+      border: "1px solid #E5E7EB",
+      backgroundColor: "#F9FAFB",
+      padding: 12,
+      borderRadius: 8,
+    },
+    totalsLine: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      marginBottom: 6,
+    },
+    totalsLabel: { fontSize: 9, color: "#374151" },
+    totalsValue: { fontSize: 9, color: "#111827" },
+    divider: {
+      height: 1,
+      backgroundColor: "#E5E7EB",
+      marginVertical: 8,
+    },
+    totalEmphasis: { fontSize: 11, fontWeight: 700 },
+    notesTitle: {
+      fontSize: 10,
+      fontWeight: 700,
+      marginBottom: 6,
+    },
+    notesText: {
+      fontSize: 9,
+      color: "#374151",
+      lineHeight: 1.35,
+    },
+    footer: {
+      position: "absolute",
+      left: 32,
+      right: 32,
+      bottom: 16,
+      flexDirection: "row",
+      justifyContent: "space-between",
+      color: "#6B7280",
+      fontSize: 8,
+    },
+  });
+
+  const h = React.createElement;
+
+  const businessContact = [data.business.phone, data.business.email].filter(Boolean).join(" • ");
+  const partyContact = [data.party.phone, data.party.email].filter(Boolean).join(" • ");
+
+  const itemChunks = chunkItemsForPages(data.items);
+  const isMultiPageItems = itemChunks.length > 1;
+
+  const HeaderBar = () =>
+    h(
+      View,
+      { style: styles.headerBar },
+      h(
+        View,
+        { style: styles.headerLeft },
+        h(Text, { style: styles.headerBusinessName }, data.business.name || "Invoice"),
+        h(
+          Text,
+          { style: styles.headerMeta },
+          data.business.gstin ? `GSTIN: ${data.business.gstin}` : "GSTIN: -",
+          businessContact ? `   •   ${businessContact}` : ""
+        )
+      ),
+      h(
+        View,
+        { style: styles.headerRight },
+        h(Text, { style: styles.headerTitle }, "INVOICE"),
+        h(Text, { style: styles.headerInvoiceNo }, `#${data.invoiceNumber}`),
+        data.isPaid
+          ? h(View, { style: styles.paidBadge }, h(Text, { style: styles.paidBadgeText }, "PAID"))
+          : null
+      )
+    );
+
+  const Footer = () =>
+    h(
+      View,
+      { style: styles.footer, fixed: true },
+      h(Text, null, "This is a system-generated invoice and does not require a signature."),
+      h(Text, {
+        render: ({ pageNumber, totalPages }: { pageNumber: number; totalPages: number }) =>
+          `Page ${pageNumber} of ${totalPages}`,
+      })
+    );
+
+  const ItemsTable = (items: InvoicePdfItem[]) =>
+    h(
+      View,
+      { style: styles.table },
+      h(
+        View,
+        { style: styles.tableHeader },
+        h(Text, { style: [styles.th, styles.colItem] }, "Item"),
+        h(Text, { style: [styles.th, styles.colQty] }, "Qty"),
+        h(Text, { style: [styles.th, styles.colUnit] }, "Unit"),
+        h(Text, { style: [styles.th, styles.colTax] }, "Tax"),
+        h(Text, { style: [styles.th, styles.colTotal] }, "Total")
+      ),
+      ...items.map((item, idx) => {
+        const codeLine =
+          item.hsnCode || item.sacCode
+            ? `\n${item.hsnCode ? `HSN: ${item.hsnCode}` : ""}` +
+              `${item.hsnCode && item.sacCode ? "   " : ""}` +
+              `${item.sacCode ? `SAC: ${item.sacCode}` : ""}`
+            : "";
+
+        return h(
+          View,
+          { key: `${item.name}-${idx}`, style: styles.tr },
+          h(
+            Text,
+            { style: [styles.itemName, styles.colItem] },
+            item.name,
+            codeLine ? h(Text, { style: styles.itemCode }, codeLine) : null
+          ),
+          h(Text, { style: [styles.td, styles.colQty] }, item.quantity),
+          h(Text, { style: [styles.td, styles.colUnit] }, formatMoney(item.unitPrice)),
+          h(Text, { style: [styles.td, styles.colTax] }, formatMoney(item.taxTotal)),
+          h(Text, { style: [styles.td, styles.colTotal] }, formatMoney(item.lineTotal))
+        );
+      })
+    );
+
+  const MetaCard = () =>
+    h(
+      View,
+      { style: styles.metaCard },
+      h(Text, { style: styles.metaLine }, `Invoice Date: ${formatDate(data.invoiceDate)}`),
+      h(Text, { style: styles.metaLine }, `Due Date: ${formatDate(data.dueDate)}`)
+    );
+
+  const BillCards = () =>
+    h(
+      View,
+      { style: styles.twoCol },
+      h(
+        View,
+        { style: styles.card },
+        h(Text, { style: styles.cardTitle }, "Bill From"),
+        h(Text, { style: styles.cardName }, data.business.name),
+        h(Text, { style: styles.muted }, `GSTIN: ${data.business.gstin ?? "-"}`),
+        businessContact ? h(Text, { style: styles.muted }, businessContact) : null,
+        h(
+          Text,
+          { style: styles.muted },
+          formatAddress(
+            data.business.address,
+            data.business.city,
+            data.business.state,
+            data.business.postalCode
+          )
+        )
+      ),
+      h(
+        View,
+        { style: styles.card },
+        h(Text, { style: styles.cardTitle }, "Bill To"),
+        h(Text, { style: styles.cardName }, data.party.name),
+        h(Text, { style: styles.muted }, `GSTIN: ${data.party.gstin ?? "-"}`),
+        partyContact ? h(Text, { style: styles.muted }, partyContact) : null,
+        h(
+          Text,
+          { style: styles.muted },
+          formatAddress(
+            data.party.address,
+            data.party.city,
+            data.party.state,
+            data.party.postalCode
+          )
+        )
+      )
+    );
+
+  const TaxBreakdown = () =>
+    data.taxSummary
+      ? h(
+          View,
+          { style: styles.taxCard },
+          h(Text, { style: styles.taxTitle }, "Tax Breakdown"),
+          h(
+            View,
+            { style: styles.taxRow },
+            h(Text, { style: styles.taxLeft }, `CGST (${data.taxSummary.cgst.rate})`),
+            h(Text, { style: styles.taxRight }, formatMoney(data.taxSummary.cgst.amount))
+          ),
+          h(
+            View,
+            { style: styles.taxRow },
+            h(Text, { style: styles.taxLeft }, `SGST (${data.taxSummary.sgst.rate})`),
+            h(Text, { style: styles.taxRight }, formatMoney(data.taxSummary.sgst.amount))
+          ),
+          h(
+            View,
+            { style: styles.taxRow },
+            h(Text, { style: styles.taxLeft }, `IGST (${data.taxSummary.igst.rate})`),
+            h(Text, { style: styles.taxRight }, formatMoney(data.taxSummary.igst.amount))
+          )
+        )
+      : null;
+
+  const TotalsCard = () =>
+    h(
+      View,
+      { style: styles.totalsWrap },
+      h(
+        View,
+        { style: styles.totalsCard },
+        h(
+          View,
+          { style: styles.totalsLine },
+          h(Text, { style: styles.totalsLabel }, "Subtotal"),
+          h(Text, { style: styles.totalsValue }, formatMoney(data.subTotal))
+        ),
+        h(
+          View,
+          { style: styles.totalsLine },
+          h(Text, { style: styles.totalsLabel }, `Discount (${data.discountPercent ?? "0"}%)`),
+          h(Text, { style: styles.totalsValue }, formatMoney(data.discountAmount ?? "0.00"))
+        ),
+        h(
+          View,
+          { style: styles.totalsLine },
+          h(Text, { style: styles.totalsLabel }, "Total Tax"),
+          h(Text, { style: styles.totalsValue }, formatMoney(data.totalTax ?? "0.00"))
+        ),
+        h(View, { style: styles.divider }),
+        h(
+          View,
+          { style: styles.totalsLine },
+          h(Text, { style: [styles.totalsLabel, styles.totalEmphasis] }, "Total"),
+          h(
+            Text,
+            { style: [styles.totalsValue, styles.totalEmphasis] },
+            formatMoney(data.totalAmount)
+          )
+        ),
+        h(
+          View,
+          { style: styles.totalsLine },
+          h(Text, { style: styles.totalsLabel }, "Paid"),
+          h(Text, { style: styles.totalsValue }, formatMoney(data.paidAmount ?? "0.00"))
+        ),
+        h(
+          View,
+          { style: styles.totalsLine },
+          h(Text, { style: [styles.totalsLabel, styles.totalEmphasis] }, "Balance Due"),
+          h(
+            Text,
+            { style: [styles.totalsValue, styles.totalEmphasis] },
+            formatMoney(data.balanceDue)
+          )
+        )
+      )
+    );
+
+  const NotesBlock = () =>
+    data.notes
+      ? h(
+          View,
+          null,
+          h(Text, { style: styles.notesTitle }, "Notes"),
+          h(Text, { style: styles.notesText }, data.notes)
+        )
+      : null;
+
+  const pages: React.ReactElement[] = [];
+
+  if (!isMultiPageItems) {
+    pages.push(
+      h(
+        Page,
+        { size: "A4", style: styles.page },
+        HeaderBar(),
+        MetaCard(),
+        BillCards(),
+        ItemsTable(data.items),
+        TaxBreakdown(),
+        TotalsCard(),
+        NotesBlock(),
+        Footer()
+      )
+    );
+  } else {
+    itemChunks.forEach((chunk, idx) => {
+      pages.push(
+        h(
+          Page,
+          { key: `items-page-${idx}`, size: "A4", style: styles.page },
+          HeaderBar(),
+          idx === 0 ? h(React.Fragment, null, MetaCard(), BillCards()) : null,
+          ItemsTable(chunk),
+          Footer()
+        )
+      );
+    });
+
+    pages.push(
+      h(
+        Page,
+        { key: "summary-page", size: "A4", style: styles.page },
+        HeaderBar(),
+        TaxBreakdown(),
+        TotalsCard(),
+        NotesBlock(),
+        Footer()
+      )
+    );
+  }
+
+  const doc = h(Document, null, ...pages);
+  const out = await pdf(doc).toBuffer();
+  return normalizePdfOutput(out);
+}

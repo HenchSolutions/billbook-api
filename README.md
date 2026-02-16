@@ -14,12 +14,14 @@ A comprehensive, multi-tenant billing and invoicing SaaS platform built with **B
 - **Comprehensive Reporting** - Sales, GST, stock, and party outstanding reports with CSV export (max 12-month date range)
 - **Subscription Management** - Plan-based limits, usage tracking
 - **Credit Notes** - Issue credit notes against finalized invoices with inventory safety checks
-- **Invoice PDF** - Signed download URLs via Supabase Storage (graceful fallback if unconfigured)
+- **Invoice PDF** - Server-side PDF generation via `@react-pdf/renderer` with signed download URLs via Supabase Storage (graceful fallback if unconfigured)
+- **Multi-page Invoices** - Large item lists automatically flow to page 2/3+ with repeating table headers
+- **HSN/SAC in PDFs** - Line items include HSN/SAC codes when present on the product/service
 - **Idempotency** - `Idempotency-Key` header support on write endpoints; **required** for invoice finalization
 - **Audit Logging** - Track all critical actions with actor role (OWNER-only access)
 - **Stock Adjustment Guardrails** - OWNER-only, reason required, ±10,000 max per operation, before/after quantities in audit
 - **Soft Deletes** - Invoices are cancelled (not hard-deleted), parties/products/credit notes support `deletedAt`
-- **Rate Limiting** - Global (100 req/15 min) + stricter auth endpoints (10 req/15 min)
+- **Rate Limiting** - Global (100 req/15 min) + auth endpoints (50 req/15 min)
 - **CORS Protection** - Configurable allowed origins
 - **Supabase Storage** - Optional file storage for invoice PDFs with signed URL generation
 - **Production-Ready** - Strong typing, validation, error handling, Swagger/OpenAPI docs
@@ -78,6 +80,7 @@ billbook-api/
 │   │   ├── base-repository.ts   # Generic CRUD repository (defaultScope, transactions)
 │   │   ├── jwt.ts               # JWT utilities
 │   │   ├── hash.ts              # Password hashing + SHA-256 token hashing
+│   │   ├── invoice-pdf.ts        # Invoice PDF renderer (React-PDF)
 │   │   ├── money.ts             # Decimal-safe money arithmetic (integer-scaled)
 │   │   ├── request.helpers.ts   # Request context helpers (getUserId, getBusinessId)
 │   │   ├── response.helper.ts   # Response formatting
@@ -271,7 +274,7 @@ curl -X POST http://localhost:3000/api/auth/login \
 }
 ```
 
-> **Rate Limiting:** Auth endpoints (signup/login) are rate-limited to **10 requests per 15 minutes** per IP. Other endpoints allow 100 requests per 15 minutes.
+> **Rate Limiting:** Auth endpoints (signup/login) are rate-limited to **50 requests per 15 minutes** per IP. Other endpoints allow 100 requests per 15 minutes.
 
 ### Refresh Token
 
@@ -404,7 +407,7 @@ curl -X GET http://localhost:3000/api/invoices/1/pdf \
 }
 ```
 
-**Response (PDF not yet generated):**
+**Response (storage not configured):**
 
 ```json
 {
@@ -414,9 +417,9 @@ curl -X GET http://localhost:3000/api/invoices/1/pdf \
     "invoiceNumber": "INV-2024-0001",
     "downloadUrl": null,
     "format": "pdf",
-    "generatedAt": null,
-    "message": "PDF not yet generated. Use invoice detail data for client-side rendering."
-  }
+    "message": "PDF generated but storage is not configured. Configure Supabase Storage to enable downloads."
+  },
+  "message": "Invoice PDF not available"
 }
 ```
 
@@ -688,7 +691,7 @@ Benefits:
 
 All protected routes pass through:
 
-1. **`rateLimit`** — Global rate limiting (100 req/15 min), stricter on auth (10 req/15 min)
+1. **`rateLimit`** — Global rate limiting (100 req/15 min), stricter on auth (50 req/15 min)
 2. **`authenticate`** — Verify JWT, attach `req.user`
 3. **`enforceBusinessScope`** — Ensure `business_id` on every query matches the user's business
 4. **`authorizeRole("OWNER")`** — (on restricted routes) Reject non-OWNER users with 403
@@ -803,7 +806,7 @@ Two tiers of rate limiting are applied:
 | Scope             | Limit                        | Endpoints                                  |
 | ----------------- | ---------------------------- | ------------------------------------------ |
 | **Global**        | 100 requests / 15 min per IP | All endpoints                              |
-| **Auth (strict)** | 10 requests / 15 min per IP  | `POST /api/auth/signup`, `/api/auth/login` |
+| **Auth (strict)** | 50 requests / 15 min per IP  | `POST /api/auth/signup`, `/api/auth/login` |
 
 **Headers Returned on Every Response:**
 
