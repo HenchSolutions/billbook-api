@@ -48,3 +48,6 @@ export const createApp = (): Express => {
 
   return app;
 };
+
+// Default export for Vercel serverless
+export default createApp();
