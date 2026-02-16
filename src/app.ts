@@ -1,6 +1,5 @@
 import cors from "cors";
 import express, { Express } from "express";
-import swaggerUi from "swagger-ui-express";
 import { config } from "./config.js";
 import { RATE_LIMIT, UPLOAD } from "./constants/index.js";
 import { errorHandler } from "./middleware/error.js";
@@ -30,15 +29,41 @@ export const createApp = (): Express => {
   // Rate limiting
   app.use(rateLimit(RATE_LIMIT.WINDOW_MS, RATE_LIMIT.MAX_REQUESTS));
 
-  // Swagger API docs
-  app.use(
-    "/api/docs",
-    swaggerUi.serve,
-    swaggerUi.setup(swaggerDocument, {
-      customCss: ".swagger-ui .topbar { display: none }",
-      customSiteTitle: "BillBook API Documentation",
-    })
-  );
+  // Swagger API docs - serve spec as JSON
+  app.get("/api/docs/swagger.json", (_req, res) => {
+    res.json(swaggerDocument);
+  });
+
+  // Swagger UI - custom HTML using CDN assets (works in serverless)
+  app.get("/api/docs", (_req, res) => {
+    res.setHeader("Content-Type", "text/html");
+    res.send(`
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>BillBook API Documentation</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/swagger-ui/5.11.0/swagger-ui.min.css" />
+  <style>.swagger-ui .topbar { display: none }</style>
+</head>
+<body>
+  <div id="swagger-ui"></div>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/swagger-ui/5.11.0/swagger-ui-bundle.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/swagger-ui/5.11.0/swagger-ui-standalone-preset.min.js"></script>
+  <script>
+    window.onload = () => {
+      SwaggerUIBundle({
+        url: '/api/docs/swagger.json',
+        dom_id: '#swagger-ui',
+        presets: [SwaggerUIBundle.presets.apis, SwaggerUIStandalonePreset],
+        layout: 'StandaloneLayout'
+      });
+    };
+  </script>
+</body>
+</html>
+    `);
+  });
 
   // API routes
   app.use("/api", apiRoutes);
