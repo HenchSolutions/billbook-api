@@ -7,6 +7,15 @@ export class SubscriptionRepository {
     return db.select().from(plans).where(eq(plans.is_active, true));
   }
 
+  async getFreePlan() {
+    const result = await db
+      .select()
+      .from(plans)
+      .where(and(eq(plans.name, "Free"), eq(plans.is_active, true)))
+      .limit(1);
+    return result[0];
+  }
+
   async getPlanById(planId: number) {
     const result = await db.select().from(plans).where(eq(plans.id, planId)).limit(1);
     return result[0];

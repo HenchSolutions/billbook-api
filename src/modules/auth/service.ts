@@ -2,6 +2,7 @@ import { ApiError, ErrorCode } from "../../constants";
 import { IJWTPayload, ITokenPair } from "../../interfaces";
 import { hashPassword, hashToken, verifyPassword } from "../../utils/hash";
 import { createTokenPair, verifyRefreshToken } from "../../utils/jwt";
+import { subscriptionRepository } from "../subscription/repository";
 import { authRepository } from "./repository";
 
 export class AuthService {
@@ -29,6 +30,27 @@ export class AuthService {
       { email, passwordHash, firstName, lastName },
       businessName
     );
+
+    // Automatically assign free subscription to new businesses
+    try {
+      const freePlan = await subscriptionRepository.getFreePlan();
+      if (freePlan) {
+        const now = new Date();
+        const endDate = new Date(now);
+        endDate.setFullYear(endDate.getFullYear() + 100); // Free plan valid for 100 years
+
+        await subscriptionRepository.createSubscription({
+          businessId: business.id,
+          planId: freePlan.id,
+          status: "ACTIVE",
+          startDate: now,
+          endDate: endDate,
+        });
+      }
+    } catch (error) {
+      // Log error but don't fail signup if subscription creation fails
+      console.error("Failed to create free subscription:", error);
+    }
 
     const payload: IJWTPayload = {
       userId: user.id,

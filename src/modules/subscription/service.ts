@@ -18,10 +18,34 @@ export class SubscriptionService {
     if (!subscription) {
       throw new ApiError(404, "No active subscription found for this business", {
         code: ErrorCode.NOT_FOUND,
+        details: { businessId },
       });
     }
 
     return toSubscriptionResponseDto(subscription);
+  }
+
+  async getBusinessSubscriptionWithPlan(businessId: number) {
+    const subscription = await subscriptionRepository.getSubscriptionByBusiness(businessId);
+
+    if (!subscription) {
+      throw new ApiError(404, "No active subscription found for this business", {
+        code: ErrorCode.NOT_FOUND,
+        details: { businessId },
+      });
+    }
+
+    const plan = await subscriptionRepository.getPlanById(subscription.plan_id);
+    if (!plan) {
+      throw new ApiError(404, "Plan not found for subscription", {
+        code: ErrorCode.NOT_FOUND,
+      });
+    }
+
+    return {
+      subscription: toSubscriptionResponseDto(subscription),
+      plan: toPlanResponseDto(plan),
+    };
   }
 
   async createSubscription(businessId: number, planId: number): Promise<SubscriptionResponseDto> {

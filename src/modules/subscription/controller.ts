@@ -11,7 +11,7 @@ export class SubscriptionController {
   }
 
   async getSubscription(req: Request, res: Response) {
-    const result = await subscriptionService.getBusinessSubscription(getBusinessId(req));
+    const result = await subscriptionService.getBusinessSubscriptionWithPlan(getBusinessId(req));
     return ResponseHelper.success(res, result, "Subscription retrieved successfully");
   }
 
