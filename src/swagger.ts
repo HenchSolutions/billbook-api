@@ -285,31 +285,31 @@ const swaggerDefinition = {
           description: { type: "string" as const },
           sellingPrice: {
             type: "string" as const,
-            pattern: "^[0-9]+(\\.[0-9]{1,2})?$",
+            pattern: "^\\d+(\\.\\d{1,2})?$",
             example: "999.99",
             description: "Must be a string. Numeric values are rejected.",
           },
           purchasePrice: {
             type: "string" as const,
-            pattern: "^[0-9]+(\\.[0-9]{1,2})?$",
+            pattern: "^\\d+(\\.\\d{1,2})?$",
             example: "499.99",
             description: "Must be a string. Numeric values are rejected.",
           },
           cgstRate: {
             type: "string" as const,
-            pattern: "^[0-9]+(\\.[0-9]{1,2})?$",
+            pattern: "^\\d+(\\.\\d{1,2})?$",
             example: "9",
             description: "CGST rate as string (0-100). Numeric values are rejected.",
           },
           sgstRate: {
             type: "string" as const,
-            pattern: "^[0-9]+(\\.[0-9]{1,2})?$",
+            pattern: "^\\d+(\\.\\d{1,2})?$",
             example: "9",
             description: "SGST rate as string (0-100). Numeric values are rejected.",
           },
           igstRate: {
             type: "string" as const,
-            pattern: "^[0-9]+(\\.[0-9]{1,2})?$",
+            pattern: "^\\d+(\\.\\d{1,2})?$",
             example: "18",
             description: "IGST rate as string (0-100). Numeric values are rejected.",
           },
@@ -358,7 +358,7 @@ const swaggerDefinition = {
           productId: { type: "integer" as const },
           quantity: {
             type: "string" as const,
-            pattern: "^-?\\d+(\\.\\d{2})?$",
+            pattern: "^-?\\d+(\\.\\d{1,2})?$",
             example: "10.00",
             description:
               "Signed quantity string. Positive = add stock, negative = deduct. Bounded to ±10,000.",
@@ -384,7 +384,11 @@ const swaggerDefinition = {
           city: { type: "string" as const },
           state: { type: "string" as const },
           postalCode: { type: "string" as const },
-          openingBalance: { type: "string" as const, default: "0", pattern: "^\\d+(\\.\\d{2})?$" },
+          openingBalance: {
+            type: "string" as const,
+            default: "0",
+            pattern: "^\\d+(\\.\\d{1,2})?$",
+          },
         },
       },
       Party: {
@@ -412,15 +416,15 @@ const swaggerDefinition = {
         required: ["productId", "quantity", "unitPrice"],
         properties: {
           productId: { type: "integer" as const, example: 1 },
-          quantity: { type: "string" as const, pattern: "^\\d+(\\.\\d{2})?$", example: "5.00" },
+          quantity: { type: "string" as const, pattern: "^\\d+(\\.\\d{1,2})?$", example: "5.00" },
           unitPrice: {
             type: "string" as const,
-            pattern: "^[0-9]+(\\.[0-9]{2})?$",
+            pattern: "^\\d+(\\.\\d{1,2})?$",
             example: "999.99",
           },
           discountPercent: {
             type: "string" as const,
-            pattern: "^\\d+(\\.\\d{2})?$",
+            pattern: "^\\d+(\\.\\d{1,2})?$",
             example: "10.00",
           },
         },
@@ -520,7 +524,7 @@ const swaggerDefinition = {
         properties: {
           amount: {
             type: "string" as const,
-            pattern: "^[0-9]+(\\.[0-9]{2})?$",
+            pattern: "^\\d+(\\.\\d{1,2})?$",
             example: "5000.00",
           },
           paymentMethod: {
@@ -609,7 +613,7 @@ const swaggerDefinition = {
           invoiceId: { type: "integer" as const, example: 1 },
           amount: {
             type: "string" as const,
-            pattern: "^[0-9]+(\\.[0-9]{2})?$",
+            pattern: "^\\d+(\\.\\d{1,2})?$",
             example: "500.00",
             description: "Must be positive and not exceed remaining invoice total",
           },
@@ -684,12 +688,12 @@ const swaggerDefinition = {
           notes: { type: "string" as const },
           discountAmount: {
             type: "string" as const,
-            pattern: "^[0-9]+(\\.[0-9]{2})?$",
+            pattern: "^\\d+(\\.\\d{1,2})?$",
             description: "Flat discount amount. Triggers server-side total recalculation.",
           },
           discountPercent: {
             type: "string" as const,
-            pattern: "^\\d+(\\.\\d{2})?$",
+            pattern: "^\\d+(\\.\\d{1,2})?$",
             description: "Percentage discount. Triggers server-side total recalculation.",
           },
         },
@@ -742,6 +746,163 @@ const swaggerDefinition = {
           error: {
             type: "string" as const,
             example: "Too many requests, please try again later",
+          },
+        },
+      },
+      GSTMonthlyBreakdown: {
+        type: "object" as const,
+        properties: {
+          month: { type: "string" as const, example: "2026-01" },
+          cgst: { type: "string" as const, example: "5000.00" },
+          sgst: { type: "string" as const, example: "5000.00" },
+          igst: { type: "string" as const, example: "0.00" },
+          totalTax: { type: "string" as const, example: "10000.00" },
+          totalAmount: { type: "string" as const, example: "110000.00" },
+          invoiceCount: { type: "integer" as const, example: 25 },
+        },
+      },
+      GSTSummaryReport: {
+        type: "object" as const,
+        properties: {
+          period: {
+            type: "object" as const,
+            properties: {
+              startDate: { type: "string" as const, format: "date", example: "2026-01-01" },
+              endDate: { type: "string" as const, format: "date", example: "2026-12-31" },
+            },
+          },
+          monthlyBreakdown: {
+            type: "array" as const,
+            items: { $ref: "#/components/schemas/GSTMonthlyBreakdown" },
+          },
+          totalCgst: { type: "string" as const, example: "60000.00" },
+          totalSgst: { type: "string" as const, example: "60000.00" },
+          totalIgst: { type: "string" as const, example: "0.00" },
+        },
+      },
+      ItemizedTaxItem: {
+        type: "object" as const,
+        properties: {
+          invoiceId: { type: "integer" as const },
+          invoiceNumber: { type: "string" as const, example: "INV-000001" },
+          invoiceDate: { type: "string" as const, format: "date-time" },
+          cgstAmount: { type: "string" as const, example: "450.00" },
+          sgstAmount: { type: "string" as const, example: "450.00" },
+          igstAmount: { type: "string" as const, example: "0.00" },
+          totalTax: { type: "string" as const, example: "900.00" },
+          totalAmount: { type: "string" as const, example: "5900.00" },
+        },
+      },
+      ItemizedTaxReport: {
+        type: "object" as const,
+        properties: {
+          invoices: {
+            type: "array" as const,
+            items: { $ref: "#/components/schemas/ItemizedTaxItem" },
+          },
+          count: { type: "integer" as const },
+        },
+      },
+      SalesReportItem: {
+        type: "object" as const,
+        properties: {
+          date: { type: "string" as const, format: "date-time" },
+          invoiceNumber: { type: "string" as const, example: "INV-000001" },
+          partyName: { type: "string" as const, example: "ABC Corp" },
+          totalAmount: { type: "string" as const, example: "5900.00" },
+          totalTax: { type: "string" as const, example: "900.00" },
+          paidAmount: { type: "string" as const, example: "5900.00" },
+          outstanding: { type: "string" as const, example: "0.00" },
+          status: { type: "string" as const, enum: ["DRAFT", "FINAL", "CANCELLED"] },
+        },
+      },
+      SalesReport: {
+        type: "object" as const,
+        properties: {
+          period: {
+            type: "object" as const,
+            properties: {
+              startDate: { type: "string" as const, format: "date", example: "2026-01-01" },
+              endDate: { type: "string" as const, format: "date", example: "2026-12-31" },
+            },
+          },
+          sales: {
+            type: "array" as const,
+            items: { $ref: "#/components/schemas/SalesReportItem" },
+          },
+          summary: {
+            type: "object" as const,
+            properties: {
+              totalInvoices: { type: "integer" as const },
+              totalAmount: { type: "string" as const, example: "150000.00" },
+              totalTax: { type: "string" as const, example: "23000.00" },
+              totalPaid: { type: "string" as const, example: "120000.00" },
+              totalOutstanding: { type: "string" as const, example: "30000.00" },
+            },
+          },
+        },
+      },
+      PartyOutstandingItem: {
+        type: "object" as const,
+        properties: {
+          partyId: { type: "integer" as const },
+          partyName: { type: "string" as const, example: "ABC Corp" },
+          type: { type: "string" as const, enum: ["CUSTOMER", "SUPPLIER"] },
+          totalInvoiced: { type: "string" as const, example: "50000.00" },
+          totalPaid: { type: "string" as const, example: "30000.00" },
+          outstanding: { type: "string" as const, example: "20000.00" },
+        },
+      },
+      PartyOutstandingReport: {
+        type: "object" as const,
+        properties: {
+          parties: {
+            type: "array" as const,
+            items: { $ref: "#/components/schemas/PartyOutstandingItem" },
+          },
+          summary: {
+            type: "object" as const,
+            properties: {
+              totalParties: { type: "integer" as const },
+              totalInvoiced: { type: "string" as const, example: "200000.00" },
+              totalPaid: { type: "string" as const, example: "150000.00" },
+              totalOutstanding: { type: "string" as const, example: "50000.00" },
+            },
+          },
+        },
+      },
+      ProductSalesItem: {
+        type: "object" as const,
+        properties: {
+          productId: { type: "integer" as const },
+          productName: { type: "string" as const, example: "Widget Pro" },
+          unit: { type: "string" as const, example: "nos" },
+          totalQuantity: { type: "string" as const, example: "150.00" },
+          totalAmount: { type: "string" as const, example: "75000.00" },
+          avgPrice: { type: "string" as const, example: "500.00" },
+        },
+      },
+      ProductSalesReport: {
+        type: "object" as const,
+        properties: {
+          period: {
+            type: "object" as const,
+            properties: {
+              startDate: { type: "string" as const, format: "date", example: "2026-01-01" },
+              endDate: { type: "string" as const, format: "date", example: "2026-12-31" },
+            },
+          },
+          products: {
+            type: "array" as const,
+            items: { $ref: "#/components/schemas/ProductSalesItem" },
+          },
+          summary: {
+            type: "object" as const,
+            properties: {
+              totalProducts: { type: "integer" as const },
+              totalQuantity: { type: "string" as const, example: "500.00" },
+              totalAmount: { type: "string" as const, example: "250000.00" },
+            },
           },
         },
       },
@@ -1069,7 +1230,7 @@ const swaggerDefinition = {
     },
     "/api/products/{productId}": {
       get: {
-        summary: "Get product by ID",
+        summary: "Get product by ID with current stock",
         tags: ["Products"],
         security: [{ BearerAuth: [] }],
         parameters: [
@@ -1082,8 +1243,10 @@ const swaggerDefinition = {
         ],
         responses: {
           "200": {
-            description: "Product details",
-            content: { "application/json": { schema: { $ref: "#/components/schemas/Product" } } },
+            description: "Product details with current stock information",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/ProductDetail" } },
+            },
           },
           "404": { $ref: "#/components/responses/NotFound" },
         },
@@ -1480,7 +1643,9 @@ const swaggerDefinition = {
           },
           "403": { $ref: "#/components/responses/Forbidden" },
           "404": { $ref: "#/components/responses/NotFound" },
-          "409": { description: "Only draft invoices can be finalized" },
+          "409": {
+            description: "Only draft invoices can be finalized, or insufficient stock is available",
+          },
         },
       },
     },
@@ -1542,7 +1707,7 @@ const swaggerDefinition = {
                       type: "string" as const,
                       nullable: true,
                       description:
-                        "Signed download URL (time-limited). Null if PDF not yet generated.",
+                        "Signed download URL (time-limited). Null if storage is not configured.",
                     },
                     format: { type: "string" as const, example: "pdf" },
                     generatedAt: {
@@ -1550,12 +1715,12 @@ const swaggerDefinition = {
                       format: "date-time",
                       nullable: true,
                       description:
-                        "ISO timestamp when the URL was generated. Null if PDF not available.",
+                        "ISO timestamp when the URL was generated. Null if storage is not configured.",
                     },
                     message: {
                       type: "string" as const,
                       nullable: true,
-                      description: "Present when PDF is not yet available.",
+                      description: "Present when storage is not configured.",
                     },
                   },
                 },
@@ -1588,7 +1753,12 @@ const swaggerDefinition = {
           },
         ],
         responses: {
-          "200": { description: "GST summary report" },
+          "200": {
+            description: "GST summary report",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/GSTSummaryReport" } },
+            },
+          },
           "400": { description: "Date range exceeds 12 months or start > end" },
         },
       },
@@ -1615,7 +1785,12 @@ const swaggerDefinition = {
           },
         ],
         responses: {
-          "200": { description: "Itemized GST report" },
+          "200": {
+            description: "Itemized GST report",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/ItemizedTaxReport" } },
+            },
+          },
           "400": { description: "Date range exceeds 12 months or start > end" },
         },
       },
@@ -1642,7 +1817,33 @@ const swaggerDefinition = {
           },
         ],
         responses: {
-          "200": { description: "GST export data" },
+          "200": {
+            description: "GST export data with full summary and invoice breakdown",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object" as const,
+                  properties: {
+                    format: { type: "string" as const, example: "json" },
+                    exportedAt: { type: "string" as const, format: "date-time" },
+                    period: {
+                      type: "object" as const,
+                      properties: {
+                        startDate: { type: "string" as const, format: "date" },
+                        endDate: { type: "string" as const, format: "date" },
+                      },
+                    },
+                    summary: { $ref: "#/components/schemas/GSTSummaryReport" },
+                    invoices: {
+                      type: "array" as const,
+                      items: { $ref: "#/components/schemas/ItemizedTaxItem" },
+                    },
+                    invoiceCount: { type: "integer" as const },
+                  },
+                },
+              },
+            },
+          },
           "400": { description: "Date range exceeds 12 months or start > end" },
         },
       },
@@ -1671,7 +1872,12 @@ const swaggerDefinition = {
           },
         ],
         responses: {
-          "200": { description: "Sales report" },
+          "200": {
+            description: "Sales report",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/SalesReport" } },
+            },
+          },
           "400": { description: "Date range exceeds 12 months or start > end" },
         },
       },
@@ -1698,7 +1904,42 @@ const swaggerDefinition = {
           },
         ],
         responses: {
-          "200": { description: "Sales export data" },
+          "200": {
+            description: "Sales export data with metadata",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object" as const,
+                  properties: {
+                    format: { type: "string" as const, example: "json" },
+                    exportedAt: { type: "string" as const, format: "date-time" },
+                    period: {
+                      type: "object" as const,
+                      properties: {
+                        startDate: { type: "string" as const, format: "date" },
+                        endDate: { type: "string" as const, format: "date" },
+                      },
+                    },
+                    recordCount: { type: "integer" as const },
+                    data: {
+                      type: "array" as const,
+                      items: { $ref: "#/components/schemas/SalesReportItem" },
+                    },
+                    summary: {
+                      type: "object" as const,
+                      properties: {
+                        totalInvoices: { type: "integer" as const },
+                        totalAmount: { type: "string" as const },
+                        totalTax: { type: "string" as const },
+                        totalPaid: { type: "string" as const },
+                        totalOutstanding: { type: "string" as const },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
           "400": { description: "Date range exceeds 12 months or start > end" },
         },
       },
@@ -1708,7 +1949,16 @@ const swaggerDefinition = {
         summary: "Get outstanding balances per party",
         tags: ["Reports"],
         security: [{ BearerAuth: [] }],
-        responses: { "200": { description: "Party outstanding balances" } },
+        responses: {
+          "200": {
+            description: "Party outstanding balances",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/PartyOutstandingReport" },
+              },
+            },
+          },
+        },
       },
     },
     "/api/reports/product-sales": {
@@ -1733,7 +1983,14 @@ const swaggerDefinition = {
           },
         ],
         responses: {
-          "200": { description: "Product sales report" },
+          "200": {
+            description: "Product sales report",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ProductSalesReport" },
+              },
+            },
+          },
           "400": { description: "Date range exceeds 12 months or start > end" },
         },
       },

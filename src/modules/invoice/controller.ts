@@ -6,7 +6,6 @@ import {
 } from "../../dtos/index.js";
 import { getBusinessId, getUserId, getUser } from "../../utils/request.helpers.js";
 import { ResponseHelper } from "../../utils/response.helper.js";
-import { getSignedUrl } from "../../utils/storage.js";
 import {
   CreateInvoiceSchema,
   RecordPaymentSchema,
@@ -150,37 +149,36 @@ export class InvoiceController {
    */
   async getInvoicePDF(req: Request, res: Response) {
     const { invoiceId } = req.params;
-    const invoice = await invoiceService.getInvoice(parseInt(invoiceId), getBusinessId(req));
+    const result = await invoiceService.getInvoicePdfMetadata(
+      parseInt(invoiceId),
+      getBusinessId(req)
+    );
 
-    // In v1, check if a pre-generated PDF exists via storage_path
-    if (invoice.storage_path) {
-      // Attempt to generate a signed download URL from Supabase Storage
-      const signedUrl = await getSignedUrl(invoice.storage_path);
-
+    if (!result.downloadUrl) {
       return ResponseHelper.success(
         res,
         {
-          invoiceId: invoice.id,
-          invoiceNumber: invoice.invoice_number,
-          downloadUrl: signedUrl ?? invoice.storage_path,
+          invoiceId: result.invoice.id,
+          invoiceNumber: result.invoice.invoice_number,
+          downloadUrl: null,
           format: "pdf",
-          generatedAt: new Date().toISOString(),
+          message:
+            "PDF generated but storage is not configured. Configure Supabase Storage to enable downloads.",
         },
-        "Invoice PDF URL retrieved successfully"
+        "Invoice PDF not available"
       );
     }
 
-    // No PDF generated yet — return the invoice data for client-side rendering
     return ResponseHelper.success(
       res,
       {
-        invoiceId: invoice.id,
-        invoiceNumber: invoice.invoice_number,
-        downloadUrl: null,
+        invoiceId: result.invoice.id,
+        invoiceNumber: result.invoice.invoice_number,
+        downloadUrl: result.downloadUrl,
         format: "pdf",
-        message: "PDF not yet generated. Use invoice detail data for client-side rendering.",
+        generatedAt: result.generatedAt,
       },
-      "Invoice PDF not yet available"
+      "Invoice PDF URL retrieved successfully"
     );
   }
 }

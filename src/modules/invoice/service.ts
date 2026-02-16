@@ -1,12 +1,15 @@
-import { eq } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import type { InferSelectModel } from "drizzle-orm";
 import { ApiError, ErrorCode } from "../../constants/index.js";
-import { invoices, invoiceItems, payments, stockLedger } from "../../db/schema/index.js";
+import { db } from "../../db/client.js";
+import { invoices, invoiceItems, payments, products, stockLedger } from "../../db/schema/index.js";
 import {
   ICreateInvoiceItem,
   IInvoiceLineItem,
   IInvoiceListFilters,
   ITaxBreakdown,
 } from "../../interfaces/index.js";
+import { renderInvoicePdf } from "../../utils/invoice-pdf.js";
 import {
   moneyAdd,
   moneySubtract,
@@ -17,12 +20,19 @@ import {
   moneyCompare,
   toMoneyString,
 } from "../../utils/money.js";
+import { getSignedUrl, uploadFile } from "../../utils/storage.js";
 import { auditService } from "../audit/service.js";
 import { businessRepository } from "../business/repository.js";
 import { productRepository } from "../inventory/repository.js";
 import { partyRepository } from "../parties/repository.js";
 import { subscriptionService } from "../subscription/service.js";
 import { invoiceRepository } from "./repository.js";
+
+type InvoiceWithItems = NonNullable<
+  Awaited<ReturnType<typeof invoiceRepository.getInvoiceWithItems>>
+>;
+type InvoiceItemRow = InferSelectModel<typeof invoiceItems>;
+type StockProductRow = { id: number; name: string; type: string };
 
 export class InvoiceService {
   /**
@@ -86,6 +96,75 @@ export class InvoiceService {
         igstAmount: moneyPercent(lineAmount, igstRate),
       };
     }
+  }
+
+  private async buildInvoicePdfData(invoice: InvoiceWithItems, businessId: number) {
+    const business = await businessRepository.findById(businessId);
+    if (!business) {
+      throw new ApiError(404, "Business not found", { code: ErrorCode.NOT_FOUND });
+    }
+
+    const party = await partyRepository.findById(invoice.party_id);
+    if (!party || party.business_id !== businessId) {
+      throw new ApiError(404, "Party not found", { code: ErrorCode.NOT_FOUND });
+    }
+
+    const itemRows: InvoiceItemRow[] = invoice.items || [];
+    const productIds: number[] = Array.from(new Set(itemRows.map((item) => item.product_id)));
+    const productRows: Array<{ id: number; name: string }> = productIds.length
+      ? ((await db
+          .select({ id: products.id, name: products.name })
+          .from(products)
+          .where(
+            and(eq(products.business_id, businessId), inArray(products.id, productIds))
+          )) as Array<{ id: number; name: string }>)
+      : [];
+    const productMap = new Map<number, string>(productRows.map((row) => [row.id, row.name]));
+
+    const items = itemRows.map((item) => {
+      const cgst = toMoneyString(item.cgst_amount);
+      const sgst = toMoneyString(item.sgst_amount);
+      const igst = toMoneyString(item.igst_amount);
+      const taxTotal = moneyAdd(moneyAdd(cgst, sgst), igst);
+
+      return {
+        name: productMap.get(item.product_id) ?? `Product ${item.product_id}`,
+        quantity: item.quantity,
+        unitPrice: item.unit_price,
+        lineTotal: item.line_total,
+        taxTotal,
+      };
+    });
+
+    return {
+      invoiceNumber: invoice.invoice_number,
+      invoiceDate: invoice.invoice_date,
+      dueDate: invoice.due_date,
+      business: {
+        name: business.name,
+        gstin: business.gstin,
+        address: business.address,
+        city: business.city,
+        state: business.state,
+        postalCode: business.postal_code,
+      },
+      party: {
+        name: party.name,
+        gstin: party.gstin,
+        address: party.address,
+        city: party.city,
+        state: party.state,
+        postalCode: party.postal_code,
+      },
+      items,
+      subTotal: invoice.sub_total,
+      discountAmount: invoice.discount_amount,
+      discountPercent: invoice.discount_percent,
+      totalTax: invoice.total_tax,
+      totalAmount: invoice.total_amount,
+      paidAmount: invoice.paid_amount,
+      notes: invoice.notes,
+    };
   }
 
   async createInvoice(
@@ -275,6 +354,48 @@ export class InvoiceService {
     return invoice;
   }
 
+  async getInvoicePdfMetadata(invoiceId: number, businessId: number) {
+    const invoice = await this.getInvoice(invoiceId, businessId);
+
+    if (invoice.storage_path) {
+      const signedUrl = await getSignedUrl(invoice.storage_path);
+      return {
+        invoice,
+        downloadUrl: signedUrl ?? invoice.storage_path,
+        generatedAt: new Date().toISOString(),
+        storageConfigured: true,
+      };
+    }
+
+    const pdfData = await this.buildInvoicePdfData(invoice, businessId);
+    const pdfBytes = await renderInvoicePdf(pdfData);
+    const storagePath = `invoices/${businessId}/${invoice.invoice_number}-${invoice.id}.pdf`;
+
+    const storedPath = await uploadFile(storagePath, Buffer.from(pdfBytes), "application/pdf");
+    if (!storedPath) {
+      return {
+        invoice,
+        downloadUrl: null,
+        generatedAt: new Date().toISOString(),
+        storageConfigured: false,
+      };
+    }
+
+    await invoiceRepository.update(invoice.id, {
+      storage_path: storedPath,
+      updated_at: new Date(),
+    });
+
+    const signedUrl = await getSignedUrl(storedPath);
+
+    return {
+      invoice,
+      downloadUrl: signedUrl ?? storedPath,
+      generatedAt: new Date().toISOString(),
+      storageConfigured: true,
+    };
+  }
+
   async listInvoices(businessId: number, filters: IInvoiceListFilters = {}) {
     const result = await invoiceRepository.getInvoicesByBusiness(businessId, {
       status: filters.status,
@@ -385,6 +506,62 @@ export class InvoiceService {
 
     // Use transaction: finalize + stock deduction must be atomic
     const finalized = await invoiceRepository.transaction(async (tx) => {
+      const items: InvoiceItemRow[] = await tx
+        .select()
+        .from(invoiceItems)
+        .where(eq(invoiceItems.invoice_id, invoiceId));
+
+      const productIds: number[] = Array.from(new Set(items.map((item) => item.product_id)));
+      const productRows: StockProductRow[] = productIds.length
+        ? ((await tx
+            .select({ id: products.id, name: products.name, type: products.type })
+            .from(products)
+            .where(
+              and(eq(products.business_id, businessId), inArray(products.id, productIds))
+            )) as StockProductRow[])
+        : [];
+      const productMap = new Map<number, StockProductRow>(productRows.map((row) => [row.id, row]));
+
+      const stockRequirements = new Map<number, string>();
+      for (const item of items) {
+        const product = productMap.get(item.product_id);
+        if (!product) {
+          throw new ApiError(404, `Product ${item.product_id} not found`, {
+            code: ErrorCode.NOT_FOUND,
+          });
+        }
+
+        if (product.type !== "STOCK") {
+          continue;
+        }
+
+        const existing = stockRequirements.get(item.product_id) ?? "0.00";
+        stockRequirements.set(item.product_id, moneyAdd(existing, item.quantity));
+      }
+
+      for (const [productId, required] of stockRequirements) {
+        const availableResult = await tx
+          .select({
+            totalQuantity: sql`COALESCE(SUM(CAST(${stockLedger.quantity} AS numeric)), 0)`,
+          })
+          .from(stockLedger)
+          .where(
+            and(eq(stockLedger.product_id, productId), eq(stockLedger.business_id, businessId))
+          );
+
+        const available = toMoneyString(availableResult[0]?.totalQuantity ?? 0);
+        if (moneyCompare(available, required) < 0) {
+          const product = productMap.get(productId);
+          throw new ApiError(409, "Insufficient stock to finalize invoice", {
+            code: ErrorCode.CONFLICT,
+            productId,
+            productName: product?.name,
+            required,
+            available,
+          });
+        }
+      }
+
       // Finalize invoice
       const result = await tx
         .update(invoices)
@@ -396,13 +573,11 @@ export class InvoiceService {
         .where(eq(invoices.id, invoiceId))
         .returning();
 
-      // Get items and deduct stock
-      const items = await tx
-        .select()
-        .from(invoiceItems)
-        .where(eq(invoiceItems.invoice_id, invoiceId));
-
+      // Deduct stock for STOCK products only
       for (const item of items) {
+        const product = productMap.get(item.product_id);
+        if (!product || product.type !== "STOCK") continue;
+
         await tx.insert(stockLedger).values({
           business_id: businessId,
           product_id: item.product_id,

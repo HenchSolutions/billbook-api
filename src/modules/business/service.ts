@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { ApiError, ErrorCode } from "../../constants/index.js";
+import { moneySum } from "../../utils/money.js";
 import { BusinessProfileSchema } from "../../utils/validation.js";
+import { partyLedgerService } from "../parties/ledger.service.js";
 import { businessRepository } from "./repository.js";
 
 export class BusinessService {
@@ -51,6 +53,7 @@ export class BusinessService {
       statusBreakdown,
       paymentStatus,
       recentInvoices,
+      partyLedgers,
     ] = await Promise.all([
       businessRepository.getBusinessMetrics(businessId),
       businessRepository.getRevenueByMonth(businessId, 12),
@@ -59,7 +62,11 @@ export class BusinessService {
       businessRepository.getInvoiceStatusBreakdown(businessId),
       businessRepository.getPaymentStatusBreakdown(businessId),
       businessRepository.getRecentInvoices(businessId, 10),
+      partyLedgerService.getAllPartyLedgerSummaries(businessId),
     ]);
+
+    // Calculate true outstanding from party ledgers (includes opening balance & credit notes)
+    const totalOutstanding = Number(moneySum(partyLedgers.map((p) => p.outstanding)));
 
     return {
       business: {
@@ -68,15 +75,12 @@ export class BusinessService {
         gstin: business.gstin,
         taxType: business.tax_type,
       },
-      metrics: {
-        totalInvoices: Number(metrics.invoices?.totalInvoices || 0),
-        totalRevenue: Number(metrics.invoices?.totalAmount || 0),
-        totalPaid: Number(metrics.invoices?.totalPaid || 0),
-        totalOutstanding:
-          Number(metrics.invoices?.totalAmount || 0) - Number(metrics.invoices?.totalPaid || 0),
-        totalProducts: Number(metrics.products?.totalProducts || 0),
-        totalParties: Number(metrics.parties?.totalParties || 0),
-      },
+      totalInvoices: Number(metrics.invoices?.totalInvoices || 0),
+      totalRevenue: Number(metrics.invoices?.totalAmount || 0),
+      totalPaid: Number(metrics.invoices?.totalPaid || 0),
+      totalOutstanding,
+      totalProducts: Number(metrics.products?.totalProducts || 0),
+      totalParties: Number(metrics.parties?.totalParties || 0),
       revenueByMonth: revenueByMonth.map((item) => ({
         month: item.month,
         revenue: Number(item.revenue || 0),
