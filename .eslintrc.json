@@ -16,12 +16,6 @@
       "rules": {
         "@typescript-eslint/no-namespace": "off"
       }
-    },
-    {
-      "files": ["api/**/*.ts"],
-      "parserOptions": {
-        "project": null
-      }
     }
   ],
   "parser": "@typescript-eslint/parser",
