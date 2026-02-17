@@ -8,10 +8,12 @@ import { getBusinessId, getUserId, getUser } from "../../utils/request.helpers.j
 import { ResponseHelper } from "../../utils/response.helper.js";
 import {
   CreateInvoiceSchema,
+  MarkInvoiceCommunicationSchema,
   RecordPaymentSchema,
   PaginationSchema,
   UpdateInvoiceSchema,
 } from "../../utils/validation.js";
+import { invoiceCommunicationsService } from "./communications.service.js";
 import { invoiceService } from "./service.js";
 
 export class InvoiceController {
@@ -124,6 +126,65 @@ export class InvoiceController {
       toPaymentResponseDto(payment),
       "Payment recorded successfully"
     );
+  }
+
+  /**
+   * POST /invoices/:invoiceId/mark-sent
+   * Body: { channel?, metadata? }
+   * Idempotent per day per invoice + action.
+   */
+  async markInvoiceSent(req: Request, res: Response) {
+    const { invoiceId } = req.params;
+    const validated = MarkInvoiceCommunicationSchema.parse(req.body ?? {});
+
+    const comm = await invoiceCommunicationsService.mark(
+      getBusinessId(req),
+      parseInt(invoiceId),
+      "SENT",
+      validated.channel,
+      validated.metadata ?? null,
+      getUserId(req),
+      getUser(req).role
+    );
+
+    return ResponseHelper.success(res, comm, "Invoice marked as sent");
+  }
+
+  /**
+   * POST /invoices/:invoiceId/mark-reminder
+   * Body: { channel?, metadata? }
+   * Idempotent per day per invoice + action.
+   */
+  async markInvoiceReminder(req: Request, res: Response) {
+    const { invoiceId } = req.params;
+    const validated = MarkInvoiceCommunicationSchema.parse(req.body ?? {});
+
+    const comm = await invoiceCommunicationsService.mark(
+      getBusinessId(req),
+      parseInt(invoiceId),
+      "REMINDER",
+      validated.channel,
+      validated.metadata ?? null,
+      getUserId(req),
+      getUser(req).role
+    );
+
+    return ResponseHelper.success(res, comm, "Invoice reminder marked successfully");
+  }
+
+  /**
+   * GET /invoices/:invoiceId/communications
+   * Returns status flags and latest markers.
+   */
+  async getInvoiceCommunications(req: Request, res: Response) {
+    const { invoiceId } = req.params;
+
+    const status = await invoiceCommunicationsService.getStatus(
+      getBusinessId(req),
+      parseInt(invoiceId)
+    );
+
+    return ResponseHelper.success(res, status, "Invoice communications retrieved successfully");
   }
 
   async cancelInvoice(req: Request, res: Response) {

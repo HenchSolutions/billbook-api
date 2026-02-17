@@ -133,9 +133,14 @@ export const payments = pgTable(
   "payments",
   {
     id: serial("id").primaryKey(),
-    invoice_id: integer("invoice_id")
+    business_id: integer("business_id")
       .notNull()
-      .references(() => invoices.id, { onDelete: "cascade" }),
+      .references(() => businesses.id, { onDelete: "cascade" }),
+    party_id: integer("party_id")
+      .notNull()
+      .references(() => parties.id, { onDelete: "restrict" }),
+    // Nullable to support advance/on-account payments.
+    invoice_id: integer("invoice_id").references(() => invoices.id, { onDelete: "cascade" }),
     amount: decimal("amount", { precision: 15, scale: 2 }).notNull(),
     payment_method: varchar("payment_method", { length: 50 }).notNull(),
     reference_number: varchar("reference_number", { length: 100 }),
@@ -143,6 +148,8 @@ export const payments = pgTable(
     created_at: timestamp("created_at").defaultNow().notNull(),
   },
   (table) => ({
+    businessIdx: index("idx_payments_business_id").on(table.business_id),
+    partyIdx: index("idx_payments_party_id").on(table.party_id),
     invoiceIdx: index("idx_payments_invoice_id").on(table.invoice_id),
   })
 );
@@ -151,6 +158,14 @@ export const paymentsRelations = relations(payments, ({ one }) => ({
   invoice: one(invoices, {
     fields: [payments.invoice_id],
     references: [invoices.id],
+  }),
+  business: one(businesses, {
+    fields: [payments.business_id],
+    references: [businesses.id],
+  }),
+  party: one(parties, {
+    fields: [payments.party_id],
+    references: [parties.id],
   }),
 }));
 

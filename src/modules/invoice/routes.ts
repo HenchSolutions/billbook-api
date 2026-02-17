@@ -77,6 +77,35 @@ router.post(
 );
 
 /**
+ * POST /invoices/:invoiceId/mark-sent
+ * @body { channel?, metadata? }
+ * Idempotent per day per invoice.
+ */
+router.post(
+  "/:invoiceId/mark-sent",
+  asyncHandler((req, res) => invoiceController.markInvoiceSent(req, res))
+);
+
+/**
+ * POST /invoices/:invoiceId/mark-reminder
+ * @body { channel?, metadata? }
+ * Idempotent per day per invoice.
+ */
+router.post(
+  "/:invoiceId/mark-reminder",
+  asyncHandler((req, res) => invoiceController.markInvoiceReminder(req, res))
+);
+
+/**
+ * GET /invoices/:invoiceId/communications
+ * Returns the latest communication markers + whether they're marked today.
+ */
+router.get(
+  "/:invoiceId/communications",
+  asyncHandler((req, res) => invoiceController.getInvoiceCommunications(req, res))
+);
+
+/**
  * DELETE /invoices/:invoiceId
  * OWNER only
  * @returns { id, status: CANCELLED/DELETED }

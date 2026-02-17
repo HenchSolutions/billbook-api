@@ -145,6 +145,12 @@ export const RecordPaymentSchema = z.object({
   notes: z.string().optional(),
 });
 
+// ========== INVOICE COMMUNICATIONS ==========
+export const MarkInvoiceCommunicationSchema = z.object({
+  channel: z.enum(["EMAIL", "WHATSAPP", "SMS", "MANUAL"]).default("MANUAL"),
+  metadata: z.unknown().optional(),
+});
+
 // ========== STOCK ADJUSTMENT ==========
 // WHY: Stock adjustments are financially sensitive. Reason is REQUIRED for audit trail.
 // Quantity is bounded to prevent accidental fat-finger entries.
@@ -227,4 +233,32 @@ export const DateRangeSchema = z
   .refine((data) => new Date(data.startDate) <= new Date(data.endDate), {
     message: "startDate must be before or equal to endDate",
     path: ["startDate"],
+  });
+
+// ========== PARTY STATEMENT ==========
+export const PartyStatementQuerySchema = z
+  .object({
+    startDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "startDate must be YYYY-MM-DD")
+      .optional(),
+    endDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "endDate must be YYYY-MM-DD")
+      .optional(),
+    format: z.enum(["json", "pdf"]).optional().default("json"),
+  })
+  .superRefine((data, ctx) => {
+    // Only enforce max range / ordering when BOTH are provided.
+    if (data.startDate && data.endDate) {
+      const parsed = DateRangeSchema.safeParse({
+        startDate: data.startDate,
+        endDate: data.endDate,
+      });
+      if (!parsed.success) {
+        for (const issue of parsed.error.issues) {
+          ctx.addIssue(issue);
+        }
+      }
+    }
   });

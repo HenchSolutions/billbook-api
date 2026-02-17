@@ -4,6 +4,7 @@ import { creditNotes } from "../../db/schema/index.js";
 import { moneyAdd, moneyCompare, moneyIsPositive, toMoneyString } from "../../utils/money.js";
 import { auditService } from "../audit/service.js";
 import { invoiceRepository } from "../invoice/repository.js";
+import { partyLedgerService } from "../parties/ledger.service.js";
 import { creditNoteRepository } from "./repository.js";
 
 export class CreditNoteService {
@@ -120,6 +121,9 @@ export class CreditNoteService {
     if (!invoice) {
       throw new ApiError(404, "Invoice not found", { code: ErrorCode.NOT_FOUND });
     }
+    if (invoice.business_id !== businessId || invoice.is_deleted) {
+      throw new ApiError(404, "Invoice not found", { code: ErrorCode.NOT_FOUND });
+    }
     const totalCredited = moneyAdd(existingCredited.toString(), cn.amount);
     const invoiceTotal = toMoneyString(invoice.total_amount);
 
@@ -129,7 +133,25 @@ export class CreditNoteService {
       });
     }
 
-    const finalized = await creditNoteRepository.finalizeCreditNote(creditNoteId);
+    const finalized = await creditNoteRepository.transaction(async (tx) => {
+      const updated = await creditNoteRepository.finalizeCreditNote(creditNoteId, tx);
+
+      // Ledger write (append-only): FINAL credit note => CREDIT
+      await partyLedgerService.appendEntry(
+        {
+          businessId,
+          partyId: invoice.party_id,
+          entryType: "CREDIT_NOTE",
+          referenceType: "CREDIT_NOTE",
+          referenceId: creditNoteId,
+          creditAmount: cn.amount,
+          createdAt: new Date(),
+        },
+        tx
+      );
+
+      return updated;
+    });
 
     await auditService.logAction(
       businessId,

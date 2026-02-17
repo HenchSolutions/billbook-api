@@ -1,5 +1,6 @@
 import { InferSelectModel } from "drizzle-orm";
 import { invoices, invoiceItems, payments } from "../db/schema/index.js";
+import { moneyCompare, moneyIsZero, moneySubtract, toMoneyString } from "../utils/money.js";
 
 // Invoice Response DTOs
 
@@ -62,6 +63,11 @@ export interface InvoiceResponseDto {
   deletedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
+
+  // Accounting-derived fields (computed, no DB enum changes)
+  isOverdue: boolean;
+  overdueDays: number;
+  dueAmount: string;
 }
 
 export interface InvoiceDetailResponseDto extends InvoiceResponseDto {
@@ -100,7 +106,7 @@ export function toInvoiceItemResponseDto(item: InvoiceItemRow): InvoiceItemRespo
 export function toPaymentResponseDto(payment: PaymentRow): PaymentResponseDto {
   return {
     id: payment.id,
-    invoiceId: payment.invoice_id,
+    invoiceId: payment.invoice_id as number,
     amount: payment.amount,
     paymentMethod: payment.payment_method,
     referenceNumber: payment.reference_number,
@@ -110,6 +116,30 @@ export function toPaymentResponseDto(payment: PaymentRow): PaymentResponseDto {
 }
 
 export function toInvoiceResponseDto(invoice: InvoiceRow): InvoiceResponseDto {
+  const totalAmount = toMoneyString(invoice.total_amount);
+  const paidAmount = toMoneyString(invoice.paid_amount);
+  const rawDueAmount = moneySubtract(totalAmount, paidAmount);
+  const dueAmount = moneyCompare(rawDueAmount, "0.00") < 0 ? "0.00" : rawDueAmount;
+
+  const isFinal = invoice.status === "FINAL";
+  const hasDueDate = !!invoice.due_date;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const dueDate = invoice.due_date ? new Date(invoice.due_date) : null;
+  if (dueDate) dueDate.setHours(0, 0, 0, 0);
+
+  const isOverdue =
+    isFinal &&
+    hasDueDate &&
+    !!dueDate &&
+    dueDate.getTime() < today.getTime() &&
+    !moneyIsZero(dueAmount);
+
+  const overdueDays =
+    isOverdue && dueDate
+      ? Math.max(0, Math.floor((today.getTime() - dueDate.getTime()) / (24 * 60 * 60 * 1000)))
+      : 0;
+
   return {
     id: invoice.id,
     businessId: invoice.business_id,
@@ -134,6 +164,10 @@ export function toInvoiceResponseDto(invoice: InvoiceRow): InvoiceResponseDto {
     deletedAt: invoice.deleted_at,
     createdAt: invoice.created_at,
     updatedAt: invoice.updated_at,
+
+    isOverdue,
+    overdueDays,
+    dueAmount: isFinal ? dueAmount : "0.00",
   };
 }
 

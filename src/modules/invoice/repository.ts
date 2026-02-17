@@ -79,6 +79,8 @@ export class InvoiceRepository extends BaseRepository<typeof invoices> {
   }
 
   async recordPayment(
+    businessId: number,
+    partyId: number,
     invoiceId: number,
     amount: string,
     paymentMethod: string,
@@ -90,6 +92,8 @@ export class InvoiceRepository extends BaseRepository<typeof invoices> {
     const result = await exec
       .insert(payments)
       .values({
+        business_id: businessId,
+        party_id: partyId,
         invoice_id: invoiceId,
         amount,
         payment_method: paymentMethod,
@@ -122,7 +126,11 @@ export class InvoiceRepository extends BaseRepository<typeof invoices> {
    * The unique constraint on (business_id, financial_year, invoice_number)
    * prevents collisions even under concurrent inserts.
    */
-  async getNextInvoiceNumber(businessId: number, financialYear: string): Promise<string> {
+  async getNextInvoiceNumber(
+    businessId: number,
+    financialYear: string,
+    opts?: { prefix?: string; sequenceStart?: number }
+  ): Promise<string> {
     const result = await db
       .select({
         maxNumber: sql`CAST(SUBSTRING(${invoices.invoice_number}, '[0-9]+$') AS INTEGER)`,
@@ -132,8 +140,13 @@ export class InvoiceRepository extends BaseRepository<typeof invoices> {
       .orderBy(desc(invoices.id))
       .limit(1);
 
-    const lastNumber = (result[0]?.maxNumber as number) || 0;
-    return `INV-${String(lastNumber + 1).padStart(6, "0")}`;
+    const rawPrefix = (opts?.prefix ?? "INV").trim() || "INV";
+    const prefix = rawPrefix.endsWith("-") ? rawPrefix.slice(0, -1) : rawPrefix;
+    const sequenceStart = Math.max(1, Number(opts?.sequenceStart ?? 1) || 1);
+
+    const maxNumber = result[0]?.maxNumber as number | null | undefined;
+    const lastNumber = maxNumber == null ? sequenceStart - 1 : maxNumber;
+    return `${prefix}-${String(lastNumber + 1).padStart(6, "0")}`;
   }
 
   /**

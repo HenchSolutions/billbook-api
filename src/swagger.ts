@@ -187,10 +187,36 @@ const swaggerDefinition = {
             example: 250000.5,
             description: "FINAL invoice revenue reduced by FINAL credit notes",
           },
+          totalInvoicedGross: {
+            type: "number" as const,
+            example: 270000.5,
+            description: "Gross FINAL invoice revenue (before credit notes)",
+          },
+          totalCredited: {
+            type: "number" as const,
+            example: 20000.0,
+            description: "Total FINAL credit notes amount",
+          },
+          totalRevenueNet: {
+            type: "number" as const,
+            example: 250000.5,
+            description: "Net revenue (totalInvoicedGross - totalCredited). Alias of totalRevenue.",
+          },
           totalPaid: {
             type: "number" as const,
             example: 200000.0,
             description: "Ledger-derived PAYMENT credits linked to invoices",
+          },
+          totalPaidFromLedger: {
+            type: "number" as const,
+            example: 200000.0,
+            description: "Alias of totalPaid (ledger-derived payments linked to invoices)",
+          },
+          totalPaidFromInvoiceField: {
+            type: "number" as const,
+            example: 210000.0,
+            description:
+              "Sum of invoices.paid_amount for FINAL invoices (may differ from ledger-derived totals if legacy data was updated without creating payments)",
           },
           totalOutstanding: {
             type: "number" as const,
@@ -276,6 +302,8 @@ const swaggerDefinition = {
                 totalPaid: { type: "number" as const, example: 120000.0 },
               },
             },
+            description:
+              "Computed from invoices.paid_amount vs invoices.total_amount for FINAL invoices (invoice-field based, not ledger-derived)",
           },
           recentInvoices: {
             type: "array" as const,

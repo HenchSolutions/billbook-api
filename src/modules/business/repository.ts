@@ -5,9 +5,12 @@ import {
   businessUsers,
   users,
   invoices,
+  creditNotes,
   products,
   parties,
   invoiceItems,
+  partyLedgerEntries,
+  payments,
 } from "../../db/schema/index.js";
 import { BaseRepository } from "../../utils/base-repository.js";
 
@@ -74,6 +77,129 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
       products: productMetrics[0],
       parties: partyMetrics[0],
     };
+  }
+
+  /**
+   * Ledger-derived party balance aggregates.
+   * - totalReceivables: sum of positive party balances
+   * - totalAdvanceBalance: sum of absolute value of negative party balances
+   * - netOutstanding: receivables - advances (equivalently sum of balances)
+   */
+  async getLedgerBalanceAggregates(businessId: number) {
+    const result = await db.execute(sql`
+      WITH latest AS (
+        SELECT DISTINCT ON (party_id)
+          party_id,
+          running_balance
+        FROM party_ledger_entries
+        WHERE business_id = ${businessId}
+        ORDER BY party_id, created_at DESC, id DESC
+      )
+      SELECT
+        COALESCE(SUM(CASE WHEN running_balance > 0 THEN running_balance ELSE 0 END), 0) AS receivables,
+        COALESCE(SUM(CASE WHEN running_balance < 0 THEN -running_balance ELSE 0 END), 0) AS advances,
+        COALESCE(SUM(running_balance), 0) AS net
+      FROM latest;
+    `);
+
+    type SqlRow = { receivables: unknown; advances: unknown; net: unknown };
+    const hasRows = (v: unknown): v is { rows: SqlRow[] } =>
+      !!v && typeof v === "object" && "rows" in v && Array.isArray((v as { rows: unknown }).rows);
+
+    const asArray = (v: unknown): SqlRow[] => (Array.isArray(v) ? (v as SqlRow[]) : []);
+
+    const row: SqlRow | undefined = (hasRows(result) ? result.rows : asArray(result))[0];
+    return {
+      totalReceivables: row?.receivables?.toString?.() ?? "0",
+      totalAdvanceBalance: row?.advances?.toString?.() ?? "0",
+      netOutstanding: row?.net?.toString?.() ?? "0",
+    };
+  }
+
+  /**
+   * Sum of PAYMENT ledger credits that are linked to invoices.
+   * Prevents double-counting and avoids relying on invoices.paid_amount.
+   */
+  async getTotalPaidFromLedger(businessId: number) {
+    const result = await db
+      .select({
+        totalPaid: sql<string>`COALESCE(SUM(CAST(${partyLedgerEntries.credit_amount} AS numeric)), 0)`,
+      })
+      .from(partyLedgerEntries)
+      .innerJoin(payments, eq(payments.id, partyLedgerEntries.reference_id))
+      .where(
+        and(
+          eq(partyLedgerEntries.business_id, businessId),
+          eq(partyLedgerEntries.entry_type, "PAYMENT"),
+          eq(partyLedgerEntries.reference_type, "PAYMENT"),
+          sql`${payments.invoice_id} IS NOT NULL`
+        )
+      );
+
+    return result[0]?.totalPaid ?? "0";
+  }
+
+  /**
+   * Net revenue: FINAL invoices minus FINAL credit notes.
+   */
+  async getNetRevenueTotals(businessId: number) {
+    const [inv, cn] = await Promise.all([
+      db
+        .select({
+          totalInvoices: sql<number>`COUNT(DISTINCT ${invoices.id})`,
+          invoiced: sql<string>`COALESCE(SUM(CAST(${invoices.total_amount} AS numeric)), 0)`,
+        })
+        .from(invoices)
+        .where(
+          and(
+            eq(invoices.business_id, businessId),
+            eq(invoices.status, "FINAL"),
+            eq(invoices.is_deleted, false)
+          )
+        ),
+      db
+        .select({
+          credited: sql<string>`COALESCE(SUM(CAST(${creditNotes.amount} AS numeric)), 0)`,
+        })
+        .from(creditNotes)
+        .where(
+          and(
+            eq(creditNotes.business_id, businessId),
+            eq(creditNotes.status, "FINAL"),
+            eq(creditNotes.is_deleted, false)
+          )
+        ),
+    ]);
+
+    return {
+      totalInvoices: inv[0]?.totalInvoices ?? 0,
+      totalInvoiced: inv[0]?.invoiced ?? "0",
+      totalCredited: cn[0]?.credited ?? "0",
+    };
+  }
+
+  async getCreditNotesByMonth(businessId: number, months: number = 12) {
+    const monthsAgo = new Date();
+    monthsAgo.setMonth(monthsAgo.getMonth() - months);
+
+    const credited = await db
+      .select({
+        month: sql<string>`TO_CHAR(${creditNotes.updated_at}, 'YYYY-MM')`,
+        credited: sql<string>`SUM(CAST(${creditNotes.amount} AS numeric))`,
+      })
+      .from(creditNotes)
+      .where(
+        and(
+          eq(creditNotes.business_id, businessId),
+          eq(creditNotes.status, "FINAL"),
+          eq(creditNotes.is_deleted, false),
+          gte(creditNotes.updated_at, monthsAgo)
+        )
+      )
+      .groupBy(sql`TO_CHAR(${creditNotes.updated_at}, 'YYYY-MM')`)
+      .orderBy(sql`TO_CHAR(${creditNotes.updated_at}, 'YYYY-MM')`);
+
+    return credited;
   }
 
   async getRevenueByMonth(businessId: number, months: number = 12) {

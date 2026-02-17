@@ -2,7 +2,14 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import type { InferSelectModel } from "drizzle-orm";
 import { ApiError, ErrorCode } from "../../constants/index.js";
 import { db } from "../../db/client.js";
-import { invoices, invoiceItems, payments, products, stockLedger } from "../../db/schema/index.js";
+import {
+  businessSettings,
+  invoices,
+  invoiceItems,
+  payments,
+  products,
+  stockLedger,
+} from "../../db/schema/index.js";
 import {
   ICreateInvoiceItem,
   IInvoiceLineItem,
@@ -25,6 +32,7 @@ import { getSignedUrl, uploadFile } from "../../utils/storage.js";
 import { auditService } from "../audit/service.js";
 import { businessRepository } from "../business/repository.js";
 import { productRepository } from "../inventory/repository.js";
+import { partyLedgerService } from "../parties/ledger.service.js";
 import { partyRepository } from "../parties/repository.js";
 import { subscriptionService } from "../subscription/service.js";
 import { invoiceRepository } from "./repository.js";
@@ -268,6 +276,13 @@ export class InvoiceService {
       });
     }
 
+    const settingsRows = await db
+      .select()
+      .from(businessSettings)
+      .where(eq(businessSettings.business_id, businessId))
+      .limit(1);
+    const settings = settingsRows[0] ?? null;
+
     const party = await partyRepository.findById(partyId);
     if (!party || party.business_id !== businessId) {
       throw new ApiError(404, "Party not found", {
@@ -276,11 +291,26 @@ export class InvoiceService {
     }
 
     // Generate financial-year-scoped invoice number.
-    const financialYear = this.computeFinancialYear(
-      new Date(invoiceDate),
-      business.financial_year_start
-    );
-    const invoiceNumber = await invoiceRepository.getNextInvoiceNumber(businessId, financialYear);
+    const fyStartMonth = settings?.financial_year_start_month ?? business.financial_year_start;
+    const financialYear = this.computeFinancialYear(new Date(invoiceDate), fyStartMonth);
+
+    const prefix = (settings?.invoice_prefix ?? "INV").trim() || "INV";
+    const sequenceStart = settings?.invoice_sequence_start ?? 1;
+    const invoiceNumber = await invoiceRepository.getNextInvoiceNumber(businessId, financialYear, {
+      prefix,
+      sequenceStart,
+    });
+
+    // Default due date (opt-in): only when default_due_days is set.
+    let effectiveDueDate = dueDate;
+    if (!effectiveDueDate && settings?.default_due_days != null) {
+      const days = Number(settings.default_due_days);
+      if (Number.isFinite(days) && days > 0) {
+        const d = new Date(invoiceDate);
+        d.setDate(d.getDate() + days);
+        effectiveDueDate = d.toISOString();
+      }
+    }
 
     // Calculate line totals and taxes using decimal-safe money math
     const lineItems: IInvoiceLineItem[] = [];
@@ -343,7 +373,7 @@ export class InvoiceService {
           party_id: partyId,
           invoice_number: invoiceNumber,
           invoice_date: new Date(invoiceDate),
-          due_date: dueDate ? new Date(dueDate) : null,
+          due_date: effectiveDueDate ? new Date(effectiveDueDate) : null,
           financial_year: financialYear,
           status: "DRAFT",
           sub_total: finalSubTotal,
@@ -649,6 +679,20 @@ export class InvoiceService {
         .where(eq(invoices.id, invoiceId))
         .returning();
 
+      // Ledger write (append-only): FINAL invoice => DEBIT
+      await partyLedgerService.appendEntry(
+        {
+          businessId,
+          partyId: invoice.party_id,
+          entryType: "INVOICE",
+          referenceType: "INVOICE",
+          referenceId: invoiceId,
+          debitAmount: toMoneyString(invoice.total_amount),
+          createdAt: new Date(),
+        },
+        tx
+      );
+
       // Deduct stock for STOCK products only
       for (const item of items) {
         const product = productMap.get(item.product_id);
@@ -717,6 +761,8 @@ export class InvoiceService {
       const paymentResult = await tx
         .insert(payments)
         .values({
+          business_id: businessId,
+          party_id: invoice.party_id,
           invoice_id: invoiceId,
           amount,
           payment_method: paymentMethod,
@@ -724,6 +770,20 @@ export class InvoiceService {
           notes,
         })
         .returning();
+
+      // Ledger write (append-only): payment => CREDIT
+      await partyLedgerService.appendEntry(
+        {
+          businessId,
+          partyId: invoice.party_id,
+          entryType: "PAYMENT",
+          referenceType: "PAYMENT",
+          referenceId: paymentResult[0].id,
+          creditAmount: amount,
+          createdAt: paymentResult[0].created_at,
+        },
+        tx
+      );
 
       await tx
         .update(invoices)
