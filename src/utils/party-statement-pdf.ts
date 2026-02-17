@@ -1,5 +1,7 @@
 import { fileURLToPath } from "node:url";
+import type { DocumentProps } from "@react-pdf/renderer";
 import { Document, Font, Page, StyleSheet, Text, View, pdf } from "@react-pdf/renderer";
+import React from "react";
 
 interface StatementPdfBusiness {
   name: string;
@@ -108,6 +110,8 @@ function formatAddress(
 }
 
 function StatementDocument({ data }: { data: PartyStatementPdfData }) {
+  const el = React.createElement;
+
   const styles = StyleSheet.create({
     page: {
       paddingTop: 28,
@@ -164,105 +168,138 @@ function StatementDocument({ data }: { data: PartyStatementPdfData }) {
 
   const pages = chunkEntries(data.entries);
 
-  return (
-    <Document>
-      {pages.map((pageEntries, idx) => (
-        <Page key={idx} size="A4" style={styles.page}>
-          <View style={styles.headerBar}>
-            <Text style={styles.headerTitle}>Party Statement</Text>
-            <Text style={styles.headerSub}>
-              {data.business.name} • {data.party.name} • {formatDate(data.period.startDate)} to{" "}
-              {formatDate(data.period.endDate)}
-            </Text>
-          </View>
+  return el(
+    Document,
+    null,
+    ...pages.map((pageEntries, idx) => {
+      const header = el(
+        View,
+        { style: styles.headerBar },
+        el(Text, { style: styles.headerTitle }, "Party Statement"),
+        el(
+          Text,
+          { style: styles.headerSub },
+          `${data.business.name} • ${data.party.name} • ${formatDate(data.period.startDate)} to ${formatDate(
+            data.period.endDate
+          )}`
+        )
+      );
 
-          {idx === 0 ? (
-            <View style={[styles.section, styles.box]}>
-              <Text style={styles.boxTitle}>Summary</Text>
-              <View style={styles.row}>
-                <View>
-                  <Text style={styles.label}>Business</Text>
-                  <Text style={styles.value}>{data.business.name}</Text>
-                  <Text style={styles.label}>
-                    {formatAddress(
+      const summary =
+        idx === 0
+          ? el(
+              View,
+              { style: [styles.section, styles.box] },
+              el(Text, { style: styles.boxTitle }, "Summary"),
+              el(
+                View,
+                { style: styles.row },
+                el(
+                  View,
+                  null,
+                  el(Text, { style: styles.label }, "Business"),
+                  el(Text, { style: styles.value }, data.business.name),
+                  el(
+                    Text,
+                    { style: styles.label },
+                    formatAddress(
                       data.business.address,
                       data.business.city,
                       data.business.state,
                       data.business.postalCode
-                    )}
-                  </Text>
-                </View>
-                <View>
-                  <Text style={styles.label}>Party</Text>
-                  <Text style={styles.value}>{data.party.name}</Text>
-                  <Text style={styles.label}>
-                    {formatAddress(
+                    )
+                  )
+                ),
+                el(
+                  View,
+                  null,
+                  el(Text, { style: styles.label }, "Party"),
+                  el(Text, { style: styles.value }, data.party.name),
+                  el(
+                    Text,
+                    { style: styles.label },
+                    formatAddress(
                       data.party.address,
                       data.party.city,
                       data.party.state,
                       data.party.postalCode
-                    )}
-                  </Text>
-                </View>
-              </View>
-              <View style={[styles.row, { marginTop: 10 }]}>
-                <View>
-                  <Text style={styles.label}>Opening balance</Text>
-                  <Text style={styles.value}>{formatAmount(data.openingBalance)}</Text>
-                </View>
-                <View>
-                  <Text style={styles.label}>Total debits</Text>
-                  <Text style={styles.value}>{formatAmount(data.totals.debit)}</Text>
-                </View>
-                <View>
-                  <Text style={styles.label}>Total credits</Text>
-                  <Text style={styles.value}>{formatAmount(data.totals.credit)}</Text>
-                </View>
-                <View>
-                  <Text style={styles.label}>Closing balance</Text>
-                  <Text style={styles.value}>{formatAmount(data.closingBalance)}</Text>
-                </View>
-              </View>
-            </View>
-          ) : null}
+                    )
+                  )
+                )
+              ),
+              el(
+                View,
+                { style: [styles.row, { marginTop: 10 }] },
+                el(
+                  View,
+                  null,
+                  el(Text, { style: styles.label }, "Opening balance"),
+                  el(Text, { style: styles.value }, formatAmount(data.openingBalance))
+                ),
+                el(
+                  View,
+                  null,
+                  el(Text, { style: styles.label }, "Total debits"),
+                  el(Text, { style: styles.value }, formatAmount(data.totals.debit))
+                ),
+                el(
+                  View,
+                  null,
+                  el(Text, { style: styles.label }, "Total credits"),
+                  el(Text, { style: styles.value }, formatAmount(data.totals.credit))
+                ),
+                el(
+                  View,
+                  null,
+                  el(Text, { style: styles.label }, "Closing balance"),
+                  el(Text, { style: styles.value }, formatAmount(data.closingBalance))
+                )
+              )
+            )
+          : null;
 
-          <View style={styles.section}>
-            <View style={styles.tableHeader}>
-              <Text style={styles.colDate}>Date</Text>
-              <Text style={styles.colType}>Type</Text>
-              <Text style={styles.colRef}>Reference</Text>
-              <Text style={styles.colDebit}>Debit</Text>
-              <Text style={styles.colCredit}>Credit</Text>
-              <Text style={styles.colBal}>Balance</Text>
-            </View>
+      const tableHeader = el(
+        View,
+        { style: styles.tableHeader },
+        el(Text, { style: styles.colDate }, "Date"),
+        el(Text, { style: styles.colType }, "Type"),
+        el(Text, { style: styles.colRef }, "Reference"),
+        el(Text, { style: styles.colDebit }, "Debit"),
+        el(Text, { style: styles.colCredit }, "Credit"),
+        el(Text, { style: styles.colBal }, "Balance")
+      );
 
-            {pageEntries.map((e, i) => {
-              const ref = e.referenceType
-                ? `${e.referenceType}${e.referenceId != null ? `#${e.referenceId}` : ""}`
-                : "-";
-              return (
-                <View key={i} style={styles.tableRow}>
-                  <Text style={styles.colDate}>{formatDate(e.createdAt)}</Text>
-                  <Text style={styles.colType}>{e.entryType}</Text>
-                  <Text style={styles.colRef}>{ref}</Text>
-                  <Text style={styles.colDebit}>
-                    {e.debitAmount ? formatAmount(e.debitAmount) : "-"}
-                  </Text>
-                  <Text style={styles.colCredit}>
-                    {e.creditAmount ? formatAmount(e.creditAmount) : "-"}
-                  </Text>
-                  <Text style={styles.colBal}>{formatAmount(e.runningBalance)}</Text>
-                </View>
-              );
-            })}
-          </View>
+      const tableRows = pageEntries.map((e, i) => {
+        const ref = e.referenceType
+          ? `${e.referenceType}${e.referenceId != null ? `#${e.referenceId}` : ""}`
+          : "-";
 
-          <Text style={styles.footer}>
-            Generated at {formatDate(new Date())} • Page {idx + 1} of {pages.length}
-          </Text>
-        </Page>
-      ))}
-    </Document>
+        return el(
+          View,
+          { key: i, style: styles.tableRow },
+          el(Text, { style: styles.colDate }, formatDate(e.createdAt)),
+          el(Text, { style: styles.colType }, e.entryType),
+          el(Text, { style: styles.colRef }, ref),
+          el(Text, { style: styles.colDebit }, e.debitAmount ? formatAmount(e.debitAmount) : "-"),
+          el(
+            Text,
+            { style: styles.colCredit },
+            e.creditAmount ? formatAmount(e.creditAmount) : "-"
+          ),
+          el(Text, { style: styles.colBal }, formatAmount(e.runningBalance))
+        );
+      });
+
+      const table = el(View, { style: styles.section }, tableHeader, ...tableRows);
+
+      const footer = el(
+        Text,
+        { style: styles.footer },
+        `Generated at ${formatDate(new Date())} • Page ${idx + 1} of ${pages.length}`
+      );
+
+      return el(Page, { key: idx, size: "A4", style: styles.page }, header, summary, table, footer);
+    })
   );
 }
 
@@ -329,7 +366,9 @@ async function normalizePdfOutput(out: unknown): Promise<Uint8Array> {
 export async function renderPartyStatementPdf(data: PartyStatementPdfData): Promise<Uint8Array> {
   registerFontsOnce();
 
-  const instance = pdf(<StatementDocument data={data} />);
+  const instance = pdf(
+    React.createElement(StatementDocument, { data }) as unknown as React.ReactElement<DocumentProps>
+  );
   const out = await instance.toBuffer();
   return normalizePdfOutput(out);
 }
