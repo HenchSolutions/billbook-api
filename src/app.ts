@@ -65,6 +65,17 @@ export const createApp = (): Express => {
     `);
   });
 
+  // Root health endpoint
+  app.get("/", (_req, res) => {
+    res.json({
+      name: "BillBook API",
+      version: "1.0.0",
+      status: "ok",
+      docs: "/api/docs",
+      timestamp: new Date().toISOString(),
+    });
+  });
+
   // API routes
   app.use("/api", apiRoutes);
 
