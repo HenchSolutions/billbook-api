@@ -9,6 +9,10 @@ A comprehensive, multi-tenant billing and invoicing SaaS platform built with **B
 - **Refresh Token Rotation** - DB-stored hashed tokens, one active per user, automatic rotation on refresh
 - **Invoicing Engine** - Draft/Final state management, atomic transactions, immutable finalized invoices
 - **Decimal-Safe Money** - All money fields are strings; arithmetic uses integer-scaled utility (`src/utils/money.ts`) to prevent float precision loss
+- **Accounting Core (Party Ledger)** - Immutable, append-only party ledger with deterministic running balances (invoice debits, payment credits, credit note credits)
+- **Advance / On-Account Payments** - Record payments without invoice linkage; reflected in party balances (negative balance = advance)
+- **Party Statements (JSON + PDF)** - Generate ledger-based party statements; PDFs uploaded to Supabase Storage with signed URLs (graceful fallback if unconfigured)
+- **Invoice Communications** - Idempotent per-day tracking for "mark sent" and "mark reminder" actions (no actual messaging logic)
 - **Inventory System** - Append-only stock ledger, automatic stock tracking
 - **GST/Tax Engine** - CGST/SGST/IGST calculation based on state, HSN/SAC codes
 - **Comprehensive Reporting** - Sales, GST, stock, and party outstanding reports with CSV export (max 12-month date range)
@@ -152,18 +156,21 @@ billbook-api/
    ALLOWED_ORIGINS=http://localhost:5173,http://localhost:3000
    PORT=3000
    NODE_ENV=development
-
-   # Optional — Supabase Storage for invoice PDFs
-   SUPABASE_URL=https://your-project.supabase.co
-   SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
-   SUPABASE_STORAGE_BUCKET=invoices
    ```
+
+# Optional — Supabase Storage for invoice PDFs + party statement PDFs
+
+SUPABASE_URL=https://your-project.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
+SUPABASE_STORAGE_BUCKET=invoices
+
+````
 
 6. **Push database schema**
 
-   ```bash
-   bun run db:push
-   ```
+```bash
+bun run db:push
+````
 
 7. **Start development server**
    ```bash
@@ -186,6 +193,9 @@ The server will start on `http://localhost:3000` (or the `PORT` from your `.env`
 - **invoices** - Invoices with DRAFT/FINAL states
 - **invoice_items** - Line items with tax breakdown
 - **payments** - Payment records per invoice
+- **party_ledger_entries** - Append-only party accounting ledger (running balances)
+- **invoice_communications** - Per-day idempotent invoice communication tracking (sent/reminder)
+- **business_settings** - Business-level settings (invoice numbering defaults, due days, etc.)
 - **stock_ledger** - Append-only stock movements
 - **credit_notes** - Adjustments to invoices
 - **subscriptions** - Business subscriptions to plans
@@ -428,7 +438,7 @@ curl -X GET http://localhost:3000/api/invoices/1/pdf \
 
 ### Record Payment
 
-```bash
+````bash
 curl -X POST http://localhost:3000/api/invoices/1/payments \
   -H "Authorization: Bearer eyJhbGc..." \
   -H "Content-Type: application/json" \
@@ -438,14 +448,92 @@ curl -X POST http://localhost:3000/api/invoices/1/payments \
     "referenceNumber": "TXN123456",
     "notes": "Partial payment"
   }'
+
+### Invoice Communication Tracking (Idempotent per day)
+
+Mark an invoice as sent:
+
+```bash
+curl -X POST http://localhost:3000/api/invoices/1/mark-sent \
+  -H "Authorization: Bearer eyJhbGc..." \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: inv-1-sent-2026-02-16" \
+  -d '{
+    "channel": "WHATSAPP",
+    "metadata": { "template": "invoice_v1" }
+  }'
+````
+
+Mark an invoice reminder:
+
+```bash
+curl -X POST http://localhost:3000/api/invoices/1/mark-reminder \
+  -H "Authorization: Bearer eyJhbGc..." \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: inv-1-reminder-2026-02-16" \
+  -d '{
+    "channel": "EMAIL"
+  }'
 ```
+
+````
 
 ### Get Invoice with Items
 
 ```bash
 curl -X GET http://localhost:3000/api/invoices/1 \
   -H "Authorization: Bearer eyJhbGc..."
+
+> The invoice response also includes accounting-derived fields: `isOverdue`, `overdueDays`, and `dueAmount`.
+
+## 🧾 Parties: Ledger, Balance, Statements
+
+### Party Ledger
+
+```bash
+curl -X GET http://localhost:3000/api/parties/1/ledger \
+  -H "Authorization: Bearer eyJhbGc..."
+````
+
+### Party Balance (Receivable vs Advance)
+
+```bash
+curl -X GET http://localhost:3000/api/parties/1/balance \
+  -H "Authorization: Bearer eyJhbGc..."
 ```
+
+### Advance / On-Account Payment (no invoice linkage)
+
+```bash
+curl -X POST http://localhost:3000/api/parties/1/payments \
+  -H "Authorization: Bearer eyJhbGc..." \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: party-1-advance-2026-02-16" \
+  -d '{
+    "amount": "1000.00",
+    "paymentMethod": "UPI",
+    "referenceNumber": "UPI-XYZ",
+    "notes": "Advance payment"
+  }'
+```
+
+### Party Statement (JSON)
+
+```bash
+curl -X GET "http://localhost:3000/api/parties/1/statement?startDate=2026-01-01&endDate=2026-01-31&format=json" \
+  -H "Authorization: Bearer eyJhbGc..."
+```
+
+### Party Statement (PDF)
+
+```bash
+curl -X GET "http://localhost:3000/api/parties/1/statement?startDate=2026-01-01&endDate=2026-01-31&format=pdf" \
+  -H "Authorization: Bearer eyJhbGc..."
+```
+
+If Supabase Storage is configured, the response includes a signed `downloadUrl`. Otherwise, it returns `downloadUrl: null` and `storageConfigured: false`.
+
+````
 
 ## 📊 Inventory & Stock
 
@@ -466,7 +554,7 @@ curl -X POST http://localhost:3000/api/products \
     "sgstRate": "9",
     "igstRate": "18"
   }'
-```
+````
 
 > **Money-as-string rule:** All price, tax rate, amount, discount, and balance fields must be sent and received as strings. The server uses integer-scaled arithmetic internally to avoid float precision loss.
 

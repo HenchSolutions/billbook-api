@@ -181,17 +181,40 @@ const swaggerDefinition = {
               taxType: { type: "string" as const },
             },
           },
-          metrics: {
-            type: "object" as const,
-            properties: {
-              totalInvoices: { type: "integer" as const, example: 150 },
-              totalRevenue: { type: "number" as const, example: 250000.5 },
-              totalPaid: { type: "number" as const, example: 200000.0 },
-              totalOutstanding: { type: "number" as const, example: 50000.5 },
-              totalProducts: { type: "integer" as const, example: 45 },
-              totalParties: { type: "integer" as const, example: 30 },
-            },
+          totalInvoices: { type: "integer" as const, example: 150 },
+          totalRevenue: {
+            type: "number" as const,
+            example: 250000.5,
+            description: "FINAL invoice revenue reduced by FINAL credit notes",
           },
+          totalPaid: {
+            type: "number" as const,
+            example: 200000.0,
+            description: "Ledger-derived PAYMENT credits linked to invoices",
+          },
+          totalOutstanding: {
+            type: "number" as const,
+            example: 50000.5,
+            description:
+              "Ledger-driven net outstanding (receivables - advances). Kept for backward compatibility.",
+          },
+          totalReceivables: {
+            type: "number" as const,
+            example: 80000.0,
+            description: "Sum of positive party balances",
+          },
+          totalAdvanceBalance: {
+            type: "number" as const,
+            example: 30000.0,
+            description: "Sum of absolute value of negative party balances",
+          },
+          netOutstanding: {
+            type: "number" as const,
+            example: 50000.0,
+            description: "Receivables - advances (equivalently sum of all party balances)",
+          },
+          totalProducts: { type: "integer" as const, example: 45 },
+          totalParties: { type: "integer" as const, example: 30 },
           revenueByMonth: {
             type: "array" as const,
             items: {
@@ -411,6 +434,140 @@ const swaggerDefinition = {
           deletedAt: { type: "string" as const, format: "date-time", nullable: true },
         },
       },
+      PartyLedgerEntry: {
+        type: "object" as const,
+        description: "Append-only accounting ledger entry for a party.",
+        properties: {
+          id: { type: "integer" as const },
+          businessId: { type: "integer" as const },
+          partyId: { type: "integer" as const },
+          entryType: {
+            type: "string" as const,
+            enum: ["OPENING_BALANCE", "INVOICE", "PAYMENT", "CREDIT_NOTE"],
+          },
+          referenceType: { type: "string" as const, nullable: true, example: "INVOICE" },
+          referenceId: { type: "integer" as const, nullable: true, example: 123 },
+          debitAmount: { type: "string" as const, nullable: true, example: "5000.00" },
+          creditAmount: { type: "string" as const, nullable: true, example: "5000.00" },
+          runningBalance: { type: "string" as const, example: "10000.00" },
+          createdAt: { type: "string" as const, format: "date-time" },
+        },
+      },
+      PartyLedger: {
+        type: "object" as const,
+        properties: {
+          partyId: { type: "integer" as const },
+          openingBalance: { type: "string" as const, example: "0.00" },
+          currentBalance: { type: "string" as const, example: "12000.00" },
+          totalDebits: { type: "string" as const, example: "15000.00" },
+          totalCredits: { type: "string" as const, example: "3000.00" },
+          entries: {
+            type: "array" as const,
+            items: { $ref: "#/components/schemas/PartyLedgerEntry" },
+          },
+        },
+      },
+      PartyBalance: {
+        type: "object" as const,
+        properties: {
+          partyId: { type: "integer" as const },
+          currentBalance: { type: "string" as const, example: "12000.00" },
+          receivable: { type: "string" as const, example: "12000.00" },
+          advance: { type: "string" as const, example: "0.00" },
+        },
+      },
+      PartyStatementTotals: {
+        type: "object" as const,
+        properties: {
+          debit: { type: "string" as const, example: "5000.00" },
+          credit: { type: "string" as const, example: "2500.00" },
+        },
+      },
+      PartyStatementPeriod: {
+        type: "object" as const,
+        properties: {
+          startDate: { type: "string" as const, format: "date-time" },
+          endDate: { type: "string" as const, format: "date-time" },
+          days: { type: "integer" as const, example: 30 },
+        },
+      },
+      PartyStatement: {
+        type: "object" as const,
+        properties: {
+          partyId: { type: "integer" as const },
+          openingBalance: { type: "string" as const, example: "0.00" },
+          closingBalance: { type: "string" as const, example: "2500.00" },
+          totals: { $ref: "#/components/schemas/PartyStatementTotals" },
+          entries: {
+            type: "array" as const,
+            items: { $ref: "#/components/schemas/PartyLedgerEntry" },
+          },
+          period: { $ref: "#/components/schemas/PartyStatementPeriod" },
+        },
+      },
+      PartyStatementPdf: {
+        type: "object" as const,
+        description:
+          "PDF response is metadata-only. PDF bytes are uploaded to storage when configured.",
+        properties: {
+          partyId: { type: "integer" as const },
+          downloadUrl: { type: "string" as const, nullable: true },
+          format: { type: "string" as const, enum: ["pdf"], example: "pdf" },
+          storageConfigured: { type: "boolean" as const },
+          generatedAt: { type: "string" as const, format: "date-time", nullable: true },
+          period: { $ref: "#/components/schemas/PartyStatementPeriod" },
+          openingBalance: { type: "string" as const },
+          closingBalance: { type: "string" as const },
+          totals: { $ref: "#/components/schemas/PartyStatementTotals" },
+        },
+      },
+      AdvancePayment: {
+        type: "object" as const,
+        description: "Advance/on-account payment (no invoice linkage).",
+        properties: {
+          id: { type: "integer" as const },
+          partyId: { type: "integer" as const },
+          invoiceId: { type: "integer" as const, nullable: true },
+          amount: { type: "string" as const, example: "500.00" },
+          paymentMethod: {
+            type: "string" as const,
+            enum: ["CASH", "CHEQUE", "UPI", "BANK_TRANSFER", "CARD"],
+          },
+          referenceNumber: { type: "string" as const, nullable: true },
+          notes: { type: "string" as const, nullable: true },
+          createdAt: { type: "string" as const, format: "date-time" },
+        },
+      },
+      MarkInvoiceCommunication: {
+        type: "object" as const,
+        properties: {
+          channel: {
+            type: "string" as const,
+            enum: ["EMAIL", "WHATSAPP", "SMS", "MANUAL"],
+            default: "MANUAL",
+          },
+          metadata: {
+            description: "Arbitrary metadata for client-side tracking.",
+            type: "object" as const,
+            additionalProperties: true,
+            nullable: true,
+          },
+        },
+      },
+      InvoiceCommunication: {
+        type: "object" as const,
+        description: "Idempotent per day per invoice + action.",
+        properties: {
+          id: { type: "integer" as const },
+          business_id: { type: "integer" as const },
+          invoice_id: { type: "integer" as const },
+          action: { type: "string" as const, enum: ["SENT", "REMINDER"] },
+          channel: { type: "string" as const, enum: ["EMAIL", "WHATSAPP", "SMS", "MANUAL"] },
+          metadata: { type: "object" as const, additionalProperties: true, nullable: true },
+          action_date: { type: "string" as const, format: "date" },
+          created_at: { type: "string" as const, format: "date-time" },
+        },
+      },
       InvoiceItemInput: {
         type: "object" as const,
         required: ["productId", "quantity", "unitPrice"],
@@ -477,6 +634,19 @@ const swaggerDefinition = {
           createdAt: { type: "string" as const, format: "date-time" },
           updatedAt: { type: "string" as const, format: "date-time" },
           deletedAt: { type: "string" as const, format: "date-time", nullable: true },
+
+          // Accounting-derived fields (computed)
+          isOverdue: {
+            type: "boolean" as const,
+            example: true,
+            description: "FINAL invoice with dueDate < today and non-zero dueAmount",
+          },
+          overdueDays: { type: "integer" as const, example: 12 },
+          dueAmount: {
+            type: "string" as const,
+            example: "2500.00",
+            description: "max(totalAmount - paidAmount, 0). Returns 0.00 for non-FINAL invoices.",
+          },
         },
       },
       InvoiceItem: {
@@ -1459,6 +1629,143 @@ const swaggerDefinition = {
       },
     },
 
+    "/api/parties/{partyId}/ledger": {
+      get: {
+        summary: "Get party ledger (append-only)",
+        tags: ["Parties"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "partyId",
+            in: "path" as const,
+            required: true,
+            schema: { type: "integer" as const },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Party ledger",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/PartyLedger" },
+              },
+            },
+          },
+          "404": { $ref: "#/components/responses/NotFound" },
+        },
+      },
+    },
+    "/api/parties/{partyId}/balance": {
+      get: {
+        summary: "Get party balance (receivable vs advance)",
+        tags: ["Parties"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "partyId",
+            in: "path" as const,
+            required: true,
+            schema: { type: "integer" as const },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Party balance",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/PartyBalance" },
+              },
+            },
+          },
+          "404": { $ref: "#/components/responses/NotFound" },
+        },
+      },
+    },
+    "/api/parties/{partyId}/payments": {
+      post: {
+        summary: "Record an advance/on-account payment (no invoice linkage)",
+        tags: ["Parties"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "partyId",
+            in: "path" as const,
+            required: true,
+            schema: { type: "integer" as const },
+          },
+          { $ref: "#/components/parameters/IdempotencyKey" },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/RecordPayment" } },
+          },
+        },
+        responses: {
+          "201": {
+            description: "Advance payment recorded",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/AdvancePayment" } },
+            },
+          },
+          "400": { $ref: "#/components/responses/ValidationError" },
+          "404": { $ref: "#/components/responses/NotFound" },
+        },
+      },
+    },
+    "/api/parties/{partyId}/statement": {
+      get: {
+        summary: "Get party statement (JSON) or generate PDF",
+        description:
+          "Query params: startDate/endDate as YYYY-MM-DD (optional). format=json|pdf. When format=pdf, response contains downloadUrl metadata.",
+        tags: ["Parties"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "partyId",
+            in: "path" as const,
+            required: true,
+            schema: { type: "integer" as const },
+          },
+          {
+            name: "startDate",
+            in: "query" as const,
+            required: false,
+            schema: { type: "string" as const, format: "date", example: "2026-01-01" },
+          },
+          {
+            name: "endDate",
+            in: "query" as const,
+            required: false,
+            schema: { type: "string" as const, format: "date", example: "2026-01-31" },
+          },
+          {
+            name: "format",
+            in: "query" as const,
+            required: false,
+            schema: { type: "string" as const, enum: ["json", "pdf"], default: "json" },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Party statement",
+            content: {
+              "application/json": {
+                schema: {
+                  oneOf: [
+                    { $ref: "#/components/schemas/PartyStatement" },
+                    { $ref: "#/components/schemas/PartyStatementPdf" },
+                  ],
+                },
+              },
+            },
+          },
+          "400": { $ref: "#/components/responses/ValidationError" },
+          "404": { $ref: "#/components/responses/NotFound" },
+        },
+      },
+    },
+
     // ── Invoices ─────────────────────────────────────────
     "/api/invoices": {
       post: {
@@ -1675,6 +1982,73 @@ const swaggerDefinition = {
           },
           "404": { $ref: "#/components/responses/NotFound" },
           "409": { description: "Cannot pay on cancelled invoice" },
+        },
+      },
+    },
+
+    "/api/invoices/{invoiceId}/mark-sent": {
+      post: {
+        summary: "Mark invoice as sent (idempotent per day)",
+        tags: ["Invoices"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "invoiceId",
+            in: "path" as const,
+            required: true,
+            schema: { type: "integer" as const },
+          },
+          { $ref: "#/components/parameters/IdempotencyKey" },
+        ],
+        requestBody: {
+          required: false,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/MarkInvoiceCommunication" },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "Invoice communication recorded (or existing record for today)",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/InvoiceCommunication" } },
+            },
+          },
+          "404": { $ref: "#/components/responses/NotFound" },
+        },
+      },
+    },
+    "/api/invoices/{invoiceId}/mark-reminder": {
+      post: {
+        summary: "Mark invoice reminder as sent (idempotent per day)",
+        tags: ["Invoices"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "invoiceId",
+            in: "path" as const,
+            required: true,
+            schema: { type: "integer" as const },
+          },
+          { $ref: "#/components/parameters/IdempotencyKey" },
+        ],
+        requestBody: {
+          required: false,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/MarkInvoiceCommunication" },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "Invoice communication recorded (or existing record for today)",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/InvoiceCommunication" } },
+            },
+          },
+          "404": { $ref: "#/components/responses/NotFound" },
         },
       },
     },
