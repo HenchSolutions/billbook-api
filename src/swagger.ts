@@ -16,9 +16,22 @@ const swaggerDefinition = {
   },
   servers: [
     {
-      url: `http://localhost:${config.port}`,
-      description: "Local development",
+      url: config.isDev ? `http://localhost:${config.port}` : "https://billbook-api.vercel.app",
+      description: config.isDev ? "Local development" : "Production",
     },
+    ...(config.isDev
+      ? [
+          {
+            url: "https://billbook-api.vercel.app",
+            description: "Production",
+          },
+        ]
+      : [
+          {
+            url: `http://localhost:${config.port}`,
+            description: "Local development",
+          },
+        ]),
   ],
   components: {
     securitySchemes: {
