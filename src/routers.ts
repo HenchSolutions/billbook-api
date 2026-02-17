@@ -12,9 +12,15 @@ import taxRoutes from "./modules/tax/routes.js";
 
 const router = Router();
 
-// Health check endpoint
-router.get("/health", (_req, res) => {
-  res.json({ status: "ok", timestamp: new Date().toISOString() });
+// Root endpoint (health check)
+router.get("/", (_req, res) => {
+  res.json({
+    name: "BillBook API",
+    version: "1.0.0",
+    status: "ok",
+    docs: "/api/docs",
+    timestamp: new Date().toISOString(),
+  });
 });
 
 // API routes
