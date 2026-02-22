@@ -3,14 +3,50 @@ import type { DocumentProps } from "@react-pdf/renderer";
 import { Document, Font, Page, StyleSheet, Text, View, pdf } from "@react-pdf/renderer";
 import React from "react";
 
+/**
+ * Builds formatted address from structured fields.
+ * Falls back to legacy address field if structured fields are not available.
+ */
+function buildFormattedAddress(entity: {
+  street?: string | null;
+  area?: string | null;
+  city?: string | null;
+  state?: string | null;
+  pincode?: string | null;
+  country?: string | null;
+  address?: string | null;
+}): string {
+  const parts: string[] = [];
+
+  if (entity.street) parts.push(entity.street);
+  if (entity.area) parts.push(entity.area);
+  if (entity.city) parts.push(entity.city);
+  if (entity.state) parts.push(entity.state);
+  if (entity.pincode) parts.push(entity.pincode);
+  if (entity.country && entity.country !== "India") parts.push(entity.country);
+
+  if (parts.length > 0) {
+    return parts.join(", ");
+  }
+
+  // Fallback to legacy address field
+  return entity.address || "";
+}
+
 interface StatementPdfBusiness {
   name: string;
   gstin?: string | null;
   email?: string | null;
   phone?: string | null;
-  address?: string | null;
+  // New structured address fields
+  street?: string | null;
+  area?: string | null;
   city?: string | null;
   state?: string | null;
+  pincode?: string | null;
+  country?: string | null;
+  // Legacy field (fallback)
+  address?: string | null;
   postalCode?: string | null;
 }
 
@@ -199,16 +235,7 @@ function StatementDocument({ data }: { data: PartyStatementPdfData }) {
                   null,
                   el(Text, { style: styles.label }, "Business"),
                   el(Text, { style: styles.value }, data.business.name),
-                  el(
-                    Text,
-                    { style: styles.label },
-                    formatAddress(
-                      data.business.address,
-                      data.business.city,
-                      data.business.state,
-                      data.business.postalCode
-                    )
-                  )
+                  el(Text, { style: styles.label }, buildFormattedAddress(data.business) || "-")
                 ),
                 el(
                   View,

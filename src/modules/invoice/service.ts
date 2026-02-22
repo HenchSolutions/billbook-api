@@ -210,9 +210,16 @@ export class InvoiceService {
         gstin: business.gstin,
         email: business.email,
         phone: business.phone,
-        address: business.address,
+        // New structured address fields
+        street: business.street,
+        area: business.area,
         city: business.city,
         state: business.state,
+        pincode: business.pincode,
+        country: business.country,
+        signatureUrl: business.signature_url,
+        // Legacy fields (fallback)
+        address: business.address,
         postalCode: business.postal_code,
       },
       party: {

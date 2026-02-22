@@ -16,6 +16,7 @@ export const users = pgTable(
      * on every refresh call invalidates the previous token.
      */
     refresh_token_hash: varchar("refresh_token_hash", { length: 255 }),
+    email_verified_at: timestamp("email_verified_at"),
     is_active: boolean("is_active").default(true).notNull(),
     created_at: timestamp("created_at").defaultNow().notNull(),
     updated_at: timestamp("updated_at").defaultNow().notNull(),

@@ -1,15 +1,30 @@
 import { Request, Response } from "express";
-import { AuthResponseDto, CurrentUserResponseDto } from "../../dtos/index.js";
+import {
+  CurrentUserResponseDto,
+  RequestOtpResponseDto,
+  VerifySignupOtpResponseDto,
+  VerifyLoginOtpResponseDto,
+} from "../../dtos/index.js";
 import { getUser, getUserId } from "../../utils/request.helpers.js";
 import { ResponseHelper } from "../../utils/response.helper.js";
-import { LoginSchema, RefreshTokenSchema, SignupSchema } from "../../utils/validation.js";
+import {
+  RefreshTokenSchema,
+  RequestSignupOtpSchema,
+  VerifySignupOtpSchema,
+  RequestLoginOtpSchema,
+  VerifyLoginOtpSchema,
+} from "../../utils/validation.js";
 import { authService } from "./service.js";
 
 export class AuthController {
-  async signup(req: Request, res: Response) {
-    const validated = SignupSchema.parse(req.body);
+  /**
+   * Request OTP for signup
+   * POST /auth/signup/request-otp
+   */
+  async requestSignupOtp(req: Request, res: Response) {
+    const validated = RequestSignupOtpSchema.parse(req.body);
 
-    const result = await authService.signup(
+    const result = await authService.requestSignupOtp(
       validated.email,
       validated.password,
       validated.firstName,
@@ -17,7 +32,35 @@ export class AuthController {
       validated.businessName
     );
 
-    const response: AuthResponseDto = {
+    const response: RequestOtpResponseDto = {
+      success: true,
+      message: "OTP sent to email",
+      email: result.email,
+      expiresIn: result.expiresIn,
+    };
+
+    return ResponseHelper.success(res, response, "OTP sent successfully");
+  }
+
+  /**
+   * Verify OTP and complete signup
+   * POST /auth/signup/verify-otp
+   */
+  async verifySignupOtp(req: Request, res: Response) {
+    const validated = VerifySignupOtpSchema.parse(req.body);
+
+    const result = await authService.verifySignupOtp(
+      validated.email,
+      validated.otp,
+      validated.password,
+      validated.firstName,
+      validated.lastName,
+      validated.businessName
+    );
+
+    const response: VerifySignupOtpResponseDto = {
+      success: true,
+      message: "User registered successfully",
       user: result.user,
       business: result.business,
       tokens: result.tokens,
@@ -26,12 +69,51 @@ export class AuthController {
     return ResponseHelper.created(res, response, "User registered successfully");
   }
 
-  async login(req: Request, res: Response) {
-    const validated = LoginSchema.parse(req.body);
+  /**
+   * Request OTP for login
+   * POST /auth/login/request-otp
+   */
+  async requestLoginOtp(req: Request, res: Response) {
+    const validated = RequestLoginOtpSchema.parse(req.body);
 
-    const result = await authService.login(validated.email, validated.password);
+    const result = await authService.requestLoginOtp(
+      validated.email,
+      validated.password,
+      validated.organizationCode
+    );
 
-    const response: AuthResponseDto = {
+    const response: RequestOtpResponseDto = {
+      success: true,
+      message: "OTP sent to email",
+      email: result.email,
+      expiresIn: result.expiresIn,
+    };
+
+    return ResponseHelper.success(res, response, "OTP sent successfully");
+  }
+
+  /**
+   * Verify OTP and complete login
+   * POST /auth/login/verify-otp
+   */
+  async verifyLoginOtp(req: Request, res: Response) {
+    const validated = VerifyLoginOtpSchema.parse(req.body);
+
+    // Extract organizationCode from body or derive it
+    const organizationCode = (req.body.organizationCode as string) || "";
+    if (!organizationCode) {
+      throw new Error("Organization code is required");
+    }
+
+    const result = await authService.verifyLoginOtp(
+      validated.email,
+      validated.otp,
+      organizationCode
+    );
+
+    const response: VerifyLoginOtpResponseDto = {
+      success: true,
+      message: "Login successful",
       user: result.user,
       business: result.business,
       tokens: result.tokens,
@@ -69,10 +151,11 @@ export class AuthController {
 
   async getCurrentUser(req: Request, res: Response) {
     const user = getUser(req);
+    const business = await authService.getBusinessById(user.businessId);
     const response: CurrentUserResponseDto = {
       userId: user.userId,
       email: user.email,
-      businessId: user.businessId,
+      organizationCode: business?.organization_code || "",
       role: user.role,
     };
 

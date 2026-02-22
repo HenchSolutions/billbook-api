@@ -1,5 +1,21 @@
 // Auth DTOs
-export interface AuthResponseDto {
+export interface CurrentUserResponseDto {
+  userId: number;
+  email: string;
+  organizationCode: string;
+  role: "OWNER" | "STAFF";
+}
+
+export interface RequestOtpResponseDto {
+  success: boolean;
+  message: string;
+  email: string;
+  expiresIn: number; // milliseconds
+}
+
+export interface VerifySignupOtpResponseDto {
+  success: boolean;
+  message: string;
   user: {
     id: number;
     email: string;
@@ -8,7 +24,8 @@ export interface AuthResponseDto {
   };
   business: {
     id: number;
-    name?: string;
+    name: string;
+    organizationCode: string;
   };
   tokens: {
     accessToken: string;
@@ -17,9 +34,23 @@ export interface AuthResponseDto {
   };
 }
 
-export interface CurrentUserResponseDto {
-  userId: number;
-  email: string;
-  businessId: number;
-  role: "OWNER" | "STAFF";
+export interface VerifyLoginOtpResponseDto {
+  success: boolean;
+  message: string;
+  user: {
+    id: number;
+    email: string;
+    firstName: string | null;
+    lastName: string | null;
+  };
+  business: {
+    id: number;
+    name: string;
+    organizationCode: string;
+  };
+  tokens: {
+    accessToken: string;
+    refreshToken: string;
+    expiresIn: string;
+  };
 }

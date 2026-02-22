@@ -13,7 +13,7 @@ export const config = {
   // JWT
   jwtSecret: process.env.JWT_SECRET || "dev-secret-min-32-characters-long",
   jwtRefreshSecret: process.env.JWT_REFRESH_SECRET || "dev-refresh-secret-min-32-characters",
-  jwtExpiry: process.env.JWT_EXPIRY || "15m",
+  jwtExpiry: process.env.JWT_EXPIRY || "30m",
   jwtRefreshExpiry: process.env.JWT_REFRESH_EXPIRY || "7d",
 
   // Bcrypt

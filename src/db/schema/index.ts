@@ -5,6 +5,7 @@ export * from "./business-settings.schema.js";
 export * from "./idempotency.schema.js";
 export * from "./invoice-communications.schema.js";
 export * from "./invoices.schema.js";
+export * from "./otp.schema.js";
 export * from "./parties.schema.js";
 export * from "./party-ledger.schema.js";
 export * from "./products.schema.js";

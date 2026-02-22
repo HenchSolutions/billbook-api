@@ -153,10 +153,24 @@ billbook-api/
    DATABASE_URL=postgresql://postgres:postgres@localhost:5432/billbook
    JWT_SECRET=your-secret-key-at-least-32-characters-long
    JWT_REFRESH_SECRET=your-refresh-secret-at-least-32-characters
+   JWT_EXPIRY=30m
+   JWT_REFRESH_EXPIRY=7d
    ALLOWED_ORIGINS=http://localhost:5173,http://localhost:3000
    PORT=3000
    NODE_ENV=development
    ```
+
+# Email/OTP (optional)
+
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=your-email@gmail.com
+SMTP_PASSWORD=your-app-password
+SMTP_SECURE=false
+MAIL_FROM_ADDRESS=noreply@billbook.app
+APP_URL=http://localhost:3000
+
+```
 
 # Optional — Supabase Storage for invoice PDFs + party statement PDFs
 
@@ -164,13 +178,13 @@ SUPABASE_URL=https://your-project.supabase.co
 SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
 SUPABASE_STORAGE_BUCKET=invoices
 
-````
+```
 
 6. **Push database schema**
 
 ```bash
 bun run db:push
-````
+```
 
 7. **Start development server**
    ```bash
@@ -210,13 +224,45 @@ The server will start on `http://localhost:3000` (or the `PORT` from your `.env`
 
 ## 🔐 Authentication
 
-### Signup
+### Signup (OTP)
+
+**Step 1: Request OTP**
 
 ```bash
-curl -X POST http://localhost:3000/api/auth/signup \
+curl -X POST http://localhost:3000/api/auth/signup/request-otp \
   -H "Content-Type: application/json" \
   -d '{
     "email": "user@example.com",
+    "password": "SecurePass123",
+    "firstName": "John",
+    "lastName": "Doe",
+    "businessName": "Acme Corp"
+  }'
+```
+
+**Response:**
+
+```json
+{
+  "success": true,
+  "data": {
+    "success": true,
+    "message": "OTP sent to email",
+    "email": "user@example.com",
+    "expiresIn": 600000
+  },
+  "message": "OTP sent successfully"
+}
+```
+
+**Step 2: Verify OTP**
+
+```bash
+curl -X POST http://localhost:3000/api/auth/signup/verify-otp \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "user@example.com",
+    "otp": "123456",
     "password": "SecurePass123",
     "firstName": "John",
     "lastName": "Doe",
@@ -238,26 +284,57 @@ curl -X POST http://localhost:3000/api/auth/signup \
     },
     "business": {
       "id": 1,
-      "name": "Acme Corp"
+      "name": "Acme Corp",
+      "organizationCode": "ABC123"
     },
     "tokens": {
       "accessToken": "eyJhbGc...",
       "refreshToken": "eyJhbGc...",
-      "expiresIn": "15m"
+      "expiresIn": "30m"
     }
   },
   "message": "User registered successfully"
 }
 ```
 
-### Login
+### Login (OTP)
+
+**Step 1: Request OTP**
 
 ```bash
-curl -X POST http://localhost:3000/api/auth/login \
+curl -X POST http://localhost:3000/api/auth/login/request-otp \
   -H "Content-Type: application/json" \
   -d '{
     "email": "user@example.com",
-    "password": "SecurePass123"
+    "password": "SecurePass123",
+    "organizationCode": "ABC123"
+  }'
+```
+
+**Response:**
+
+```json
+{
+  "success": true,
+  "data": {
+    "success": true,
+    "message": "OTP sent to email",
+    "email": "user@example.com",
+    "expiresIn": 600000
+  },
+  "message": "OTP sent successfully"
+}
+```
+
+**Step 2: Verify OTP**
+
+```bash
+curl -X POST http://localhost:3000/api/auth/login/verify-otp \
+  -H "Content-Type: application/json" \
+  -d '{
+    "email": "user@example.com",
+    "otp": "123456",
+    "organizationCode": "ABC123"
   }'
 ```
 
@@ -275,19 +352,20 @@ curl -X POST http://localhost:3000/api/auth/login \
     },
     "business": {
       "id": 1,
-      "name": "Acme Corp"
+      "name": "Acme Corp",
+      "organizationCode": "ABC123"
     },
     "tokens": {
       "accessToken": "eyJhbGc...",
       "refreshToken": "eyJhbGc...",
-      "expiresIn": "15m"
+      "expiresIn": "30m"
     }
   },
   "message": "Login successful"
 }
 ```
 
-> **Rate Limiting:** Auth endpoints (signup/login) are rate-limited to **50 requests per 15 minutes** per IP. Other endpoints allow 100 requests per 15 minutes.
+> **Rate Limiting:** Auth OTP endpoints are rate-limited to **50 requests per 15 minutes** per IP. Other endpoints allow 100 requests per 15 minutes.
 
 ### Refresh Token
 
@@ -894,10 +972,10 @@ Consistent error responses:
 
 Two tiers of rate limiting are applied:
 
-| Scope             | Limit                        | Endpoints                                  |
-| ----------------- | ---------------------------- | ------------------------------------------ |
-| **Global**        | 100 requests / 15 min per IP | All endpoints                              |
-| **Auth (strict)** | 50 requests / 15 min per IP  | `POST /api/auth/signup`, `/api/auth/login` |
+| Scope             | Limit                        | Endpoints                                                                                                                                      |
+| ----------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Global**        | 100 requests / 15 min per IP | All endpoints                                                                                                                                  |
+| **Auth (strict)** | 50 requests / 15 min per IP  | `POST /api/auth/signup/request-otp`, `POST /api/auth/signup/verify-otp`, `POST /api/auth/login/request-otp`, `POST /api/auth/login/verify-otp` |
 
 **Headers Returned on Every Response:**
 
@@ -968,6 +1046,8 @@ NODE_ENV=production bun dist/index.js
 DATABASE_URL=postgresql://user:password@host:5432/billbook
 JWT_SECRET=<min 32 chars, use strong random string>
 JWT_REFRESH_SECRET=<min 32 chars, use strong random string>
+JWT_EXPIRY=30m
+JWT_REFRESH_EXPIRY=7d
 ALLOWED_ORIGINS=https://yourdomain.com
 PORT=3000
 NODE_ENV=production
@@ -976,6 +1056,15 @@ NODE_ENV=production
 SUPABASE_URL=https://your-project.supabase.co
 SUPABASE_SERVICE_ROLE_KEY=<service role key from Supabase dashboard>
 SUPABASE_STORAGE_BUCKET=invoices
+
+# Email/OTP (optional)
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=<smtp username>
+SMTP_PASSWORD=<smtp password or app password>
+SMTP_SECURE=false
+MAIL_FROM_ADDRESS=noreply@yourdomain.com
+APP_URL=https://yourdomain.com
 ```
 
 ## 🧪 Development
@@ -1012,6 +1101,77 @@ Interactive UI for exploring database
 | **Audit**         | `/api/audit/*`         | Required   | OWNER-only            |
 
 \*Auth signup/login don't require token
+
+### Business Profile Schema
+
+The **Business Profile** endpoint (`PUT /api/business/profile`) supports comprehensive onboarding with the following fields:
+
+#### Required Fields
+
+- **name** (string) - Business name
+
+#### Location & Address
+
+- **country** (string) - Country (defaults to "India")
+- **phone** (string) - Phone number without dial code (e.g., "+919876543210")
+- **street** (string) - Street address
+- **area** (string) - Area/locality (e.g., "Koramangala")
+- **city** (string) - City name
+- **state** (string) - State/province
+- **pincode** (string) - PIN/ZIP code
+
+#### Business Classification
+
+- **businessType** (string) - Type of business (e.g., "Retail", "Wholesale")
+- **industryType** (string) - Industry category (e.g., "E-commerce", "Manufacturing")
+- **registrationType** (string) - Legal structure (e.g., "Private Limited", "Partnership")
+
+#### Tax & Compliance
+
+- **gstin** (string) - GST Identification Number (validated format: `29ABCDE1234F1Z5`)
+- **pan** (string) - Permanent Account Number (validated format: `ABCDE1234F`)
+- **financialYearStart** (number, 1-12) - Month when financial year starts (default: 4 = April)
+
+#### Customization
+
+- **extraDetails** (array) - Flexible key-value pairs for additional details
+  ```json
+  [
+    { "key": "TAN", "value": "ABCD12345E" },
+    { "key": "CIN", "value": "U12345AB2023PTC123456" }
+  ]
+  ```
+- **signatureUrl** (string) - URL to signature image for invoices
+
+#### Legacy Fields (backward compatibility)
+
+- **address** (string) - Full address (use new fields for structured data)
+- **postalCode** (string) - Alternative to pincode
+- **email** (string) - Business email
+- **taxType** (enum: "GST" | "NON_GST") - Default: "GST"
+
+#### Example Request
+
+```json
+{
+  "name": "Acme Corp",
+  "country": "India",
+  "phone": "+919876543210",
+  "businessType": "Retail",
+  "industryType": "E-commerce",
+  "registrationType": "Private Limited",
+  "street": "123 Main Street",
+  "area": "Koramangala",
+  "city": "Bangalore",
+  "state": "Karnataka",
+  "pincode": "560034",
+  "gstin": "29ABCDE1234F1Z5",
+  "pan": "ABCDE1234F",
+  "financialYearStart": 4,
+  "extraDetails": [{ "key": "TAN", "value": "ABCD12345E" }],
+  "signatureUrl": "https://storage.example.com/signatures/abc123.png"
+}
+```
 
 ## 🎯 Key Design Decisions
 

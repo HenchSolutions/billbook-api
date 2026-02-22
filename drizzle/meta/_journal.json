@@ -5,43 +5,8 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1771166881596,
-      "tag": "0000_stormy_payback",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "7",
-      "when": 1771167771328,
-      "tag": "0001_short_firelord",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "7",
-      "when": 1771183789345,
-      "tag": "0002_goofy_mephisto",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "7",
-      "when": 1771187075112,
-      "tag": "0003_cynical_beyonder",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "7",
-      "when": 1739664000000,
-      "tag": "0004_seed_plans",
-      "breakpoints": true
-    },
-    {
-      "idx": 5,
-      "version": "7",
-      "when": 1771285168803,
-      "tag": "0005_sticky_black_crow",
+      "when": 1771765478337,
+      "tag": "0000_exotic_wildside",
       "breakpoints": true
     }
   ]

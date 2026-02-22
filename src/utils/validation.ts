@@ -33,7 +33,7 @@ export const MAX_STOCK_ADJUSTMENT_QUANTITY = 10_000;
 export const MAX_REPORT_DATE_RANGE_MONTHS = 12;
 
 // ========== AUTH VALIDATION ==========
-export const SignupSchema = z.object({
+export const RequestSignupOtpSchema = z.object({
   email: z.string().email("Invalid email address").toLowerCase(),
   password: z
     .string()
@@ -46,9 +46,29 @@ export const SignupSchema = z.object({
   businessName: z.string().min(1, "Business name is required"),
 });
 
-export const LoginSchema = z.object({
+export const VerifySignupOtpSchema = z.object({
+  email: z.string().email("Invalid email address").toLowerCase(),
+  otp: z.string().regex(/^\d{6}$/, "OTP must be 6 digits"),
+  password: z
+    .string()
+    .min(8, "Password must be at least 8 characters")
+    .regex(/[A-Z]/, "Password must contain uppercase letter")
+    .regex(/[a-z]/, "Password must contain lowercase letter")
+    .regex(/[0-9]/, "Password must contain digit"),
+  firstName: z.string().min(1).optional(),
+  lastName: z.string().min(1).optional(),
+  businessName: z.string().min(1, "Business name is required"),
+});
+
+export const RequestLoginOtpSchema = z.object({
   email: z.string().email("Invalid email address").toLowerCase(),
   password: z.string().min(1, "Password is required"),
+  organizationCode: z.string().min(1, "Organization code is required"),
+});
+
+export const VerifyLoginOtpSchema = z.object({
+  email: z.string().email("Invalid email address").toLowerCase(),
+  otp: z.string().regex(/^\d{6}$/, "OTP must be 6 digits"),
 });
 
 export const RefreshTokenSchema = z.object({
@@ -58,6 +78,16 @@ export const RefreshTokenSchema = z.object({
 // ========== BUSINESS VALIDATION ==========
 export const BusinessProfileSchema = z.object({
   name: z.string().min(1, "Business name is required"),
+  country: z.string().min(1, "Country is required").default("India"),
+  phone: z.string().optional().nullable(),
+  businessType: z.string().optional().nullable(),
+  industryType: z.string().optional().nullable(),
+  registrationType: z.string().optional().nullable(),
+  street: z.string().optional().nullable(),
+  area: z.string().optional().nullable(),
+  city: z.string().optional().nullable(),
+  state: z.string().optional().nullable(),
+  pincode: z.string().optional().nullable(),
   gstin: z
     .string()
     .regex(/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/, "Invalid GSTIN format")
@@ -68,14 +98,22 @@ export const BusinessProfileSchema = z.object({
     .regex(/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/, "Invalid PAN format")
     .optional()
     .nullable(),
-  address: z.string().optional(),
-  city: z.string().optional(),
-  state: z.string().optional(),
-  postalCode: z.string().optional(),
-  phone: z.string().optional(),
-  email: z.string().email().optional(),
-  taxType: z.enum(["GST", "NON_GST"]).default("GST"),
   financialYearStart: z.number().min(1).max(12).default(4),
+  extraDetails: z
+    .array(
+      z.object({
+        key: z.string().min(1, "Key is required"),
+        value: z.string().min(1, "Value is required"),
+      })
+    )
+    .optional()
+    .nullable(),
+  signatureUrl: z.string().url("Invalid signature URL").optional().nullable(),
+  // Legacy fields - kept for backward compatibility
+  address: z.string().optional().nullable(),
+  postalCode: z.string().optional().nullable(),
+  email: z.string().email().optional().nullable(),
+  taxType: z.enum(["GST", "NON_GST"]).default("GST"),
 });
 
 // ========== PRODUCT VALIDATION ==========

@@ -9,26 +9,56 @@ const router = Router();
 // Rate limit for auth endpoints (50 requests per 15 minutes)
 const authRateLimit = rateLimit(15 * 60 * 1000, 50);
 
+// ========== SIGNUP ENDPOINTS ==========
+
 /**
- * POST /auth/signup
+ * POST /auth/signup/request-otp
+ * Request OTP for signup
  * @body { email, password, firstName?, lastName?, businessName }
- * @returns { user, business, tokens }
+ * @returns { success, message, email, expiresIn }
  */
 router.post(
-  "/signup",
+  "/signup/request-otp",
   authRateLimit,
-  asyncHandler((req, res) => authController.signup(req, res))
+  asyncHandler((req, res) => authController.requestSignupOtp(req, res))
 );
 
 /**
- * POST /auth/login
- * @body { email, password }
- * @returns { user, business, tokens }
+ * POST /auth/signup/verify-otp
+ * Verify OTP and complete signup
+ * @body { email, otp, password, firstName?, lastName?, businessName }
+ * @returns { success, message, user, business, tokens }
  */
 router.post(
-  "/login",
+  "/signup/verify-otp",
   authRateLimit,
-  asyncHandler((req, res) => authController.login(req, res))
+  asyncHandler((req, res) => authController.verifySignupOtp(req, res))
+);
+
+// ========== LOGIN ENDPOINTS ==========
+
+/**
+ * POST /auth/login/request-otp
+ * Request OTP for login
+ * @body { email, organizationCode }
+ * @returns { success, message, email, expiresIn }
+ */
+router.post(
+  "/login/request-otp",
+  authRateLimit,
+  asyncHandler((req, res) => authController.requestLoginOtp(req, res))
+);
+
+/**
+ * POST /auth/login/verify-otp
+ * Verify OTP and complete login
+ * @body { email, otp, organizationCode }
+ * @returns { success, message, user, business, tokens }
+ */
+router.post(
+  "/login/verify-otp",
+  authRateLimit,
+  asyncHandler((req, res) => authController.verifyLoginOtp(req, res))
 );
 
 /**

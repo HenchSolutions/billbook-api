@@ -1,6 +1,7 @@
 import { eq, and } from "drizzle-orm";
 import { db } from "../../db/client.js";
-import { users, businesses, businessUsers } from "../../db/schema/index.js";
+import { users, businesses, businessUsers, otpTokens } from "../../db/schema/index.js";
+import { CodeGenerator } from "../../utils/code-generator.js";
 
 interface CreateUserData {
   email: string;
@@ -99,6 +100,8 @@ export class AuthRepository {
         .values({
           owner_id: newUser.id,
           name: businessName,
+          organization_code: CodeGenerator.generateOrgCode(),
+          country: "India", // Default country for new businesses
           tax_type: "GST",
           financial_year_start: 4,
           is_active: true,
@@ -114,6 +117,71 @@ export class AuthRepository {
 
       return { user: newUser, business: newBusiness };
     });
+  }
+
+  /**
+   * Store OTP for email verification (signup or login)
+   */
+  async storeOtp(
+    email: string,
+    otp: string,
+    purpose: "SIGNUP" | "LOGIN",
+    expiresAt: Date,
+    userId?: number
+  ) {
+    await db.insert(otpTokens).values({
+      email: email.toLowerCase(),
+      otp,
+      purpose,
+      user_id: userId,
+      expires_at: expiresAt,
+    });
+  }
+
+  /**
+   * Get the latest valid OTP for an email
+   */
+  async getValidOtp(email: string, purpose: "SIGNUP" | "LOGIN") {
+    const result = await db
+      .select()
+      .from(otpTokens)
+      .where(and(eq(otpTokens.email, email.toLowerCase()), eq(otpTokens.purpose, purpose)))
+      .orderBy((t) => t.created_at)
+      .limit(1);
+
+    return result[0] ?? null;
+  }
+
+  /**
+   * Clear OTP after verification
+   */
+  async clearOtp(email: string, purpose: "SIGNUP" | "LOGIN") {
+    await db
+      .delete(otpTokens)
+      .where(and(eq(otpTokens.email, email.toLowerCase()), eq(otpTokens.purpose, purpose)));
+  }
+
+  /**
+   * Get business by organization code
+   */
+  async getBusinessByOrgCode(organizationCode: string) {
+    const result = await db
+      .select()
+      .from(businesses)
+      .where(eq(businesses.organization_code, organizationCode))
+      .limit(1);
+
+    return result[0] ?? null;
+  }
+
+  /**
+   * Update user email verification status
+   */
+  async markEmailVerified(userId: number) {
+    await db
+      .update(users)
+      .set({ email_verified_at: new Date(), updated_at: new Date() })
+      .where(eq(users.id, userId));
   }
 }
 

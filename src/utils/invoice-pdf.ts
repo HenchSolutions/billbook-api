@@ -1,15 +1,53 @@
 import { fileURLToPath } from "node:url";
-import { Document, Page, Text, View, StyleSheet, pdf, Font } from "@react-pdf/renderer";
+import { Document, Page, Text, View, StyleSheet, pdf, Font, Image } from "@react-pdf/renderer";
 import React from "react";
+
+/**
+ * Builds formatted address from structured fields.
+ * Falls back to legacy address field if structured fields are not available.
+ */
+function buildFormattedAddress(business: {
+  street?: string | null;
+  area?: string | null;
+  city?: string | null;
+  state?: string | null;
+  pincode?: string | null;
+  country?: string | null;
+  address?: string | null;
+}): string {
+  // If we have structured fields, use them
+  const parts: string[] = [];
+
+  if (business.street) parts.push(business.street);
+  if (business.area) parts.push(business.area);
+  if (business.city) parts.push(business.city);
+  if (business.state) parts.push(business.state);
+  if (business.pincode) parts.push(business.pincode);
+  if (business.country && business.country !== "India") parts.push(business.country);
+
+  if (parts.length > 0) {
+    return parts.join(", ");
+  }
+
+  // Fallback to legacy address field
+  return business.address || "";
+}
 
 interface InvoicePdfBusiness {
   name: string;
   gstin?: string | null;
   email?: string | null;
   phone?: string | null;
-  address?: string | null;
+  // New structured address fields
+  street?: string | null;
+  area?: string | null;
   city?: string | null;
   state?: string | null;
+  pincode?: string | null;
+  country?: string | null;
+  signatureUrl?: string | null;
+  // Legacy field (fallback)
+  address?: string | null;
   postalCode?: string | null;
 }
 
@@ -420,6 +458,27 @@ export async function renderInvoicePdf(data: InvoicePdfData): Promise<Uint8Array
       color: "#374151",
       lineHeight: 1.35,
     },
+    signatureSection: {
+      marginTop: 24,
+      flexDirection: "row",
+      justifyContent: "flex-end",
+    },
+    signatureBox: {
+      alignItems: "center",
+      gap: 8,
+    },
+    signatureImage: {
+      maxWidth: 120,
+      maxHeight: 60,
+      objectFit: "contain",
+    },
+    signatureLabel: {
+      fontSize: 9,
+      color: "#374151",
+      borderTop: "1px solid #E5E7EB",
+      paddingTop: 4,
+      marginTop: 4,
+    },
     footer: {
       position: "absolute",
       left: 32,
@@ -534,16 +593,7 @@ export async function renderInvoicePdf(data: InvoicePdfData): Promise<Uint8Array
         h(Text, { style: styles.cardName }, data.business.name),
         h(Text, { style: styles.muted }, `GSTIN: ${data.business.gstin ?? "-"}`),
         businessContact ? h(Text, { style: styles.muted }, businessContact) : null,
-        h(
-          Text,
-          { style: styles.muted },
-          formatAddress(
-            data.business.address,
-            data.business.city,
-            data.business.state,
-            data.business.postalCode
-          )
-        )
+        h(Text, { style: styles.muted }, buildFormattedAddress(data.business) || "-")
       ),
       h(
         View,
@@ -657,6 +707,20 @@ export async function renderInvoicePdf(data: InvoicePdfData): Promise<Uint8Array
         )
       : null;
 
+  const SignatureBlock = () =>
+    data.business.signatureUrl
+      ? h(
+          View,
+          { style: styles.signatureSection },
+          h(
+            View,
+            { style: styles.signatureBox },
+            h(Image, { src: data.business.signatureUrl, style: styles.signatureImage }),
+            h(Text, { style: styles.signatureLabel }, "Authorized Signature")
+          )
+        )
+      : null;
+
   const pages: React.ReactElement[] = [];
 
   if (!isMultiPageItems) {
@@ -671,6 +735,7 @@ export async function renderInvoicePdf(data: InvoicePdfData): Promise<Uint8Array
         TaxBreakdown(),
         TotalsCard(),
         NotesBlock(),
+        SignatureBlock(),
         Footer()
       )
     );
@@ -696,6 +761,7 @@ export async function renderInvoicePdf(data: InvoicePdfData): Promise<Uint8Array
         TaxBreakdown(),
         TotalsCard(),
         NotesBlock(),
+        SignatureBlock(),
         Footer()
       )
     );

@@ -13,18 +13,33 @@ export class BusinessService {
   async updateBusinessProfile(businessId: number, updates: z.infer<typeof BusinessProfileSchema>) {
     const business = await this.getBusinessProfile(businessId);
 
+    // Serialize extraDetails array to JSON string if provided
+    const extraDetailsJson = updates.extraDetails
+      ? JSON.stringify(updates.extraDetails)
+      : undefined;
+
     const updated = await businessRepository.update(businessId, {
       name: updates.name ?? business.name,
-      gstin: updates.gstin ?? business.gstin,
-      pan: updates.pan ?? business.pan,
-      address: updates.address ?? business.address,
+      country: updates.country ?? business.country,
+      phone: updates.phone ?? business.phone,
+      business_type: updates.businessType ?? business.business_type,
+      industry_type: updates.industryType ?? business.industry_type,
+      registration_type: updates.registrationType ?? business.registration_type,
+      street: updates.street ?? business.street,
+      area: updates.area ?? business.area,
       city: updates.city ?? business.city,
       state: updates.state ?? business.state,
+      pincode: updates.pincode ?? business.pincode,
+      gstin: updates.gstin ?? business.gstin,
+      pan: updates.pan ?? business.pan,
+      financial_year_start: updates.financialYearStart ?? business.financial_year_start,
+      extra_details: extraDetailsJson ?? business.extra_details,
+      signature_url: updates.signatureUrl ?? business.signature_url,
+      // Legacy fields
+      address: updates.address ?? business.address,
       postal_code: updates.postalCode ?? business.postal_code,
-      phone: updates.phone ?? business.phone,
       email: updates.email ?? business.email,
       tax_type: updates.taxType ?? business.tax_type,
-      financial_year_start: updates.financialYearStart ?? business.financial_year_start,
       updated_at: new Date(),
     });
 

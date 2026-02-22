@@ -19,16 +19,26 @@ export interface BusinessUserQueryResult {
 export interface BusinessProfileResponseDto {
   id: number;
   name: string;
-  gstin: string | null;
-  pan: string | null;
-  address: string | null;
+  country: string | null;
+  phone: string | null;
+  businessType: string | null;
+  industryType: string | null;
+  registrationType: string | null;
+  street: string | null;
+  area: string | null;
   city: string | null;
   state: string | null;
+  pincode: string | null;
+  gstin: string | null;
+  pan: string | null;
+  financialYearStart: number;
+  extraDetails: Array<{ key: string; value: string }> | null;
+  signatureUrl: string | null;
+  // Legacy fields
+  address: string | null;
   postalCode: string | null;
-  phone: string | null;
   email: string | null;
   taxType: string;
-  financialYearStart: number;
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -107,19 +117,40 @@ export interface BusinessDashboardResponseDto {
 // Mapper functions
 
 export function toBusinessProfileResponseDto(business: BusinessRow): BusinessProfileResponseDto {
+  // Parse extraDetails from JSON string to array
+  let extraDetails: Array<{ key: string; value: string }> | null = null;
+  if (business.extra_details) {
+    try {
+      const parsed = JSON.parse(business.extra_details);
+      extraDetails = Array.isArray(parsed) ? parsed : null;
+    } catch {
+      extraDetails = null;
+    }
+  }
+
   return {
     id: business.id,
     name: business.name,
-    gstin: business.gstin,
-    pan: business.pan,
-    address: business.address,
+    country: business.country ?? null,
+    phone: business.phone,
+    businessType: business.business_type ?? null,
+    industryType: business.industry_type ?? null,
+    registrationType: business.registration_type ?? null,
+    street: business.street ?? null,
+    area: business.area ?? null,
     city: business.city,
     state: business.state,
+    pincode: business.pincode ?? null,
+    gstin: business.gstin,
+    pan: business.pan,
+    financialYearStart: business.financial_year_start,
+    extraDetails,
+    signatureUrl: business.signature_url ?? null,
+    // Legacy fields
+    address: business.address,
     postalCode: business.postal_code,
-    phone: business.phone,
     email: business.email,
     taxType: business.tax_type,
-    financialYearStart: business.financial_year_start,
     isActive: business.is_active,
     createdAt: business.created_at,
     updatedAt: business.updated_at,

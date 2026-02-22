@@ -71,7 +71,7 @@ const swaggerDefinition = {
           details: { type: "object" as const, nullable: true },
         },
       },
-      SignupRequest: {
+      RequestSignupOtpRequest: {
         type: "object" as const,
         required: ["email", "password", "businessName"],
         properties: {
@@ -87,24 +87,67 @@ const swaggerDefinition = {
           businessName: { type: "string" as const, example: "Acme Corp" },
         },
       },
-      LoginRequest: {
+      VerifySignupOtpRequest: {
         type: "object" as const,
-        required: ["email", "password"],
+        required: ["email", "otp", "password", "businessName"],
         properties: {
           email: { type: "string" as const, format: "email", example: "user@example.com" },
-          password: { type: "string" as const, example: "SecurePass1" },
+          otp: { type: "string" as const, pattern: "^\\d{6}$", example: "123456" },
+          password: {
+            type: "string" as const,
+            minLength: 8,
+            example: "SecurePass1",
+            description: "Min 8 chars, must include uppercase, lowercase, and digit",
+          },
+          firstName: { type: "string" as const, example: "John" },
+          lastName: { type: "string" as const, example: "Doe" },
+          businessName: { type: "string" as const, example: "Acme Corp" },
         },
       },
-      RefreshTokenRequest: {
+      RequestLoginOtpRequest: {
         type: "object" as const,
-        required: ["refreshToken"],
+        required: ["email", "password", "organizationCode"],
         properties: {
-          refreshToken: { type: "string" as const },
+          email: { type: "string" as const, format: "email", example: "user@example.com" },
+          password: { type: "string" as const, example: "SecurePass123" },
+          organizationCode: {
+            type: "string" as const,
+            minLength: 1,
+            example: "ABC123",
+          },
         },
       },
-      AuthResponse: {
+      VerifyLoginOtpRequest: {
+        type: "object" as const,
+        required: ["email", "otp", "organizationCode"],
+        properties: {
+          email: { type: "string" as const, format: "email", example: "user@example.com" },
+          otp: { type: "string" as const, pattern: "^\\d{6}$", example: "123456" },
+          organizationCode: {
+            type: "string" as const,
+            minLength: 1,
+            example: "ABC123",
+          },
+        },
+      },
+      OtpRequestResponse: {
         type: "object" as const,
         properties: {
+          success: { type: "boolean" as const, example: true },
+          message: { type: "string" as const, example: "OTP sent to email" },
+          email: { type: "string" as const, format: "email", example: "user@example.com" },
+          expiresIn: {
+            type: "integer" as const,
+            example: 600000,
+            description: "OTP expiry in milliseconds",
+          },
+        },
+      },
+      VerifyOtpAuthResponse: {
+        type: "object" as const,
+        properties: {
+          success: { type: "boolean" as const, example: true },
+          message: { type: "string" as const, example: "Login successful" },
           user: {
             type: "object" as const,
             properties: {
@@ -119,9 +162,17 @@ const swaggerDefinition = {
             properties: {
               id: { type: "integer" as const },
               name: { type: "string" as const },
+              organizationCode: { type: "string" as const, example: "ABC123" },
             },
           },
           tokens: { $ref: "#/components/schemas/TokenPair" },
+        },
+      },
+      RefreshTokenRequest: {
+        type: "object" as const,
+        required: ["refreshToken"],
+        properties: {
+          refreshToken: { type: "string" as const },
         },
       },
       TokenPair: {
@@ -129,7 +180,7 @@ const swaggerDefinition = {
         properties: {
           accessToken: { type: "string" as const },
           refreshToken: { type: "string" as const },
-          expiresIn: { type: "string" as const, example: "15m" },
+          expiresIn: { type: "string" as const, example: "30m" },
         },
       },
       CurrentUser: {
@@ -137,7 +188,7 @@ const swaggerDefinition = {
         properties: {
           userId: { type: "integer" as const },
           email: { type: "string" as const },
-          businessId: { type: "integer" as const },
+          organizationCode: { type: "string" as const, example: "ABC123" },
           role: { type: "string" as const, enum: ["OWNER", "STAFF"] },
         },
       },
@@ -146,20 +197,50 @@ const swaggerDefinition = {
         properties: {
           id: { type: "integer" as const },
           name: { type: "string" as const },
+          country: { type: "string" as const, nullable: true, example: "India" },
+          phone: { type: "string" as const, nullable: true, example: "+919876543210" },
+          businessType: { type: "string" as const, nullable: true, example: "Retail" },
+          industryType: { type: "string" as const, nullable: true, example: "E-commerce" },
+          registrationType: { type: "string" as const, nullable: true, example: "Private Limited" },
+          street: { type: "string" as const, nullable: true, example: "123 Main Street" },
+          area: { type: "string" as const, nullable: true, example: "Koramangala" },
+          city: { type: "string" as const, nullable: true, example: "Bangalore" },
+          state: { type: "string" as const, nullable: true, example: "Karnataka" },
+          pincode: { type: "string" as const, nullable: true, example: "560034" },
           gstin: {
             type: "string" as const,
             nullable: true,
             pattern: "^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$",
+            example: "29ABCDE1234F1Z5",
           },
-          pan: { type: "string" as const, nullable: true, pattern: "^[A-Z]{5}[0-9]{4}[A-Z]{1}$" },
+          pan: {
+            type: "string" as const,
+            nullable: true,
+            pattern: "^[A-Z]{5}[0-9]{4}[A-Z]{1}$",
+            example: "ABCDE1234F",
+          },
+          financialYearStart: {
+            type: "integer" as const,
+            minimum: 1,
+            maximum: 12,
+            example: 4,
+          },
+          extraDetails: {
+            type: "array" as const,
+            nullable: true,
+            items: {
+              type: "object" as const,
+              properties: {
+                key: { type: "string" as const, example: "TAN" },
+                value: { type: "string" as const, example: "ABCD12345E" },
+              },
+            },
+          },
+          signatureUrl: { type: "string" as const, nullable: true, format: "uri" },
           address: { type: "string" as const, nullable: true },
-          city: { type: "string" as const, nullable: true },
-          state: { type: "string" as const, nullable: true },
           postalCode: { type: "string" as const, nullable: true },
-          phone: { type: "string" as const, nullable: true },
-          email: { type: "string" as const, nullable: true },
+          email: { type: "string" as const, nullable: true, format: "email" },
           taxType: { type: "string" as const, enum: ["GST", "NON_GST"] },
-          financialYearStart: { type: "integer" as const, minimum: 1, maximum: 12 },
           isActive: { type: "boolean" as const },
           createdAt: { type: "string" as const, format: "date-time" },
           updatedAt: { type: "string" as const, format: "date-time" },
@@ -170,16 +251,40 @@ const swaggerDefinition = {
         required: ["name"],
         properties: {
           name: { type: "string" as const, example: "Acme Corp" },
+          country: { type: "string" as const, example: "India" },
+          phone: { type: "string" as const, nullable: true, example: "+919876543210" },
+          businessType: { type: "string" as const, nullable: true, example: "Retail" },
+          industryType: { type: "string" as const, nullable: true, example: "E-commerce" },
+          registrationType: {
+            type: "string" as const,
+            nullable: true,
+            example: "Private Limited",
+          },
+          street: { type: "string" as const, nullable: true, example: "123 Main Street" },
+          area: { type: "string" as const, nullable: true, example: "Koramangala" },
+          city: { type: "string" as const, nullable: true, example: "Bangalore" },
+          state: { type: "string" as const, nullable: true, example: "Karnataka" },
+          pincode: { type: "string" as const, nullable: true, example: "560034" },
           gstin: { type: "string" as const, nullable: true, example: "29ABCDE1234F1Z5" },
           pan: { type: "string" as const, nullable: true, example: "ABCDE1234F" },
-          address: { type: "string" as const },
-          city: { type: "string" as const },
-          state: { type: "string" as const },
-          postalCode: { type: "string" as const },
-          phone: { type: "string" as const },
-          email: { type: "string" as const, format: "email" },
-          taxType: { type: "string" as const, enum: ["GST", "NON_GST"], default: "GST" },
           financialYearStart: { type: "integer" as const, minimum: 1, maximum: 12, default: 4 },
+          extraDetails: {
+            type: "array" as const,
+            nullable: true,
+            items: {
+              type: "object" as const,
+              properties: {
+                key: { type: "string" as const, example: "TAN" },
+                value: { type: "string" as const, example: "ABCD12345E" },
+              },
+              required: ["key", "value"],
+            },
+          },
+          signatureUrl: { type: "string" as const, nullable: true, format: "uri" },
+          address: { type: "string" as const, nullable: true },
+          postalCode: { type: "string" as const, nullable: true },
+          email: { type: "string" as const, format: "email", nullable: true },
+          taxType: { type: "string" as const, enum: ["GST", "NON_GST"], default: "GST" },
         },
       },
       DashboardMetrics: {
@@ -1196,21 +1301,24 @@ const swaggerDefinition = {
     },
 
     // ── Auth ──────────────────────────────────────────────
-    "/api/auth/signup": {
+    "/api/auth/signup/request-otp": {
       post: {
-        summary: "Register a new user & business",
+        summary: "Request signup OTP",
+        description: "Sends a 6-digit OTP to the provided email for signup verification.",
         tags: ["Auth"],
         requestBody: {
           required: true,
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/SignupRequest" } },
+            "application/json": {
+              schema: { $ref: "#/components/schemas/RequestSignupOtpRequest" },
+            },
           },
         },
         responses: {
-          "201": {
-            description: "User registered successfully",
+          "200": {
+            description: "OTP sent successfully",
             content: {
-              "application/json": { schema: { $ref: "#/components/schemas/AuthResponse" } },
+              "application/json": { schema: { $ref: "#/components/schemas/OtpRequestResponse" } },
             },
           },
           "400": { $ref: "#/components/responses/ValidationError" },
@@ -1219,25 +1327,82 @@ const swaggerDefinition = {
         },
       },
     },
-    "/api/auth/login": {
+    "/api/auth/signup/verify-otp": {
       post: {
-        summary: "Login with email & password",
-        description: "Rate-limited to 10 requests per 15-minute window per IP.",
+        summary: "Verify signup OTP and register user",
+        description: "Verifies signup OTP, creates user + business, and returns tokens.",
         tags: ["Auth"],
         requestBody: {
           required: true,
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/LoginRequest" } },
+            "application/json": { schema: { $ref: "#/components/schemas/VerifySignupOtpRequest" } },
+          },
+        },
+        responses: {
+          "201": {
+            description: "User registered successfully",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/VerifyOtpAuthResponse" },
+              },
+            },
+          },
+          "400": { description: "Invalid or expired OTP" },
+          "409": { description: "User already exists" },
+          "429": { $ref: "#/components/responses/TooManyRequests" },
+        },
+      },
+    },
+    "/api/auth/login/request-otp": {
+      post: {
+        summary: "Request login OTP",
+        description: "Sends a 6-digit OTP to the user email after org membership validation.",
+        tags: ["Auth"],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/RequestLoginOtpRequest" } },
+          },
+        },
+        responses: {
+          "200": {
+            description: "OTP sent successfully",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/OtpRequestResponse" } },
+            },
+          },
+          "400": { $ref: "#/components/responses/ValidationError" },
+          "401": { description: "Invalid credentials" },
+          "403": { description: "User does not have access to this organization" },
+          "404": { description: "Organization not found" },
+          "429": { $ref: "#/components/responses/TooManyRequests" },
+        },
+      },
+    },
+    "/api/auth/login/verify-otp": {
+      post: {
+        summary: "Verify login OTP and sign in",
+        description: "Verifies login OTP and returns access + refresh tokens.",
+        tags: ["Auth"],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/VerifyLoginOtpRequest" } },
           },
         },
         responses: {
           "200": {
             description: "Login successful",
             content: {
-              "application/json": { schema: { $ref: "#/components/schemas/AuthResponse" } },
+              "application/json": {
+                schema: { $ref: "#/components/schemas/VerifyOtpAuthResponse" },
+              },
             },
           },
+          "400": { description: "Invalid or expired OTP" },
           "401": { description: "Invalid credentials" },
+          "403": { description: "User does not have access to this organization" },
+          "404": { description: "Organization not found" },
           "429": { $ref: "#/components/responses/TooManyRequests" },
         },
       },

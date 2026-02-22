@@ -1,156 +1,13 @@
 import { ApiError, ErrorCode } from "../../constants/index.js";
 import { IJWTPayload, ITokenPair } from "../../interfaces/index.js";
+import { emailService } from "../../utils/email.js";
 import { hashPassword, hashToken, verifyPassword } from "../../utils/hash.js";
 import { createTokenPair, verifyRefreshToken } from "../../utils/jwt.js";
+import { otpService } from "../../utils/otp.js";
 import { subscriptionRepository } from "../subscription/repository.js";
 import { authRepository } from "./repository.js";
 
 export class AuthService {
-  async signup(
-    email: string,
-    password: string,
-    firstName: string | undefined,
-    lastName: string | undefined,
-    businessName: string
-  ): Promise<{
-    user: { id: number; email: string; firstName: string | null; lastName: string | null };
-    tokens: ITokenPair;
-    business: { id: number; name: string };
-  }> {
-    const existingUser = await authRepository.getUserByEmail(email);
-    if (existingUser) {
-      throw new ApiError(409, "User already exists", {
-        code: ErrorCode.CONFLICT,
-      });
-    }
-
-    const passwordHash = await hashPassword(password);
-
-    const { user, business } = await authRepository.createUserWithBusiness(
-      { email, passwordHash, firstName, lastName },
-      businessName
-    );
-
-    // Automatically assign free subscription to new businesses
-    try {
-      const freePlan = await subscriptionRepository.getFreePlan();
-      if (freePlan) {
-        const now = new Date();
-        const endDate = new Date(now);
-        endDate.setFullYear(endDate.getFullYear() + 100); // Free plan valid for 100 years
-
-        await subscriptionRepository.createSubscription({
-          businessId: business.id,
-          planId: freePlan.id,
-          status: "ACTIVE",
-          startDate: now,
-          endDate: endDate,
-        });
-      }
-    } catch (error) {
-      // Log error but don't fail signup if subscription creation fails
-      console.error("Failed to create free subscription:", error);
-    }
-
-    const payload: IJWTPayload = {
-      userId: user.id,
-      email: user.email,
-      businessId: business.id,
-      role: "OWNER",
-    };
-
-    const tokens = createTokenPair(payload);
-
-    // WHY: Store hashed refresh token in DB so we can validate + rotate on refresh
-    await authRepository.storeRefreshTokenHash(user.id, hashToken(tokens.refreshToken));
-
-    return {
-      user: {
-        id: user.id,
-        email: user.email,
-        firstName: user.first_name,
-        lastName: user.last_name,
-      },
-      tokens,
-      business: {
-        id: business.id,
-        name: business.name,
-      },
-    };
-  }
-
-  async login(
-    email: string,
-    password: string
-  ): Promise<{
-    user: { id: number; email: string; firstName: string | null; lastName: string | null };
-    tokens: ITokenPair;
-    business: { id: number; name: string };
-  }> {
-    const user = await authRepository.getUserByEmail(email);
-    if (!user) {
-      throw new ApiError(401, "Invalid credentials", {
-        code: ErrorCode.INVALID_CREDENTIALS,
-      });
-    }
-
-    const isPasswordValid = await verifyPassword(password, user.password_hash);
-    if (!isPasswordValid) {
-      throw new ApiError(401, "Invalid credentials", {
-        code: ErrorCode.INVALID_CREDENTIALS,
-      });
-    }
-
-    if (!user.is_active) {
-      throw new ApiError(403, "User account is inactive", {
-        code: ErrorCode.FORBIDDEN,
-      });
-    }
-
-    const businessUser = await authRepository.getUserBusinesses(user.id);
-    if (businessUser.length === 0) {
-      throw new ApiError(403, "User has no associated business", {
-        code: ErrorCode.FORBIDDEN,
-      });
-    }
-
-    const primaryBusinessUser = businessUser[0];
-
-    // Fetch business name to satisfy Swagger AuthResponse schema
-    const business = await authRepository.getBusinessById(primaryBusinessUser.business_id);
-    if (!business) {
-      throw new ApiError(500, "Associated business not found", {
-        code: ErrorCode.NOT_FOUND,
-      });
-    }
-
-    const payload: IJWTPayload = {
-      userId: user.id,
-      email: user.email,
-      businessId: primaryBusinessUser.business_id,
-      role: primaryBusinessUser.role as "OWNER" | "STAFF",
-    };
-
-    const tokens = createTokenPair(payload);
-
-    // WHY: Store hashed refresh token in DB — one active token per user
-    await authRepository.storeRefreshTokenHash(user.id, hashToken(tokens.refreshToken));
-
-    return {
-      user: {
-        id: user.id,
-        email: user.email,
-        firstName: user.first_name,
-        lastName: user.last_name,
-      },
-      tokens,
-      business: {
-        id: business.id,
-        name: business.name,
-      },
-    };
-  }
-
   /**
    * Rotate a refresh token: validate the old token against DB, issue a new pair,
    * and store the new refresh token hash. The old token is implicitly invalidated
@@ -199,6 +56,315 @@ export class AuthService {
    */
   async logout(userId: number): Promise<void> {
     await authRepository.clearRefreshTokenHash(userId);
+  }
+
+  async getBusinessById(businessId: number) {
+    return authRepository.getBusinessById(businessId);
+  }
+
+  /**
+   * Request OTP for signup
+   */
+  async requestSignupOtp(
+    email: string,
+    _password: string,
+    firstName: string | undefined,
+    _lastName: string | undefined,
+    _businessName: string,
+    expiresInMinutes: number = 10
+  ): Promise<{ email: string; expiresIn: number }> {
+    const existingUser = await authRepository.getUserByEmail(email);
+    if (existingUser) {
+      throw new ApiError(409, "User already exists", {
+        code: ErrorCode.CONFLICT,
+      });
+    }
+
+    const otp = otpService.generateOtp();
+    const expiresAt = otpService.getOtpExpiry(expiresInMinutes);
+
+    await authRepository.storeOtp(email, otp, "SIGNUP", expiresAt);
+
+    // Send OTP email
+    await emailService.sendOtpEmail({
+      email,
+      otp,
+      firstName,
+      expiresInMinutes,
+    });
+
+    return {
+      email,
+      expiresIn: expiresInMinutes * 60 * 1000,
+    };
+  }
+
+  /**
+   * Verify OTP and complete signup
+   */
+  async verifySignupOtp(
+    email: string,
+    otp: string,
+    password: string,
+    firstName: string | undefined,
+    lastName: string | undefined,
+    businessName: string
+  ): Promise<{
+    user: { id: number; email: string; firstName: string | null; lastName: string | null };
+    tokens: ITokenPair;
+    business: { id: number; name: string; organizationCode: string };
+  }> {
+    // Verify OTP
+    const otpRecord = await authRepository.getValidOtp(email, "SIGNUP");
+    if (!otpRecord) {
+      throw new ApiError(400, "OTP not found or expired", {
+        code: ErrorCode.INVALID_OTP,
+      });
+    }
+
+    if (otpService.isExpired(otpRecord.expires_at)) {
+      await authRepository.clearOtp(email, "SIGNUP");
+      throw new ApiError(400, "OTP has expired", {
+        code: ErrorCode.INVALID_OTP,
+      });
+    }
+
+    if (otpRecord.otp !== otp) {
+      throw new ApiError(400, "Invalid OTP", {
+        code: ErrorCode.INVALID_OTP,
+      });
+    }
+
+    // OTP is valid, clear it
+    await authRepository.clearOtp(email, "SIGNUP");
+
+    // Check if user already exists (race condition check)
+    const existingUser = await authRepository.getUserByEmail(email);
+    if (existingUser) {
+      throw new ApiError(409, "User already exists", {
+        code: ErrorCode.CONFLICT,
+      });
+    }
+
+    // Create user and business
+    const passwordHash = await hashPassword(password);
+    const { user, business } = await authRepository.createUserWithBusiness(
+      { email, passwordHash, firstName, lastName },
+      businessName
+    );
+
+    // Mark email as verified
+    await authRepository.markEmailVerified(user.id);
+
+    // Automatically assign free subscription to new businesses
+    try {
+      const freePlan = await subscriptionRepository.getFreePlan();
+      if (freePlan) {
+        const now = new Date();
+        const endDate = new Date(now);
+        endDate.setFullYear(endDate.getFullYear() + 100); // Free plan valid for 100 years
+
+        await subscriptionRepository.createSubscription({
+          businessId: business.id,
+          planId: freePlan.id,
+          status: "ACTIVE",
+          startDate: now,
+          endDate: endDate,
+        });
+      }
+    } catch (error) {
+      // Log error but don't fail signup if subscription creation fails
+      console.error("Failed to create free subscription:", error);
+    }
+
+    // Create JWT tokens
+    const payload: IJWTPayload = {
+      userId: user.id,
+      email: user.email,
+      businessId: business.id,
+      role: "OWNER",
+    };
+    const tokens = createTokenPair(payload);
+
+    // Store hashed refresh token
+    await authRepository.storeRefreshTokenHash(user.id, hashToken(tokens.refreshToken));
+
+    // Send welcome email
+    await emailService.sendWelcomeEmail({
+      email: user.email,
+      firstName: user.first_name || undefined,
+      businessName: business.name,
+      organizationCode: business.organization_code,
+    });
+
+    return {
+      user: {
+        id: user.id,
+        email: user.email,
+        firstName: user.first_name,
+        lastName: user.last_name,
+      },
+      tokens,
+      business: {
+        id: business.id,
+        name: business.name,
+        organizationCode: business.organization_code,
+      },
+    };
+  }
+
+  /**
+   * Request OTP for login
+   */
+  async requestLoginOtp(
+    email: string,
+    password: string,
+    organizationCode: string,
+    expiresInMinutes: number = 10
+  ): Promise<{ email: string; expiresIn: number }> {
+    // Verify organization code exists and get business
+    const business = await authRepository.getBusinessByOrgCode(organizationCode);
+    if (!business) {
+      throw new ApiError(404, "Organization not found", {
+        code: ErrorCode.NOT_FOUND,
+      });
+    }
+
+    // Verify user exists
+    const user = await authRepository.getUserByEmail(email);
+    if (!user) {
+      throw new ApiError(401, "Invalid credentials", {
+        code: ErrorCode.INVALID_CREDENTIALS,
+      });
+    }
+
+    const isPasswordValid = await verifyPassword(password, user.password_hash);
+    if (!isPasswordValid) {
+      throw new ApiError(401, "Invalid credentials", {
+        code: ErrorCode.INVALID_CREDENTIALS,
+      });
+    }
+
+    if (!user.is_active) {
+      throw new ApiError(403, "User account is inactive", {
+        code: ErrorCode.FORBIDDEN,
+      });
+    }
+
+    // Verify user belongs to organization
+    const businessUser = await authRepository.getBusinessUser(business.id, user.id);
+    if (!businessUser) {
+      throw new ApiError(403, "User does not have access to this organization", {
+        code: ErrorCode.FORBIDDEN,
+      });
+    }
+
+    // Generate and store OTP
+    const otp = otpService.generateOtp();
+    const expiresAt = otpService.getOtpExpiry(expiresInMinutes);
+
+    await authRepository.storeOtp(email, otp, "LOGIN", expiresAt, user.id);
+
+    // Send OTP email
+    await emailService.sendOtpEmail({
+      email,
+      otp,
+      firstName: user.first_name || undefined,
+      expiresInMinutes,
+    });
+
+    return {
+      email,
+      expiresIn: expiresInMinutes * 60 * 1000,
+    };
+  }
+
+  /**
+   * Verify OTP and complete login
+   */
+  async verifyLoginOtp(
+    email: string,
+    otp: string,
+    organizationCode: string
+  ): Promise<{
+    user: { id: number; email: string; firstName: string | null; lastName: string | null };
+    tokens: ITokenPair;
+    business: { id: number; name: string; organizationCode: string };
+  }> {
+    // Verify OTP
+    const otpRecord = await authRepository.getValidOtp(email, "LOGIN");
+    if (!otpRecord) {
+      throw new ApiError(400, "OTP not found or expired", {
+        code: ErrorCode.INVALID_OTP,
+      });
+    }
+
+    if (otpService.isExpired(otpRecord.expires_at)) {
+      await authRepository.clearOtp(email, "LOGIN");
+      throw new ApiError(400, "OTP has expired", {
+        code: ErrorCode.INVALID_OTP,
+      });
+    }
+
+    if (otpRecord.otp !== otp) {
+      throw new ApiError(400, "Invalid OTP", {
+        code: ErrorCode.INVALID_OTP,
+      });
+    }
+
+    // Get user and verify
+    const user = await authRepository.getUserByEmail(email);
+    if (!user || !user.is_active) {
+      throw new ApiError(401, "Invalid credentials", {
+        code: ErrorCode.INVALID_CREDENTIALS,
+      });
+    }
+
+    // Clear OTP after successful verification
+    await authRepository.clearOtp(email, "LOGIN");
+
+    // Get business
+    const business = await authRepository.getBusinessByOrgCode(organizationCode);
+    if (!business) {
+      throw new ApiError(404, "Organization not found", {
+        code: ErrorCode.NOT_FOUND,
+      });
+    }
+
+    // Verify user has access to business
+    const businessUser = await authRepository.getBusinessUser(business.id, user.id);
+    if (!businessUser) {
+      throw new ApiError(403, "User does not have access to this organization", {
+        code: ErrorCode.FORBIDDEN,
+      });
+    }
+
+    // Create JWT tokens
+    const payload: IJWTPayload = {
+      userId: user.id,
+      email: user.email,
+      businessId: business.id,
+      role: businessUser.role as "OWNER" | "STAFF",
+    };
+    const tokens = createTokenPair(payload);
+
+    // Store hashed refresh token
+    await authRepository.storeRefreshTokenHash(user.id, hashToken(tokens.refreshToken));
+
+    return {
+      user: {
+        id: user.id,
+        email: user.email,
+        firstName: user.first_name,
+        lastName: user.last_name,
+      },
+      tokens,
+      business: {
+        id: business.id,
+        name: business.name,
+        organizationCode: business.organization_code,
+      },
+    };
   }
 }
 
