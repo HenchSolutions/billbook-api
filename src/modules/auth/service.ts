@@ -63,7 +63,9 @@ export class AuthService {
   }
 
   /**
-   * Request OTP for signup
+   * Request OTP for signup.
+   * Sends email first; only stores OTP if delivery succeeds.
+   * WHY: If the email is invalid/undeliverable, we don't store an OTP or claim "OTP sent".
    */
   async requestSignupOtp(
     email: string,
@@ -83,15 +85,24 @@ export class AuthService {
     const otp = otpService.generateOtp();
     const expiresAt = otpService.getOtpExpiry(expiresInMinutes);
 
-    await authRepository.storeOtp(email, otp, "SIGNUP", expiresAt);
+    try {
+      await emailService.sendOtpEmail({
+        email,
+        otp,
+        firstName,
+        expiresInMinutes,
+      });
+    } catch {
+      throw new ApiError(
+        400,
+        "We couldn't send the verification code to this email. Please check the address and try again.",
+        {
+          code: ErrorCode.BAD_REQUEST,
+        }
+      );
+    }
 
-    // Send OTP email
-    await emailService.sendOtpEmail({
-      email,
-      otp,
-      firstName,
-      expiresInMinutes,
-    });
+    await authRepository.storeOtp(email, otp, "SIGNUP", expiresAt);
 
     return {
       email,
@@ -259,19 +270,29 @@ export class AuthService {
       });
     }
 
-    // Generate and store OTP
+    // Generate OTP and try to send first; only store if delivery succeeds.
+    // WHY: If the email is invalid/undeliverable, we don't store an OTP or claim "OTP sent".
     const otp = otpService.generateOtp();
     const expiresAt = otpService.getOtpExpiry(expiresInMinutes);
 
-    await authRepository.storeOtp(email, otp, "LOGIN", expiresAt, user.id);
+    try {
+      await emailService.sendOtpEmail({
+        email,
+        otp,
+        firstName: user.first_name || undefined,
+        expiresInMinutes,
+      });
+    } catch {
+      throw new ApiError(
+        400,
+        "We couldn't send the verification code to this email. Please check the address and try again.",
+        {
+          code: ErrorCode.BAD_REQUEST,
+        }
+      );
+    }
 
-    // Send OTP email
-    await emailService.sendOtpEmail({
-      email,
-      otp,
-      firstName: user.first_name || undefined,
-      expiresInMinutes,
-    });
+    await authRepository.storeOtp(email, otp, "LOGIN", expiresAt, user.id);
 
     return {
       email,
