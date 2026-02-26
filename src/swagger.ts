@@ -186,10 +186,27 @@ const swaggerDefinition = {
       CurrentUser: {
         type: "object" as const,
         properties: {
-          userId: { type: "integer" as const },
-          email: { type: "string" as const },
-          organizationCode: { type: "string" as const, example: "ABC123" },
-          role: { type: "string" as const, enum: ["OWNER", "STAFF"] },
+          user: {
+            type: "object" as const,
+            properties: {
+              id: { type: "integer" as const },
+              email: { type: "string" as const },
+              firstName: { type: "string" as const, nullable: true },
+              lastName: { type: "string" as const, nullable: true },
+              role: { type: "string" as const, enum: ["OWNER", "STAFF"] },
+            },
+          },
+          business: {
+            type: "object" as const,
+            properties: {
+              id: { type: "integer" as const },
+              name: { type: "string" as const },
+              organizationCode: { type: "string" as const, example: "ABC123" },
+              signatureUrl: { type: "string" as const, nullable: true },
+              logoUrl: { type: "string" as const, nullable: true },
+              email: { type: "string" as const, nullable: true },
+            },
+          },
         },
       },
       BusinessProfile: {
@@ -237,6 +254,7 @@ const swaggerDefinition = {
             },
           },
           signatureUrl: { type: "string" as const, nullable: true, format: "uri" },
+          logoUrl: { type: "string" as const, nullable: true, format: "uri" },
           address: { type: "string" as const, nullable: true },
           postalCode: { type: "string" as const, nullable: true },
           email: { type: "string" as const, nullable: true, format: "email" },
@@ -281,6 +299,7 @@ const swaggerDefinition = {
             },
           },
           signatureUrl: { type: "string" as const, nullable: true, format: "uri" },
+          logoUrl: { type: "string" as const, nullable: true, format: "uri" },
           address: { type: "string" as const, nullable: true },
           postalCode: { type: "string" as const, nullable: true },
           email: { type: "string" as const, format: "email", nullable: true },

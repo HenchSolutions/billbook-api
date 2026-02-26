@@ -34,6 +34,7 @@ export interface BusinessProfileResponseDto {
   financialYearStart: number;
   extraDetails: Array<{ key: string; value: string }> | null;
   signatureUrl: string | null;
+  logoUrl: string | null;
   // Legacy fields
   address: string | null;
   postalCode: string | null;
@@ -146,6 +147,7 @@ export function toBusinessProfileResponseDto(business: BusinessRow): BusinessPro
     financialYearStart: business.financial_year_start,
     extraDetails,
     signatureUrl: business.signature_url ?? null,
+    logoUrl: business.logo_url ?? null,
     // Legacy fields
     address: business.address,
     postalCode: business.postal_code,

@@ -43,6 +43,7 @@ export const businesses = pgTable(
     financial_year_start: integer("financial_year_start").default(4).notNull(),
     extra_details: text("extra_details").default("[]"),
     signature_url: text("signature_url"),
+    logo_url: text("logo_url"),
     email: varchar("email", { length: 255 }),
     address: text("address"),
     tax_type: varchar("tax_type", { length: 20 }).default("GST").notNull(),

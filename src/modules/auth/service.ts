@@ -62,6 +62,10 @@ export class AuthService {
     return authRepository.getBusinessById(businessId);
   }
 
+  async getUserById(userId: number) {
+    return authRepository.getUserById(userId);
+  }
+
   /**
    * Request OTP for signup.
    * Sends email first; only stores OTP if delivery succeeds.

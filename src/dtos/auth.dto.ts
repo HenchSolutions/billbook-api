@@ -1,9 +1,20 @@
 // Auth DTOs
 export interface CurrentUserResponseDto {
-  userId: number;
-  email: string;
-  organizationCode: string;
-  role: "OWNER" | "STAFF";
+  user: {
+    id: number;
+    email: string;
+    firstName: string | null;
+    lastName: string | null;
+    role: "OWNER" | "STAFF";
+  };
+  business: {
+    id: number;
+    name: string;
+    organizationCode: string;
+    signatureUrl: string | null;
+    logoUrl: string | null;
+    email: string | null;
+  };
 }
 
 export interface RequestOtpResponseDto {

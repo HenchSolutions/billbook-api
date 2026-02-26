@@ -35,6 +35,7 @@ export class BusinessService {
       financial_year_start: updates.financialYearStart ?? business.financial_year_start,
       extra_details: extraDetailsJson ?? business.extra_details,
       signature_url: updates.signatureUrl ?? business.signature_url,
+      logo_url: updates.logoUrl ?? business.logo_url,
       // Legacy fields
       address: updates.address ?? business.address,
       postal_code: updates.postalCode ?? business.postal_code,

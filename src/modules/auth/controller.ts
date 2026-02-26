@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { ApiError } from "../../constants/index.js";
 import {
   CurrentUserResponseDto,
   RequestOtpResponseDto,
@@ -150,13 +151,32 @@ export class AuthController {
   }
 
   async getCurrentUser(req: Request, res: Response) {
-    const user = getUser(req);
-    const business = await authService.getBusinessById(user.businessId);
+    const payload = getUser(req);
+    const [userRow, business] = await Promise.all([
+      authService.getUserById(payload.userId),
+      authService.getBusinessById(payload.businessId),
+    ]);
+
+    if (!userRow || !business) {
+      throw new ApiError(404, "User or business not found");
+    }
+
     const response: CurrentUserResponseDto = {
-      userId: user.userId,
-      email: user.email,
-      organizationCode: business?.organization_code || "",
-      role: user.role,
+      user: {
+        id: userRow.id,
+        email: userRow.email,
+        firstName: userRow.first_name ?? null,
+        lastName: userRow.last_name ?? null,
+        role: payload.role,
+      },
+      business: {
+        id: business.id,
+        name: business.name,
+        organizationCode: business.organization_code,
+        signatureUrl: business.signature_url ?? null,
+        logoUrl: business.logo_url ?? null,
+        email: business.email ?? null,
+      },
     };
 
     return ResponseHelper.success(res, response, "Current user retrieved");

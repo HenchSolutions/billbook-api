@@ -84,7 +84,7 @@ router.post(
 
 /**
  * GET /auth/me
- * @returns { userId, email, businessId, role }
+ * @returns { user: { id, email, firstName, lastName, role }, business: { id, name, organizationCode, signatureUrl, logoUrl, email } }
  */
 router.get(
   "/me",
