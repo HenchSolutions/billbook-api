@@ -110,9 +110,6 @@ export const BusinessProfileSchema = z.object({
     .nullable(),
   signatureUrl: z.string().url("Invalid signature URL").optional().nullable(),
   logoUrl: z.string().url("Invalid logo URL").optional().nullable(),
-  // Legacy fields - kept for backward compatibility
-  address: z.string().optional().nullable(),
-  postalCode: z.string().optional().nullable(),
   email: z.string().email().optional().nullable(),
   taxType: z.enum(["GST", "NON_GST"]).default("GST"),
 });

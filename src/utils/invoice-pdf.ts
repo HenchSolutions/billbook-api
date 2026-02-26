@@ -3,8 +3,7 @@ import { Document, Page, Text, View, StyleSheet, pdf, Font, Image } from "@react
 import React from "react";
 
 /**
- * Builds formatted address from structured fields.
- * Falls back to legacy address field if structured fields are not available.
+ * Builds formatted address from structured fields (street, area, city, state, pincode).
  */
 function buildFormattedAddress(business: {
   street?: string | null;
@@ -13,24 +12,15 @@ function buildFormattedAddress(business: {
   state?: string | null;
   pincode?: string | null;
   country?: string | null;
-  address?: string | null;
 }): string {
-  // If we have structured fields, use them
   const parts: string[] = [];
-
   if (business.street) parts.push(business.street);
   if (business.area) parts.push(business.area);
   if (business.city) parts.push(business.city);
   if (business.state) parts.push(business.state);
   if (business.pincode) parts.push(business.pincode);
   if (business.country && business.country !== "India") parts.push(business.country);
-
-  if (parts.length > 0) {
-    return parts.join(", ");
-  }
-
-  // Fallback to legacy address field
-  return business.address || "";
+  return parts.length > 0 ? parts.join(", ") : "";
 }
 
 interface InvoicePdfBusiness {
@@ -38,7 +28,6 @@ interface InvoicePdfBusiness {
   gstin?: string | null;
   email?: string | null;
   phone?: string | null;
-  // New structured address fields
   street?: string | null;
   area?: string | null;
   city?: string | null;
@@ -46,9 +35,6 @@ interface InvoicePdfBusiness {
   pincode?: string | null;
   country?: string | null;
   signatureUrl?: string | null;
-  // Legacy field (fallback)
-  address?: string | null;
-  postalCode?: string | null;
 }
 
 interface InvoicePdfParty {

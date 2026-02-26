@@ -36,9 +36,6 @@ export class BusinessService {
       extra_details: extraDetailsJson ?? business.extra_details,
       signature_url: updates.signatureUrl ?? business.signature_url,
       logo_url: updates.logoUrl ?? business.logo_url,
-      // Legacy fields
-      address: updates.address ?? business.address,
-      postal_code: updates.postalCode ?? business.postal_code,
       email: updates.email ?? business.email,
       tax_type: updates.taxType ?? business.tax_type,
       updated_at: new Date(),

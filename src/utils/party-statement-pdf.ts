@@ -4,8 +4,7 @@ import { Document, Font, Page, StyleSheet, Text, View, pdf } from "@react-pdf/re
 import React from "react";
 
 /**
- * Builds formatted address from structured fields.
- * Falls back to legacy address field if structured fields are not available.
+ * Builds formatted address from structured fields (street, area, city, state, pincode).
  */
 function buildFormattedAddress(entity: {
   street?: string | null;
@@ -14,23 +13,15 @@ function buildFormattedAddress(entity: {
   state?: string | null;
   pincode?: string | null;
   country?: string | null;
-  address?: string | null;
 }): string {
   const parts: string[] = [];
-
   if (entity.street) parts.push(entity.street);
   if (entity.area) parts.push(entity.area);
   if (entity.city) parts.push(entity.city);
   if (entity.state) parts.push(entity.state);
   if (entity.pincode) parts.push(entity.pincode);
   if (entity.country && entity.country !== "India") parts.push(entity.country);
-
-  if (parts.length > 0) {
-    return parts.join(", ");
-  }
-
-  // Fallback to legacy address field
-  return entity.address || "";
+  return parts.length > 0 ? parts.join(", ") : "";
 }
 
 interface StatementPdfBusiness {
@@ -38,16 +29,12 @@ interface StatementPdfBusiness {
   gstin?: string | null;
   email?: string | null;
   phone?: string | null;
-  // New structured address fields
   street?: string | null;
   area?: string | null;
   city?: string | null;
   state?: string | null;
   pincode?: string | null;
   country?: string | null;
-  // Legacy field (fallback)
-  address?: string | null;
-  postalCode?: string | null;
 }
 
 interface StatementPdfParty {

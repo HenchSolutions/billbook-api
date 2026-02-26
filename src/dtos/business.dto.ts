@@ -35,9 +35,6 @@ export interface BusinessProfileResponseDto {
   extraDetails: Array<{ key: string; value: string }> | null;
   signatureUrl: string | null;
   logoUrl: string | null;
-  // Legacy fields
-  address: string | null;
-  postalCode: string | null;
   email: string | null;
   taxType: string;
   isActive: boolean;
@@ -148,9 +145,6 @@ export function toBusinessProfileResponseDto(business: BusinessRow): BusinessPro
     extraDetails,
     signatureUrl: business.signature_url ?? null,
     logoUrl: business.logo_url ?? null,
-    // Legacy fields
-    address: business.address,
-    postalCode: business.postal_code,
     email: business.email,
     taxType: business.tax_type,
     isActive: business.is_active,

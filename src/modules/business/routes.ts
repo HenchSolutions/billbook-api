@@ -10,7 +10,7 @@ router.use(authenticateUser, enforceBusinessScope);
 
 /**
  * GET /business/profile
- * @returns { id, name, gstin, pan, address, city, state, postalCode, phone, email, taxType, financialYearStart, isActive, createdAt, updatedAt }
+ * @returns { id, name, gstin, pan, street, area, city, state, pincode, phone, email, taxType, financialYearStart, signatureUrl, logoUrl, isActive, createdAt, updatedAt }
  */
 router.get(
   "/profile",
@@ -19,7 +19,7 @@ router.get(
 
 /**
  * PUT /business/profile
- * @body { name, gstin?, pan?, address?, city?, state?, postalCode?, phone?, email?, taxType, financialYearStart }
+ * @body { name, gstin?, pan?, street?, area?, city?, state?, pincode?, phone?, email?, taxType?, financialYearStart?, signatureUrl?, logoUrl?, ... }
  * @returns { ...updated business profile }
  */
 router.put(
