@@ -2,7 +2,7 @@
 // WHY: All money/tax fields are strings — Rule 1 requires money to leave the API as strings.
 
 export interface GSTMonthlyBreakdownDto {
-  month: unknown;
+  month: string;
   cgst: string;
   sgst: string;
   igst: string;

@@ -11,7 +11,7 @@ router.use(authenticateUser, enforceBusinessScope);
 
 /**
  * POST /invoices
- * @body { partyId, invoiceDate, dueDate?, items: [{ productId, quantity, unitPrice, discountPercent? }], discountAmount?, discountPercent?, notes? }
+ * @body { partyId, invoiceDate, dueDate?, items: [{ itemId, quantity, unitPrice, discountPercent? }], discountAmount?, discountPercent?, notes? }
  * @returns { id, invoiceNumber, status, partyId, invoiceDate, items, totalAmount, cgstAmount, sgstAmount, igstAmount, createdAt }
  */
 router.post(

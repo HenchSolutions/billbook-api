@@ -1,85 +1,104 @@
 import { Request, Response } from "express";
 import {
-  toProductResponseDto,
-  toProductDetailResponseDto,
+  toCategoryResponseDto,
+  toItemResponseDto,
+  toItemDetailResponseDto,
   toStockMovementResponseDto,
+  toStockEntryResponseDto,
 } from "../../dtos/index.js";
 import { getBusinessId, getUserId, getUser } from "../../utils/request.helpers.js";
 import { ResponseHelper } from "../../utils/response.helper.js";
-import { ProductSchema, StockAdjustmentSchema } from "../../utils/validation.js";
+import {
+  CategorySchema,
+  ItemSchema,
+  StockAdjustmentSchema,
+  StockEntrySchema,
+} from "../../utils/validation.js";
 import { inventoryService } from "./service.js";
 
 export class InventoryController {
-  async createProduct(req: Request, res: Response) {
-    const validated = ProductSchema.parse(req.body);
-
-    const product = await inventoryService.createProduct(
+  async createItem(req: Request, res: Response) {
+    const validated = ItemSchema.parse(req.body);
+    const item = await inventoryService.createItem(
       getBusinessId(req),
       getUserId(req),
       validated,
       getUser(req).role
     );
-
-    return ResponseHelper.created(
-      res,
-      toProductResponseDto(product),
-      "Product created successfully"
-    );
+    return ResponseHelper.created(res, toItemResponseDto(item), "Item created successfully");
   }
 
-  async getProduct(req: Request, res: Response) {
-    const { productId } = req.params;
-    const result = await inventoryService.getProduct(parseInt(productId), getBusinessId(req));
+  async getItem(req: Request, res: Response) {
+    const { itemId } = req.params;
+    const result = await inventoryService.getItem(parseInt(itemId), getBusinessId(req));
     return ResponseHelper.success(
       res,
-      toProductDetailResponseDto(result.product, result.currentStock),
-      "Product retrieved successfully"
+      toItemDetailResponseDto(result.item, result.currentStock, result.categoryName),
+      "Item retrieved successfully"
     );
   }
 
-  async listProducts(req: Request, res: Response) {
-    const products = await inventoryService.listProducts(getBusinessId(req));
+  async listItems(req: Request, res: Response) {
+    const businessId = getBusinessId(req);
+    const categoryId =
+      req.query.categoryId != null ? parseInt(String(req.query.categoryId)) : undefined;
+    const search = typeof req.query.search === "string" ? req.query.search : undefined;
+    const limit = req.query.limit != null ? parseInt(String(req.query.limit)) : undefined;
+    const offset = req.query.offset != null ? parseInt(String(req.query.offset)) : undefined;
+    const { items: rows, total } = await inventoryService.listItems(businessId, {
+      categoryId,
+      search,
+      limit,
+      offset,
+    });
+    const items = rows.map((row) =>
+      toItemResponseDto(
+        row,
+        "categoryName" in row ? (row as { categoryName: string | null }).categoryName : null
+      )
+    );
     return ResponseHelper.success(
       res,
-      { products: products.map(toProductResponseDto), count: products.length },
-      "Products retrieved successfully"
+      { items, count: items.length, total },
+      "Items retrieved successfully"
     );
   }
 
-  async updateProduct(req: Request, res: Response) {
-    const { productId } = req.params;
-    const validated = ProductSchema.partial().parse(req.body);
-    const updated = await inventoryService.updateProduct(
-      parseInt(productId),
+  async updateItem(req: Request, res: Response) {
+    const { itemId } = req.params;
+    const validated = ItemSchema.partial().parse(req.body);
+    const updated = await inventoryService.updateItem(
+      parseInt(itemId),
       getBusinessId(req),
       validated,
       getUserId(req),
       getUser(req).role
     );
-    return ResponseHelper.success(
-      res,
-      toProductResponseDto(updated),
-      "Product updated successfully"
-    );
+    return ResponseHelper.success(res, toItemResponseDto(updated), "Item updated successfully");
   }
 
-  async deleteProduct(req: Request, res: Response) {
-    const { productId } = req.params;
-    const deleted = await inventoryService.deleteProduct(
-      parseInt(productId),
+  async deleteItem(req: Request, res: Response) {
+    const { itemId } = req.params;
+    const deleted = await inventoryService.deleteItem(
+      parseInt(itemId),
       getBusinessId(req),
       getUserId(req),
       getUser(req).role
     );
-    return ResponseHelper.success(
-      res,
-      toProductResponseDto(deleted),
-      "Product deleted successfully"
-    );
+    return ResponseHelper.success(res, toItemResponseDto(deleted), "Item deleted successfully");
   }
 
   async getStockReport(req: Request, res: Response) {
-    const stock = await inventoryService.getStockReport(getBusinessId(req));
+    const rows = await inventoryService.getStockReport(getBusinessId(req));
+    const stock = rows.map((r) => ({
+      itemId: r.id,
+      itemName: r.name,
+      unit: r.unit,
+      quantityPurchased: r.quantityPurchased,
+      quantityAdjusted: r.quantityAdjusted,
+      quantitySold: r.quantitySold,
+      actualQuantity: r.actualQuantity,
+    }));
     return ResponseHelper.success(
       res,
       { stock, count: stock.length },
@@ -88,19 +107,16 @@ export class InventoryController {
   }
 
   async adjustStock(req: Request, res: Response) {
-    const { productId } = req.params;
+    const { itemId } = req.params;
     const validated = StockAdjustmentSchema.parse(req.body);
-    const user = getUser(req);
-
     const adjustment = await inventoryService.adjustStock(
       getBusinessId(req),
-      parseInt(productId),
+      parseInt(itemId),
       validated.quantity,
       getUserId(req),
       validated.reason,
-      user.role
+      getUser(req).role
     );
-
     return ResponseHelper.created(
       res,
       toStockMovementResponseDto(adjustment),
@@ -109,12 +125,125 @@ export class InventoryController {
   }
 
   async getStockLedger(req: Request, res: Response) {
-    const { productId } = req.params;
-    const ledger = await inventoryService.getStockLedger(parseInt(productId), getBusinessId(req));
+    const { itemId } = req.params;
+    const ledger = await inventoryService.getStockLedger(parseInt(itemId), getBusinessId(req));
     return ResponseHelper.success(
       res,
       { ledger: ledger.map(toStockMovementResponseDto), count: ledger.length },
       "Stock ledger retrieved successfully"
+    );
+  }
+
+  async createStockEntry(req: Request, res: Response) {
+    const validated = StockEntrySchema.parse(req.body);
+    const entry = await inventoryService.createStockEntry(
+      getBusinessId(req),
+      getUserId(req),
+      validated,
+      getUser(req).role
+    );
+    return ResponseHelper.created(
+      res,
+      toStockEntryResponseDto(entry),
+      "Stock entry created successfully"
+    );
+  }
+
+  async getStockEntry(req: Request, res: Response) {
+    const { entryId } = req.params;
+    const entry = await inventoryService.getStockEntry(parseInt(entryId), getBusinessId(req));
+    return ResponseHelper.success(
+      res,
+      toStockEntryResponseDto(entry),
+      "Stock entry retrieved successfully"
+    );
+  }
+
+  async listStockEntriesByItem(req: Request, res: Response) {
+    const { itemId } = req.params;
+    const entries = await inventoryService.listStockEntriesByItem(
+      parseInt(itemId),
+      getBusinessId(req)
+    );
+    return ResponseHelper.success(
+      res,
+      { entries: entries.map(toStockEntryResponseDto), count: entries.length },
+      "Stock entries retrieved successfully"
+    );
+  }
+
+  async listStockEntries(req: Request, res: Response) {
+    const entries = await inventoryService.listStockEntriesByBusiness(getBusinessId(req));
+    return ResponseHelper.success(
+      res,
+      { entries: entries.map(toStockEntryResponseDto), count: entries.length },
+      "Stock entries retrieved successfully"
+    );
+  }
+
+  async createCategory(req: Request, res: Response) {
+    const validated = CategorySchema.parse(req.body);
+    const category = await inventoryService.createCategory(
+      getBusinessId(req),
+      getUserId(req),
+      validated,
+      getUser(req).role
+    );
+    return ResponseHelper.created(
+      res,
+      toCategoryResponseDto(category),
+      "Category created successfully"
+    );
+  }
+
+  async listCategories(req: Request, res: Response) {
+    const categories = await inventoryService.listCategories(getBusinessId(req));
+    return ResponseHelper.success(
+      res,
+      { categories: categories.map(toCategoryResponseDto), count: categories.length },
+      "Categories retrieved successfully"
+    );
+  }
+
+  async getCategory(req: Request, res: Response) {
+    const { categoryId } = req.params;
+    const category = await inventoryService.getCategory(parseInt(categoryId), getBusinessId(req));
+    return ResponseHelper.success(
+      res,
+      toCategoryResponseDto(category),
+      "Category retrieved successfully"
+    );
+  }
+
+  async updateCategory(req: Request, res: Response) {
+    const { categoryId } = req.params;
+    const validated = CategorySchema.parse(req.body);
+    const updated = await inventoryService.updateCategory(
+      parseInt(categoryId),
+      getBusinessId(req),
+      getUserId(req),
+      validated,
+      getUser(req).role
+    );
+    return ResponseHelper.success(
+      res,
+      toCategoryResponseDto(updated),
+      "Category updated successfully"
+    );
+  }
+
+  async deleteCategory(req: Request, res: Response) {
+    const { categoryId } = req.params;
+    const deleted = await inventoryService.deleteCategory(
+      parseInt(categoryId),
+      getBusinessId(req),
+      getUserId(req),
+      getUser(req).role
+    );
+    return ResponseHelper.success(
+      res,
+      toCategoryResponseDto(deleted),
+      "Category deleted successfully"
     );
   }
 }

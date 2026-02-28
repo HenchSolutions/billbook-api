@@ -5,85 +5,99 @@ import { inventoryController } from "./controller.js";
 
 const router = Router();
 
-// All routes require authentication + business scope verification
 router.use(authenticateUser, enforceBusinessScope);
 
-/**
- * POST /products
- * @body { name, type: STOCK|SERVICE, hsnCode?, sacCode?, unit?, description?, sellingPrice?, purchasePrice?, cgstRate?, sgstRate?, igstRate? }
- * @returns { id, businessId, name, type, unit, sellingPrice, cgstRate, sgstRate, igstRate, createdAt }
- */
+/** POST /items — create item (no stock-related fields) */
 router.post(
   "/",
-  asyncHandler((req, res) => inventoryController.createProduct(req, res))
+  asyncHandler((req, res) => inventoryController.createItem(req, res))
 );
 
-/**
- * GET /products
- * @returns { products: [], count }
- */
+/** GET /items */
 router.get(
   "/",
-  asyncHandler((req, res) => inventoryController.listProducts(req, res))
+  asyncHandler((req, res) => inventoryController.listItems(req, res))
 );
 
-/**
- * GET /products/stock/report
- * @returns { stock: [{ id, name, type, unit, quantity }], count }
- */
+/** GET /items/stock/report — breakdown: quantityPurchased, quantityAdjusted, quantitySold, actualQuantity */
 router.get(
   "/stock/report",
   asyncHandler((req, res) => inventoryController.getStockReport(req, res))
 );
 
-/**
- * GET /products/:productId
- * @returns { id, name, type, unit, sellingPrice, currentStock, cgstRate, sgstRate, igstRate, createdAt }
- */
-router.get(
-  "/:productId",
-  asyncHandler((req, res) => inventoryController.getProduct(req, res))
-);
-
-/**
- * PUT /products/:productId
- * @body { name?, type?, hsnCode?, sacCode?, unit?, description?, sellingPrice?, purchasePrice?, cgstRate?, sgstRate?, igstRate? }
- * @returns { ...updated product }
- */
-router.put(
-  "/:productId",
-  asyncHandler((req, res) => inventoryController.updateProduct(req, res))
-);
-
-/**
- * DELETE /products/:productId
- * @returns { id, isDeleted: true }
- */
-router.delete(
-  "/:productId",
-  authorizeRole("OWNER"),
-  asyncHandler((req, res) => inventoryController.deleteProduct(req, res))
-);
-
-/**
- * POST /products/:productId/adjust-stock
- * OWNER only — stock adjustments are financially sensitive operations.
- * @body { quantity: string (can be negative), reason? }
- * @returns { movementId, quantity, movementType: ADJUSTMENT, createdAt }
- */
+// Categories (before /:itemId)
 router.post(
-  "/:productId/adjust-stock",
+  "/categories",
+  asyncHandler((req, res) => inventoryController.createCategory(req, res))
+);
+router.get(
+  "/categories",
+  asyncHandler((req, res) => inventoryController.listCategories(req, res))
+);
+router.get(
+  "/categories/:categoryId",
+  asyncHandler((req, res) => inventoryController.getCategory(req, res))
+);
+router.put(
+  "/categories/:categoryId",
+  asyncHandler((req, res) => inventoryController.updateCategory(req, res))
+);
+router.delete(
+  "/categories/:categoryId",
+  authorizeRole("OWNER"),
+  asyncHandler((req, res) => inventoryController.deleteCategory(req, res))
+);
+
+// Stock entries (before /:itemId)
+router.post(
+  "/stock-entries",
+  asyncHandler((req, res) => inventoryController.createStockEntry(req, res))
+);
+router.get(
+  "/stock-entries",
+  asyncHandler((req, res) => inventoryController.listStockEntries(req, res))
+);
+router.get(
+  "/stock-entries/:entryId",
+  asyncHandler((req, res) => inventoryController.getStockEntry(req, res))
+);
+
+/** GET /items/:itemId */
+router.get(
+  "/:itemId",
+  asyncHandler((req, res) => inventoryController.getItem(req, res))
+);
+
+/** PUT /items/:itemId */
+router.put(
+  "/:itemId",
+  asyncHandler((req, res) => inventoryController.updateItem(req, res))
+);
+
+/** DELETE /items/:itemId — OWNER only */
+router.delete(
+  "/:itemId",
+  authorizeRole("OWNER"),
+  asyncHandler((req, res) => inventoryController.deleteItem(req, res))
+);
+
+/** POST /items/:itemId/adjust-stock — OWNER only. Body: { quantity, reason } */
+router.post(
+  "/:itemId/adjust-stock",
   authorizeRole("OWNER"),
   asyncHandler((req, res) => inventoryController.adjustStock(req, res))
 );
 
-/**
- * GET /products/:productId/ledger
- * @returns { ledger: [{ id, movementType, quantity, referenceId, createdAt }], count }
- */
+/** GET /items/:itemId/ledger */
 router.get(
-  "/:productId/ledger",
+  "/:itemId/ledger",
   asyncHandler((req, res) => inventoryController.getStockLedger(req, res))
+);
+
+/** GET /items/:itemId/stock-entries */
+router.get(
+  "/:itemId/stock-entries",
+  asyncHandler((req, res) => inventoryController.listStockEntriesByItem(req, res))
 );
 
 export default router;

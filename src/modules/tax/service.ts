@@ -27,7 +27,12 @@ export class TaxService {
     const gstData = await taxRepository.getGSTSummary(businessId, start, end);
 
     const monthlyBreakdown: GSTMonthlyBreakdownDto[] = gstData.map((row) => ({
-      month: row.month,
+      month:
+        typeof row.month === "string"
+          ? row.month
+          : row.month instanceof Date
+            ? row.month.toISOString().slice(0, 7)
+            : String(row.month),
       cgst: toMoneyString(row.cgst as string | null),
       sgst: toMoneyString(row.sgst as string | null),
       igst: toMoneyString(row.igst as string | null),

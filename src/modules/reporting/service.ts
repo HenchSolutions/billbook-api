@@ -2,7 +2,7 @@ import { ApiError, ErrorCode } from "../../constants/index.js";
 import type {
   SalesReportResponseDto,
   PartyOutstandingReportResponseDto,
-  ProductSalesReportResponseDto,
+  ItemSalesReportResponseDto,
 } from "../../dtos/index.js";
 import { moneySubtract, moneySum, moneyCompare, toMoneyString } from "../../utils/money.js";
 import { partyLedgerService } from "../parties/ledger.service.js";
@@ -94,11 +94,11 @@ export class ReportingService {
     };
   }
 
-  async getProductSalesReport(
+  async getItemSalesReport(
     businessId: number,
     startDate: string,
     endDate: string
-  ): Promise<ProductSalesReportResponseDto> {
+  ): Promise<ItemSalesReportResponseDto> {
     const start = new Date(startDate);
     const end = new Date(endDate);
 
@@ -108,11 +108,11 @@ export class ReportingService {
       });
     }
 
-    const sales = await reportingRepository.getProductSalesReport(businessId, start, end);
+    const sales = await reportingRepository.getItemSalesReport(businessId, start, end);
 
-    const productItems = sales.map((s) => ({
-      productId: s.productId,
-      productName: s.productName,
+    const itemRows = sales.map((s) => ({
+      itemId: s.itemId,
+      itemName: s.itemName,
       unit: s.unit,
       totalQuantity: toMoneyString(s.totalQuantity as string | null),
       totalAmount: toMoneyString(s.totalAmount as string | null),
@@ -121,11 +121,11 @@ export class ReportingService {
 
     return {
       period: { startDate, endDate },
-      products: productItems,
+      items: itemRows,
       summary: {
-        totalProducts: sales.length,
-        totalQuantity: moneySum(productItems.map((s) => s.totalQuantity)),
-        totalAmount: moneySum(productItems.map((s) => s.totalAmount)),
+        totalItems: sales.length,
+        totalQuantity: moneySum(itemRows.map((s) => s.totalQuantity)),
+        totalAmount: moneySum(itemRows.map((s) => s.totalAmount)),
       },
     };
   }

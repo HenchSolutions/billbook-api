@@ -174,7 +174,7 @@ export class EmailService {
               <div class="grid">
                 <div class="chip">Create invoices in minutes</div>
                 <div class="chip">Track payments and receivables</div>
-                <div class="chip">Manage products & inventory</div>
+                <div class="chip">Manage items & inventory</div>
                 <div class="chip">Export GST-ready reports</div>
               </div>
 

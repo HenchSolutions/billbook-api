@@ -39,13 +39,13 @@ router.get(
 );
 
 /**
- * GET /reports/product-sales
+ * GET /reports/item-sales
  * @query { startDate: YYYY-MM-DD, endDate: YYYY-MM-DD }
- * @returns { period, products: [{ productId, productName, unit, totalQuantity, totalAmount, avgPrice }], summary }
+ * @returns { period, items: [{ itemId, itemName, unit, totalQuantity, totalAmount, avgPrice }], summary }
  */
 router.get(
-  "/product-sales",
-  asyncHandler((req, res) => reportingController.getProductSalesReport(req, res))
+  "/item-sales",
+  asyncHandler((req, res) => reportingController.getItemSalesReport(req, res))
 );
 
 export default router;

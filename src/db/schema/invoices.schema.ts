@@ -12,8 +12,8 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 import { businesses } from "./business.schema.js";
+import { items } from "./items.schema.js";
 import { parties } from "./parties.schema.js";
-import { products } from "./products.schema.js";
 import { users } from "./users.schema.js";
 
 export const invoices = pgTable(
@@ -96,9 +96,9 @@ export const invoiceItems = pgTable(
     invoice_id: integer("invoice_id")
       .notNull()
       .references(() => invoices.id, { onDelete: "cascade" }),
-    product_id: integer("product_id")
+    item_id: integer("item_id")
       .notNull()
-      .references(() => products.id),
+      .references(() => items.id),
     quantity: decimal("quantity", { precision: 15, scale: 2 }).notNull(),
     unit_price: decimal("unit_price", { precision: 15, scale: 2 }).notNull(),
     discount_percent: decimal("discount_percent", { precision: 5, scale: 2 }).default("0"),
@@ -114,7 +114,7 @@ export const invoiceItems = pgTable(
   },
   (table) => ({
     invoiceIdx: index("idx_invoice_items_invoice_id").on(table.invoice_id),
-    productIdx: index("idx_invoice_items_product_id").on(table.product_id),
+    itemIdx: index("idx_invoice_items_item_id").on(table.item_id),
   })
 );
 
@@ -123,9 +123,9 @@ export const invoiceItemsRelations = relations(invoiceItems, ({ one }) => ({
     fields: [invoiceItems.invoice_id],
     references: [invoices.id],
   }),
-  product: one(products, {
-    fields: [invoiceItems.product_id],
-    references: [products.id],
+  item: one(items, {
+    fields: [invoiceItems.item_id],
+    references: [items.id],
   }),
 }));
 

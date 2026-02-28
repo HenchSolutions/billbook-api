@@ -1,6 +1,6 @@
 import { eq, and, gte, lte, sql, desc } from "drizzle-orm";
 import { db } from "../../db/client.js";
-import { invoices, invoiceItems, parties, products } from "../../db/schema/index.js";
+import { invoices, invoiceItems, items, parties } from "../../db/schema/index.js";
 
 export class ReportingRepository {
   async getSalesReport(businessId: number, startDate: Date, endDate: Date, limit: number = 500) {
@@ -31,18 +31,18 @@ export class ReportingRepository {
     return result;
   }
 
-  async getProductSalesReport(businessId: number, startDate: Date, endDate: Date) {
+  async getItemSalesReport(businessId: number, startDate: Date, endDate: Date) {
     const result = await db
       .select({
-        productId: products.id,
-        productName: products.name,
-        unit: products.unit,
+        itemId: items.id,
+        itemName: items.name,
+        unit: items.unit,
         totalQuantity: sql`SUM(CAST(${invoiceItems.quantity} AS numeric))`,
         totalAmount: sql`SUM(CAST(${invoiceItems.line_total} AS numeric))`,
         avgPrice: sql`AVG(CAST(${invoiceItems.unit_price} AS numeric))`,
       })
       .from(invoiceItems)
-      .innerJoin(products, eq(invoiceItems.product_id, products.id))
+      .innerJoin(items, eq(invoiceItems.item_id, items.id))
       .innerJoin(
         invoices,
         and(eq(invoiceItems.invoice_id, invoices.id), eq(invoices.status, "FINAL"))
@@ -55,7 +55,7 @@ export class ReportingRepository {
           lte(invoices.invoice_date, endDate)
         )
       )
-      .groupBy(products.id, products.name, products.unit);
+      .groupBy(items.id, items.name, items.unit);
 
     return result;
   }

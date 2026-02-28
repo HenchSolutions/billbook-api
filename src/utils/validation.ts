@@ -114,21 +114,41 @@ export const BusinessProfileSchema = z.object({
   taxType: z.enum(["GST", "NON_GST"]).default("GST"),
 });
 
-// ========== PRODUCT VALIDATION ==========
-// WHY: sellingPrice/purchasePrice are money — must be STRING to prevent float precision loss.
-// Tax rates are also strings for consistency with DB decimal columns.
-export const ProductSchema = z.object({
-  name: z.string().min(1, "Product name is required"),
+// ========== ITEM MASTER VALIDATION ==========
+export const ItemSchema = z.object({
+  name: z.string().min(1, "Item name is required"),
   type: z.enum(["STOCK", "SERVICE"]),
-  hsnCode: z.string().max(8).optional(),
-  sacCode: z.string().max(6).optional(),
-  unit: z.string().default("nos"),
-  description: z.string().optional(),
-  sellingPrice: positiveMoneyString("sellingPrice").optional(),
-  purchasePrice: positiveMoneyString("purchasePrice").optional(),
+  hsnCode: z.string().max(8).optional().nullable(),
+  sacCode: z.string().max(6).optional().nullable(),
+  categoryId: z.number().int().positive().optional().nullable(),
+  /** Measuring unit: e.g. kg (solid), litre (liquid), nos/pcs (pieces). Quantity in stock and on invoices is always in this unit. */
+  unit: z.string().max(50).default("nos"),
+  description: z.string().optional().nullable(),
+  isTaxable: z.boolean().default(true),
+  taxType: z.enum(["GST", "OTHER"]).default("GST"),
   cgstRate: rateString("cgstRate").default("0"),
   sgstRate: rateString("sgstRate").default("0"),
   igstRate: rateString("igstRate").default("0"),
+  otherTaxName: z.string().max(100).optional().nullable(),
+  otherTaxRate: rateString("otherTaxRate").optional().default("0"),
+});
+
+// ========== CATEGORY VALIDATION ==========
+export const CategorySchema = z.object({
+  name: z.string().min(1, "Category name is required").max(100),
+});
+
+// ========== STOCK ENTRY VALIDATION ==========
+// Quantity is immutable once created; use adjustments for corrections.
+export const StockEntrySchema = z.object({
+  itemId: z.number().int().positive(),
+  purchaseDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be YYYY-MM-DD"),
+  quantity: positiveMoneyString("quantity").refine((v) => parseFloat(v) > 0, {
+    message: "Quantity must be greater than zero",
+  }),
+  sellingPrice: positiveMoneyString("sellingPrice").optional(),
+  purchasePrice: positiveMoneyString("purchasePrice").optional(),
+  supplierId: z.number().int().positive().optional().nullable(),
 });
 
 // ========== PARTY/CUSTOMER VALIDATION ==========
@@ -149,7 +169,7 @@ export const PartySchema = z.object({
 // WHY: quantity, unitPrice, discountPercent are all strings — no transforms to Number.
 // Downstream code uses the money utility for all arithmetic.
 export const InvoiceItemSchema = z.object({
-  productId: z.number().int().positive(),
+  itemId: z.number().int().positive(),
   quantity: positiveMoneyString("quantity"),
   unitPrice: positiveMoneyString("unitPrice"),
   discountPercent: rateString("discountPercent").optional().default("0"),
@@ -191,7 +211,6 @@ export const MarkInvoiceCommunicationSchema = z.object({
 // WHY: Stock adjustments are financially sensitive. Reason is REQUIRED for audit trail.
 // Quantity is bounded to prevent accidental fat-finger entries.
 export const StockAdjustmentSchema = z.object({
-  productId: z.number().int().positive(),
   quantity: moneyString("quantity")
     .refine((v) => parseFloat(v) !== 0, { message: "Adjustment quantity must not be zero" })
     .refine((v) => Math.abs(parseFloat(v)) <= MAX_STOCK_ADJUSTMENT_QUANTITY, {

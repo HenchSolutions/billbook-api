@@ -1,5 +1,5 @@
 export interface ICreateInvoiceItem {
-  productId: number;
+  itemId: number;
   /** String decimal — no transforms applied. All math via money utility. */
   quantity: string;
   unitPrice: string;
@@ -17,7 +17,7 @@ export interface ITaxBreakdown {
 }
 
 export interface IInvoiceLineItem {
-  product: { id: number; name: string; hsn_code: string | null; sac_code: string | null };
+  item: { id: number; name: string; hsn_code: string | null; sac_code: string | null };
   quantity: string;
   unitPrice: string;
   discountPercent: string;

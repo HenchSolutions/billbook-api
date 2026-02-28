@@ -79,7 +79,7 @@ export interface BusinessDashboardResponseDto {
     totalRevenue: number;
     totalPaid: number;
     totalOutstanding: number;
-    totalProducts: number;
+    totalItems: number;
     totalParties: number;
   };
   revenueByMonth: Array<{
@@ -87,9 +87,9 @@ export interface BusinessDashboardResponseDto {
     revenue: number;
     invoiceCount: number;
   }>;
-  topProducts: Array<{
-    productId: number;
-    productName: string;
+  topItems: Array<{
+    itemId: number;
+    itemName: string;
     totalRevenue: number;
     totalQuantity: number;
   }>;

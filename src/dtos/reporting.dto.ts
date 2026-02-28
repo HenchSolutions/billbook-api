@@ -43,20 +43,20 @@ export interface PartyOutstandingReportResponseDto {
   };
 }
 
-export interface ProductSalesItemDto {
-  productId: number;
-  productName: string;
+export interface ItemSalesItemDto {
+  itemId: number;
+  itemName: string;
   unit: string;
   totalQuantity: string;
   totalAmount: string;
   avgPrice: string;
 }
 
-export interface ProductSalesReportResponseDto {
+export interface ItemSalesReportResponseDto {
   period: { startDate: string; endDate: string };
-  products: ProductSalesItemDto[];
+  items: ItemSalesItemDto[];
   summary: {
-    totalProducts: number;
+    totalItems: number;
     totalQuantity: string;
     totalAmount: string;
   };

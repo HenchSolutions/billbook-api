@@ -6,8 +6,8 @@ import {
   businessSettings,
   invoices,
   invoiceItems,
+  items,
   payments,
-  products,
   stockLedger,
 } from "../../db/schema/index.js";
 import {
@@ -35,7 +35,7 @@ import {
 import { getSignedUrl, uploadFile } from "../../utils/storage.js";
 import { auditService } from "../audit/service.js";
 import { businessRepository } from "../business/repository.js";
-import { productRepository } from "../inventory/repository.js";
+import { itemRepository } from "../inventory/repository.js";
 import { partyLedgerService } from "../parties/ledger.service.js";
 import { partyRepository } from "../parties/repository.js";
 import { subscriptionService } from "../subscription/service.js";
@@ -65,7 +65,7 @@ function toUpdatedAtMs(value: unknown): number {
   }
   return Date.now();
 }
-type StockProductRow = { id: number; name: string; type: string };
+type StockItemRow = { id: number; name: string; type: string };
 
 export class InvoiceService {
   /**
@@ -101,15 +101,15 @@ export class InvoiceService {
     lineAmount: string,
     business: { state: string | null },
     party: { state: string | null },
-    product: { cgst_rate: string | null; sgst_rate: string | null; igst_rate: string | null }
+    item: { cgst_rate: string | null; sgst_rate: string | null; igst_rate: string | null }
   ): ITaxBreakdown {
     const businessState = business.state?.trim();
     const partyState = party.state?.trim();
     const isSameState = !!(businessState && partyState && businessState === partyState);
 
     if (isSameState) {
-      const cgstRate = toMoneyString(product.cgst_rate);
-      const sgstRate = toMoneyString(product.sgst_rate);
+      const cgstRate = toMoneyString(item.cgst_rate);
+      const sgstRate = toMoneyString(item.sgst_rate);
       return {
         cgstRate,
         sgstRate,
@@ -119,7 +119,7 @@ export class InvoiceService {
         igstAmount: "0.00",
       };
     } else {
-      const igstRate = toMoneyString(product.igst_rate);
+      const igstRate = toMoneyString(item.igst_rate);
       return {
         cgstRate: "0",
         sgstRate: "0",
@@ -143,55 +143,51 @@ export class InvoiceService {
     }
 
     const itemRows: InvoiceItemRow[] = invoice.items || [];
-    const productIds: number[] = Array.from(new Set(itemRows.map((item) => item.product_id)));
-    const productRows: Array<{
+    const itemIds: number[] = Array.from(new Set(itemRows.map((row) => row.item_id)));
+    const itemMasterRows: Array<{
       id: number;
       name: string;
       hsnCode: string | null;
       sacCode: string | null;
-    }> = productIds.length
+    }> = itemIds.length
       ? ((await db
           .select({
-            id: products.id,
-            name: products.name,
-            hsnCode: products.hsn_code,
-            sacCode: products.sac_code,
+            id: items.id,
+            name: items.name,
+            hsnCode: items.hsn_code,
+            sacCode: items.sac_code,
           })
-          .from(products)
-          .where(
-            and(eq(products.business_id, businessId), inArray(products.id, productIds))
-          )) as Array<{
+          .from(items)
+          .where(and(eq(items.business_id, businessId), inArray(items.id, itemIds)))) as Array<{
           id: number;
           name: string;
           hsnCode: string | null;
           sacCode: string | null;
         }>)
       : [];
-    const productMap = new Map<
+    const itemMap = new Map<
       number,
       { name: string; hsnCode: string | null; sacCode: string | null }
     >(
-      productRows.map((row) => [
+      itemMasterRows.map((row) => [
         row.id,
         { name: row.name, hsnCode: row.hsnCode, sacCode: row.sacCode },
       ])
     );
 
-    const items = itemRows.map((item) => {
-      const cgst = toMoneyString(item.cgst_amount);
-      const sgst = toMoneyString(item.sgst_amount);
-      const igst = toMoneyString(item.igst_amount);
+    const itemsForPdf = itemRows.map((row) => {
+      const cgst = toMoneyString(row.cgst_amount);
+      const sgst = toMoneyString(row.sgst_amount);
+      const igst = toMoneyString(row.igst_amount);
       const taxTotal = moneyAdd(moneyAdd(cgst, sgst), igst);
-
-      const product = productMap.get(item.product_id);
-
+      const master = itemMap.get(row.item_id);
       return {
-        name: product?.name ?? `Product ${item.product_id}`,
-        hsnCode: product?.hsnCode ?? null,
-        sacCode: product?.sacCode ?? null,
-        quantity: item.quantity,
-        unitPrice: item.unit_price,
-        lineTotal: item.line_total,
+        name: master?.name ?? `Item ${row.item_id}`,
+        hsnCode: master?.hsnCode ?? null,
+        sacCode: master?.sacCode ?? null,
+        quantity: row.quantity,
+        unitPrice: row.unit_price,
+        lineTotal: row.line_total,
         taxTotal,
       };
     });
@@ -233,7 +229,7 @@ export class InvoiceService {
         state: party.state,
         postalCode: party.postal_code,
       },
-      items,
+      items: itemsForPdf,
       subTotal: invoice.sub_total,
       discountAmount: invoice.discount_amount,
       discountPercent: invoice.discount_percent,
@@ -358,28 +354,27 @@ export class InvoiceService {
     const lineItems: IInvoiceLineItem[] = [];
 
     for (const item of items) {
-      const product = await productRepository.findById(item.productId);
-      if (!product || product.business_id !== businessId) {
-        throw new ApiError(404, `Product ${item.productId} not found`, {
+      const master = await itemRepository.findById(item.itemId);
+      if (!master || master.business_id !== businessId) {
+        throw new ApiError(404, `Item ${item.itemId} not found`, {
           code: ErrorCode.NOT_FOUND,
         });
       }
 
       const itemDiscountPct = item.discountPercent ?? "0";
-      // lineTotal = quantity * unitPrice * (100 - discountPercent) / 100
       const grossAmount = moneyMultiply(item.unitPrice, item.quantity);
       const discountFraction = moneySubtract("100.00", toMoneyString(itemDiscountPct));
       const lineTotal = moneyPercent(grossAmount, discountFraction);
       const itemDiscountAmount = moneySubtract(grossAmount, lineTotal);
 
-      const tax = this.calculateTax(lineTotal, business, party, product);
+      const tax = this.calculateTax(lineTotal, business, party, master);
 
       lineItems.push({
-        product: {
-          id: product.id,
-          name: product.name,
-          hsn_code: product.hsn_code,
-          sac_code: product.sac_code,
+        item: {
+          id: master.id,
+          name: master.name,
+          hsn_code: master.hsn_code,
+          sac_code: master.sac_code,
         },
         quantity: item.quantity,
         unitPrice: item.unitPrice,
@@ -438,7 +433,7 @@ export class InvoiceService {
       for (const li of lineItems) {
         await tx.insert(invoiceItems).values({
           invoice_id: inv.id,
-          product_id: li.product.id,
+          item_id: li.item.id,
           quantity: li.quantity,
           unit_price: li.unitPrice,
           discount_percent: li.discountPercent,
@@ -654,56 +649,54 @@ export class InvoiceService {
 
     // Use transaction: finalize + stock deduction must be atomic
     const finalized = await invoiceRepository.transaction(async (tx) => {
-      const items: InvoiceItemRow[] = await tx
+      const invoiceItemRows: InvoiceItemRow[] = await tx
         .select()
         .from(invoiceItems)
         .where(eq(invoiceItems.invoice_id, invoiceId));
 
-      const productIds: number[] = Array.from(new Set(items.map((item) => item.product_id)));
-      const productRows: StockProductRow[] = productIds.length
+      const itemIds: number[] = Array.from(new Set(invoiceItemRows.map((row) => row.item_id)));
+      const itemRows: StockItemRow[] = itemIds.length
         ? ((await tx
-            .select({ id: products.id, name: products.name, type: products.type })
-            .from(products)
+            .select({ id: items.id, name: items.name, type: items.type })
+            .from(items)
             .where(
-              and(eq(products.business_id, businessId), inArray(products.id, productIds))
-            )) as StockProductRow[])
+              and(eq(items.business_id, businessId), inArray(items.id, itemIds))
+            )) as StockItemRow[])
         : [];
-      const productMap = new Map<number, StockProductRow>(productRows.map((row) => [row.id, row]));
+      const itemMap = new Map<number, StockItemRow>(itemRows.map((row) => [row.id, row]));
 
       const stockRequirements = new Map<number, string>();
-      for (const item of items) {
-        const product = productMap.get(item.product_id);
-        if (!product) {
-          throw new ApiError(404, `Product ${item.product_id} not found`, {
+      for (const row of invoiceItemRows) {
+        const master = itemMap.get(row.item_id);
+        if (!master) {
+          throw new ApiError(404, `Item ${row.item_id} not found`, {
             code: ErrorCode.NOT_FOUND,
           });
         }
 
-        if (product.type !== "STOCK") {
+        if (master.type !== "STOCK") {
           continue;
         }
 
-        const existing = stockRequirements.get(item.product_id) ?? "0.00";
-        stockRequirements.set(item.product_id, moneyAdd(existing, item.quantity));
+        const existing = stockRequirements.get(row.item_id) ?? "0.00";
+        stockRequirements.set(row.item_id, moneyAdd(existing, row.quantity));
       }
 
-      for (const [productId, required] of stockRequirements) {
+      for (const [itemId, required] of stockRequirements) {
         const availableResult = await tx
           .select({
             totalQuantity: sql`COALESCE(SUM(CAST(${stockLedger.quantity} AS numeric)), 0)`,
           })
           .from(stockLedger)
-          .where(
-            and(eq(stockLedger.product_id, productId), eq(stockLedger.business_id, businessId))
-          );
+          .where(and(eq(stockLedger.item_id, itemId), eq(stockLedger.business_id, businessId)));
 
         const available = toMoneyString(availableResult[0]?.totalQuantity ?? 0);
         if (moneyCompare(available, required) < 0) {
-          const product = productMap.get(productId);
+          const master = itemMap.get(itemId);
           throw new ApiError(409, "Insufficient stock to finalize invoice", {
             code: ErrorCode.CONFLICT,
-            productId,
-            productName: product?.name,
+            itemId,
+            itemName: master?.name,
             required,
             available,
           });
@@ -735,16 +728,15 @@ export class InvoiceService {
         tx
       );
 
-      // Deduct stock for STOCK products only
-      for (const item of items) {
-        const product = productMap.get(item.product_id);
-        if (!product || product.type !== "STOCK") continue;
+      for (const row of invoiceItemRows) {
+        const master = itemMap.get(row.item_id);
+        if (!master || master.type !== "STOCK") continue;
 
         await tx.insert(stockLedger).values({
           business_id: businessId,
-          product_id: item.product_id,
+          item_id: row.item_id,
           movement_type: "SALE",
-          quantity: moneyNegate(item.quantity),
+          quantity: moneyNegate(row.quantity),
           reference_id: invoiceId,
           reference_type: "INVOICE",
         });

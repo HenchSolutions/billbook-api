@@ -372,7 +372,7 @@ const swaggerDefinition = {
             example: 50000.0,
             description: "Receivables - advances (equivalently sum of all party balances)",
           },
-          totalProducts: { type: "integer" as const, example: 45 },
+          totalItems: { type: "integer" as const, example: 45 },
           totalParties: { type: "integer" as const, example: 30 },
           revenueByMonth: {
             type: "array" as const,
@@ -385,13 +385,13 @@ const swaggerDefinition = {
               },
             },
           },
-          topProducts: {
+          topItems: {
             type: "array" as const,
             items: {
               type: "object" as const,
               properties: {
-                productId: { type: "integer" as const },
-                productName: { type: "string" as const, example: "Widget Pro" },
+                itemId: { type: "integer" as const },
+                itemName: { type: "string" as const, example: "Widget Pro" },
                 totalRevenue: { type: "number" as const, example: 50000.0 },
                 totalQuantity: { type: "number" as const, example: 120 },
               },
@@ -455,29 +455,31 @@ const swaggerDefinition = {
           },
         },
       },
-      CreateProduct: {
+      CreateItem: {
         type: "object" as const,
         required: ["name", "type"],
         description:
-          "All price and tax rate fields must be strings (money-as-string rule). The server uses integer-scaled arithmetic internally to prevent float precision loss.",
+          "Item master. All price and tax rate fields must be strings (money-as-string rule). STOCK = inventory tracked via stock entries; SERVICE = no stock.",
         properties: {
           name: { type: "string" as const, example: "Widget" },
           type: { type: "string" as const, enum: ["STOCK", "SERVICE"] },
           hsnCode: { type: "string" as const, maxLength: 8 },
           sacCode: { type: "string" as const, maxLength: 6 },
-          unit: { type: "string" as const, default: "nos" },
-          description: { type: "string" as const },
-          sellingPrice: {
+          category: { type: "string" as const, maxLength: 100 },
+          unit: {
             type: "string" as const,
-            pattern: "^\\d+(\\.\\d{1,2})?$",
-            example: "999.99",
-            description: "Must be a string. Numeric values are rejected.",
+            default: "nos",
+            description:
+              "Measuring unit for quantity: solid (kg, g), liquid (litre, ml), or pieces (nos, pcs). Stock and invoice quantities are in this unit.",
           },
-          purchasePrice: {
+          description: { type: "string" as const },
+          isTaxable: { type: "boolean" as const, default: true },
+          taxType: { type: "string" as const, enum: ["GST", "OTHER"], default: "GST" },
+          otherTaxName: { type: "string" as const, maxLength: 100 },
+          otherTaxRate: {
             type: "string" as const,
             pattern: "^\\d+(\\.\\d{1,2})?$",
-            example: "499.99",
-            description: "Must be a string. Numeric values are rejected.",
+            description: "When taxType is OTHER.",
           },
           cgstRate: {
             type: "string" as const,
@@ -499,8 +501,9 @@ const swaggerDefinition = {
           },
         },
       },
-      Product: {
+      Item: {
         type: "object" as const,
+        description: "Item master: STOCK = inventory tracked, SERVICE = no stock. No price fields.",
         properties: {
           id: { type: "integer" as const },
           businessId: { type: "integer" as const, description: "Owning business ID" },
@@ -508,23 +511,60 @@ const swaggerDefinition = {
           type: { type: "string" as const, enum: ["STOCK", "SERVICE"] },
           hsnCode: { type: "string" as const, nullable: true },
           sacCode: { type: "string" as const, nullable: true },
-          unit: { type: "string" as const },
+          category: { type: "string" as const, nullable: true },
+          unit: {
+            type: "string" as const,
+            example: "nos",
+            description:
+              "Measuring unit: kg, litre, nos, pcs, etc. All quantities for this item use this unit.",
+          },
           description: { type: "string" as const, nullable: true },
-          sellingPrice: { type: "string" as const, nullable: true },
-          purchasePrice: { type: "string" as const, nullable: true },
+          isTaxable: { type: "boolean" as const, default: true },
+          taxType: { type: "string" as const, enum: ["GST", "OTHER"], default: "GST" },
           cgstRate: { type: "string" as const, nullable: true },
           sgstRate: { type: "string" as const, nullable: true },
           igstRate: { type: "string" as const, nullable: true },
+          otherTaxName: { type: "string" as const, nullable: true },
+          otherTaxRate: { type: "string" as const, nullable: true },
           createdAt: { type: "string" as const, format: "date-time" },
           updatedAt: { type: "string" as const, format: "date-time" },
           deletedAt: { type: "string" as const, format: "date-time", nullable: true },
         },
       },
-      ProductDetail: {
+      StockEntry: {
         type: "object" as const,
-        description: "Product with current stock information",
+        description:
+          "A purchase/batch of a STOCK item. Quantity is immutable; use adjust-stock for corrections.",
+        properties: {
+          id: { type: "integer" as const },
+          businessId: { type: "integer" as const },
+          itemId: { type: "integer" as const },
+          purchaseDate: { type: "string" as const, format: "date", example: "2025-02-28" },
+          quantity: { type: "string" as const },
+          sellingPrice: { type: "string" as const, nullable: true },
+          purchasePrice: { type: "string" as const, nullable: true },
+          supplierId: { type: "integer" as const, nullable: true },
+          createdAt: { type: "string" as const, format: "date-time" },
+          updatedAt: { type: "string" as const, format: "date-time" },
+        },
+      },
+      CreateStockEntry: {
+        type: "object" as const,
+        required: ["itemId", "purchaseDate", "quantity"],
+        properties: {
+          itemId: { type: "integer" as const },
+          purchaseDate: { type: "string" as const, format: "date", example: "2025-02-28" },
+          quantity: { type: "string" as const, pattern: "^\\d+(\\.\\d{1,2})?$" },
+          sellingPrice: { type: "string" as const, nullable: true },
+          purchasePrice: { type: "string" as const, nullable: true },
+          supplierId: { type: "integer" as const, nullable: true },
+        },
+      },
+      ItemDetail: {
+        type: "object" as const,
+        description: "Item with current stock information",
         allOf: [
-          { $ref: "#/components/schemas/Product" },
+          { $ref: "#/components/schemas/Item" },
           {
             type: "object" as const,
             properties: {
@@ -535,11 +575,11 @@ const swaggerDefinition = {
       },
       StockAdjustment: {
         type: "object" as const,
-        required: ["productId", "quantity", "reason"],
+        required: ["quantity", "reason"],
         description:
           "OWNER-only operation. Quantity bounded to ±10,000 per adjustment. Reason is mandatory. Audit log captures before/after stock quantities.",
         properties: {
-          productId: { type: "integer" as const },
+          itemId: { type: "integer" as const },
           quantity: {
             type: "string" as const,
             pattern: "^-?\\d+(\\.\\d{1,2})?$",
@@ -731,9 +771,9 @@ const swaggerDefinition = {
       },
       InvoiceItemInput: {
         type: "object" as const,
-        required: ["productId", "quantity", "unitPrice"],
+        required: ["itemId", "quantity", "unitPrice"],
         properties: {
-          productId: { type: "integer" as const, example: 1 },
+          itemId: { type: "integer" as const, example: 1 },
           quantity: { type: "string" as const, pattern: "^\\d+(\\.\\d{1,2})?$", example: "5.00" },
           unitPrice: {
             type: "string" as const,
@@ -814,7 +854,7 @@ const swaggerDefinition = {
         type: "object" as const,
         properties: {
           id: { type: "integer" as const },
-          productId: { type: "integer" as const },
+          itemId: { type: "integer" as const },
           quantity: { type: "string" as const },
           unitPrice: { type: "string" as const },
           discountPercent: { type: "string" as const, nullable: true },
@@ -980,7 +1020,7 @@ const swaggerDefinition = {
         properties: {
           id: { type: "integer" as const },
           businessId: { type: "integer" as const, description: "Owning business ID" },
-          productId: { type: "integer" as const },
+          itemId: { type: "integer" as const },
           movementType: {
             type: "string" as const,
             enum: ["SALE", "PURCHASE", "ADJUSTMENT", "RETURN"],
@@ -1202,18 +1242,18 @@ const swaggerDefinition = {
           },
         },
       },
-      ProductSalesItem: {
+      ItemSalesItem: {
         type: "object" as const,
         properties: {
-          productId: { type: "integer" as const },
-          productName: { type: "string" as const, example: "Widget Pro" },
+          itemId: { type: "integer" as const },
+          itemName: { type: "string" as const, example: "Widget Pro" },
           unit: { type: "string" as const, example: "nos" },
           totalQuantity: { type: "string" as const, example: "150.00" },
           totalAmount: { type: "string" as const, example: "75000.00" },
           avgPrice: { type: "string" as const, example: "500.00" },
         },
       },
-      ProductSalesReport: {
+      ItemSalesReport: {
         type: "object" as const,
         properties: {
           period: {
@@ -1223,14 +1263,14 @@ const swaggerDefinition = {
               endDate: { type: "string" as const, format: "date", example: "2026-12-31" },
             },
           },
-          products: {
+          items: {
             type: "array" as const,
-            items: { $ref: "#/components/schemas/ProductSalesItem" },
+            items: { $ref: "#/components/schemas/ItemSalesItem" },
           },
           summary: {
             type: "object" as const,
             properties: {
-              totalProducts: { type: "integer" as const },
+              totalItems: { type: "integer" as const },
               totalQuantity: { type: "string" as const, example: "500.00" },
               totalAmount: { type: "string" as const, example: "250000.00" },
             },
@@ -1282,7 +1322,7 @@ const swaggerDefinition = {
   tags: [
     { name: "Auth", description: "Authentication & authorization" },
     { name: "Business", description: "Business profile & dashboard" },
-    { name: "Products", description: "Product & inventory management" },
+    { name: "Items", description: "Item master & inventory management" },
     { name: "Parties", description: "Customer & supplier management" },
     { name: "Invoices", description: "Invoice lifecycle management" },
     { name: "Tax", description: "GST tax reports" },
@@ -1553,7 +1593,7 @@ const swaggerDefinition = {
         responses: {
           "200": {
             description:
-              "Dashboard metrics with revenue trends, top products, customers, and recent activity",
+              "Dashboard metrics with revenue trends, top items, customers, and recent activity",
             content: {
               "application/json": {
                 schema: {
@@ -1572,42 +1612,42 @@ const swaggerDefinition = {
       },
     },
 
-    // ── Products ─────────────────────────────────────────
-    "/api/products": {
+    // ── Items ─────────────────────────────────────────
+    "/api/items": {
       post: {
-        summary: "Create a new product",
-        tags: ["Products"],
+        summary: "Create a new item (item master)",
+        tags: ["Items"],
         security: [{ BearerAuth: [] }],
         requestBody: {
           required: true,
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/CreateProduct" } },
+            "application/json": { schema: { $ref: "#/components/schemas/CreateItem" } },
           },
         },
         responses: {
           "201": {
-            description: "Product created",
-            content: { "application/json": { schema: { $ref: "#/components/schemas/Product" } } },
+            description: "Item created",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/Item" } } },
           },
           "400": { $ref: "#/components/responses/ValidationError" },
           "401": { $ref: "#/components/responses/Unauthorized" },
         },
       },
       get: {
-        summary: "List all products",
-        tags: ["Products"],
+        summary: "List all items",
+        tags: ["Items"],
         security: [{ BearerAuth: [] }],
         responses: {
           "200": {
-            description: "List of products",
+            description: "List of items",
             content: {
               "application/json": {
                 schema: {
                   type: "object" as const,
                   properties: {
-                    products: {
+                    items: {
                       type: "array" as const,
-                      items: { $ref: "#/components/schemas/Product" },
+                      items: { $ref: "#/components/schemas/Item" },
                     },
                     count: { type: "integer" as const },
                   },
@@ -1619,14 +1659,14 @@ const swaggerDefinition = {
         },
       },
     },
-    "/api/products/{productId}": {
+    "/api/items/{itemId}": {
       get: {
-        summary: "Get product by ID with current stock",
-        tags: ["Products"],
+        summary: "Get item by ID with current stock",
+        tags: ["Items"],
         security: [{ BearerAuth: [] }],
         parameters: [
           {
-            name: "productId",
+            name: "itemId",
             in: "path" as const,
             required: true,
             schema: { type: "integer" as const },
@@ -1634,21 +1674,21 @@ const swaggerDefinition = {
         ],
         responses: {
           "200": {
-            description: "Product details with current stock information",
+            description: "Item details with current stock information",
             content: {
-              "application/json": { schema: { $ref: "#/components/schemas/ProductDetail" } },
+              "application/json": { schema: { $ref: "#/components/schemas/ItemDetail" } },
             },
           },
           "404": { $ref: "#/components/responses/NotFound" },
         },
       },
       put: {
-        summary: "Update product",
-        tags: ["Products"],
+        summary: "Update item",
+        tags: ["Items"],
         security: [{ BearerAuth: [] }],
         parameters: [
           {
-            name: "productId",
+            name: "itemId",
             in: "path" as const,
             required: true,
             schema: { type: "integer" as const },
@@ -1657,54 +1697,121 @@ const swaggerDefinition = {
         requestBody: {
           required: true,
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/CreateProduct" } },
+            "application/json": { schema: { $ref: "#/components/schemas/CreateItem" } },
           },
         },
         responses: {
-          "200": { description: "Product updated" },
+          "200": { description: "Item updated" },
           "404": { $ref: "#/components/responses/NotFound" },
         },
       },
       delete: {
-        summary: "Delete product (soft delete)",
+        summary: "Delete item (soft delete)",
         description: "Requires OWNER role",
-        tags: ["Products"],
+        tags: ["Items"],
         security: [{ BearerAuth: [] }],
         parameters: [
           {
-            name: "productId",
+            name: "itemId",
             in: "path" as const,
             required: true,
             schema: { type: "integer" as const },
           },
         ],
         responses: {
-          "200": { description: "Product deleted" },
+          "200": { description: "Item deleted" },
           "403": { $ref: "#/components/responses/Forbidden" },
           "404": { $ref: "#/components/responses/NotFound" },
         },
       },
     },
-    "/api/products/stock/report": {
+    "/api/items/stock/report": {
       get: {
-        summary: "Get stock report for all products",
-        tags: ["Products"],
+        summary: "Get stock report with breakdown (purchased, adjusted, sold, actual)",
+        tags: ["Items"],
         security: [{ BearerAuth: [] }],
         responses: {
-          "200": { description: "Stock report" },
+          "200": {
+            description:
+              "stock: [{ itemId, itemName, unit, quantityPurchased, quantityAdjusted, quantitySold, actualQuantity }], count",
+          },
         },
       },
     },
-    "/api/products/{productId}/adjust-stock": {
+    "/api/items/stock-entries": {
       post: {
-        summary: "Adjust stock for a product (OWNER only)",
+        summary: "Create stock entry (purchase/batch). STOCK items only; quantity immutable.",
+        tags: ["Items"],
+        security: [{ BearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/CreateStockEntry" } },
+          },
+        },
+        responses: {
+          "201": {
+            description: "Stock entry created",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/StockEntry" } },
+            },
+          },
+          "400": { $ref: "#/components/responses/ValidationError" },
+          "404": { $ref: "#/components/responses/NotFound" },
+        },
+      },
+      get: {
+        summary: "List stock entries for the business",
+        tags: ["Items"],
+        security: [{ BearerAuth: [] }],
+        responses: {
+          "200": { description: "entries: StockEntry[], count" },
+        },
+      },
+    },
+    "/api/items/stock-entries/{entryId}": {
+      get: {
+        summary: "Get stock entry by ID",
+        tags: ["Items"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          { name: "entryId", in: "path" as const, required: true, schema: { type: "integer" } },
+        ],
+        responses: {
+          "200": {
+            description: "Stock entry",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/StockEntry" } },
+            },
+          },
+          "404": { $ref: "#/components/responses/NotFound" },
+        },
+      },
+    },
+    "/api/items/{itemId}/stock-entries": {
+      get: {
+        summary: "List stock entries for an item",
+        tags: ["Items"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          { name: "itemId", in: "path" as const, required: true, schema: { type: "integer" } },
+        ],
+        responses: {
+          "200": { description: "entries: StockEntry[], count" },
+          "404": { $ref: "#/components/responses/NotFound" },
+        },
+      },
+    },
+    "/api/items/{itemId}/adjust-stock": {
+      post: {
+        summary: "Adjust stock for an item (OWNER only)",
         description:
           "Requires OWNER role. Quantity bounded to ±10,000. Reason is mandatory. Audit log records before/after stock quantities for forensic review.",
-        tags: ["Products"],
+        tags: ["Items"],
         security: [{ BearerAuth: [] }],
         parameters: [
           {
-            name: "productId",
+            name: "itemId",
             in: "path" as const,
             required: true,
             schema: { type: "integer" as const },
@@ -1725,14 +1832,14 @@ const swaggerDefinition = {
         },
       },
     },
-    "/api/products/{productId}/ledger": {
+    "/api/items/{itemId}/ledger": {
       get: {
-        summary: "Get stock ledger for a product",
-        tags: ["Products"],
+        summary: "Get stock ledger for an item",
+        tags: ["Items"],
         security: [{ BearerAuth: [] }],
         parameters: [
           {
-            name: "productId",
+            name: "itemId",
             in: "path" as const,
             required: true,
             schema: { type: "integer" as const },
@@ -2006,7 +2113,7 @@ const swaggerDefinition = {
             content: { "application/json": { schema: { $ref: "#/components/schemas/Invoice" } } },
           },
           "400": { $ref: "#/components/responses/ValidationError" },
-          "404": { description: "Party or product not found" },
+          "404": { description: "Party or item not found" },
         },
       },
       get: {
@@ -2556,9 +2663,9 @@ const swaggerDefinition = {
         },
       },
     },
-    "/api/reports/product-sales": {
+    "/api/reports/item-sales": {
       get: {
-        summary: "Get product-wise sales report",
+        summary: "Get item-wise sales report",
         description:
           "Maximum 12-month date range. Start date must not be after end date. Returns 400 if constraints are violated.",
         tags: ["Reports"],
@@ -2579,10 +2686,10 @@ const swaggerDefinition = {
         ],
         responses: {
           "200": {
-            description: "Product sales report",
+            description: "Item sales report",
             content: {
               "application/json": {
-                schema: { $ref: "#/components/schemas/ProductSalesReport" },
+                schema: { $ref: "#/components/schemas/ItemSalesReport" },
               },
             },
           },

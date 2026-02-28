@@ -26,8 +26,9 @@ export const createApp = (): Express => {
   app.use(express.json({ limit: UPLOAD.MAX_SIZE }));
   app.use(express.urlencoded({ limit: UPLOAD.MAX_SIZE, extended: true }));
 
-  // Rate limiting
-  app.use(rateLimit(RATE_LIMIT.WINDOW_MS, RATE_LIMIT.MAX_REQUESTS));
+  // Rate limiting (higher limits in development to avoid hitting 429 during local testing)
+  const maxRequests = config.isDev ? 2000 : RATE_LIMIT.MAX_REQUESTS;
+  app.use(rateLimit(RATE_LIMIT.WINDOW_MS, maxRequests));
 
   // Swagger API docs - serve spec as JSON
   app.get("/api/docs/swagger.json", (_req, res) => {

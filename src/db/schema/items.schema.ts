@@ -11,48 +11,57 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 import { businesses } from "./business.schema.js";
-import { invoiceItems } from "./invoices.schema.js";
-import { stockLedger } from "./stock.schema.js";
+import { categories } from "./categories.schema.js";
+import { stockEntries, stockLedger } from "./stock.schema.js";
 
-export const products = pgTable(
-  "products",
+/** Item master: template for stock items or services. No stock-related fields; stock data lives on stock_entries/ledger. */
+export const items = pgTable(
+  "items",
   {
     id: serial("id").primaryKey(),
     business_id: integer("business_id")
       .notNull()
       .references(() => businesses.id, { onDelete: "cascade" }),
     name: varchar("name", { length: 255 }).notNull(),
-    type: varchar("type", { length: 20 }).default("STOCK").notNull(),
+    type: varchar("type", { length: 20 }).default("STOCK").notNull(), // STOCK | SERVICE
     hsn_code: varchar("hsn_code", { length: 8 }),
     sac_code: varchar("sac_code", { length: 6 }),
+    category_id: integer("category_id").references(() => categories.id, { onDelete: "set null" }),
+    /** Measuring unit for quantity: e.g. kg (solid), litre (liquid), nos/pcs (pieces). All stock and invoice quantities for this item are in this unit. */
     unit: varchar("unit", { length: 50 }).default("nos").notNull(),
     description: text("description"),
-    selling_price: decimal("selling_price", { precision: 15, scale: 2 }),
-    purchase_price: decimal("purchase_price", { precision: 15, scale: 2 }),
+    is_taxable: boolean("is_taxable").default(true).notNull(),
+    tax_type: varchar("tax_type", { length: 20 }).default("GST").notNull(),
     cgst_rate: decimal("cgst_rate", { precision: 5, scale: 2 }).default("0"),
     sgst_rate: decimal("sgst_rate", { precision: 5, scale: 2 }).default("0"),
     igst_rate: decimal("igst_rate", { precision: 5, scale: 2 }).default("0"),
+    other_tax_name: varchar("other_tax_name", { length: 100 }),
+    other_tax_rate: decimal("other_tax_rate", { precision: 5, scale: 2 }).default("0"),
     is_deleted: boolean("is_deleted").default(false).notNull(),
     deleted_at: timestamp("deleted_at"),
     created_at: timestamp("created_at").defaultNow().notNull(),
     updated_at: timestamp("updated_at").defaultNow().notNull(),
   },
   (table) => ({
-    businessIdx: index("idx_products_business_id").on(table.business_id),
-    typeIdx: index("idx_products_type").on(table.type),
-    hsnIdx: index("idx_products_hsn_code").on(table.hsn_code),
-    businessDeletedIdx: index("idx_products_business_deleted").on(
-      table.business_id,
-      table.is_deleted
-    ),
+    businessIdx: index("idx_items_business_id").on(table.business_id),
+    typeIdx: index("idx_items_type").on(table.type),
+    hsnIdx: index("idx_items_hsn_code").on(table.hsn_code),
+    categoryIdx: index("idx_items_category_id").on(table.category_id),
+    businessDeletedIdx: index("idx_items_business_deleted").on(table.business_id, table.is_deleted),
+    /** Composite for list-by-category and name ordering; supports efficient search/filter. */
+    businessNameIdx: index("idx_items_business_name").on(table.business_id, table.name),
   })
 );
 
-export const productsRelations = relations(products, ({ many, one }) => ({
-  invoiceItems: many(invoiceItems),
+export const itemsRelations = relations(items, ({ many, one }) => ({
+  category: one(categories, {
+    fields: [items.category_id],
+    references: [categories.id],
+  }),
+  stockEntries: many(stockEntries),
   stockLedger: many(stockLedger),
   business: one(businesses, {
-    fields: [products.business_id],
+    fields: [items.business_id],
     references: [businesses.id],
   }),
 }));
@@ -64,9 +73,9 @@ export const taxConfigs = pgTable(
     business_id: integer("business_id")
       .notNull()
       .references(() => businesses.id, { onDelete: "cascade" }),
-    product_id: integer("product_id")
+    item_id: integer("item_id")
       .notNull()
-      .references(() => products.id, { onDelete: "cascade" }),
+      .references(() => items.id, { onDelete: "cascade" }),
     state: varchar("state", { length: 100 }).notNull(),
     cgst_rate: decimal("cgst_rate", { precision: 5, scale: 2 }).default("0"),
     sgst_rate: decimal("sgst_rate", { precision: 5, scale: 2 }).default("0"),
@@ -77,15 +86,15 @@ export const taxConfigs = pgTable(
   },
   (table) => ({
     businessIdx: index("idx_tax_configs_business_id").on(table.business_id),
-    productIdx: index("idx_tax_configs_product_id").on(table.product_id),
+    itemIdx: index("idx_tax_configs_item_id").on(table.item_id),
     stateIdx: index("idx_tax_configs_state").on(table.state),
   })
 );
 
 export const taxConfigRelations = relations(taxConfigs, ({ one }) => ({
-  product: one(products, {
-    fields: [taxConfigs.product_id],
-    references: [products.id],
+  item: one(items, {
+    fields: [taxConfigs.item_id],
+    references: [items.id],
   }),
   business: one(businesses, {
     fields: [taxConfigs.business_id],

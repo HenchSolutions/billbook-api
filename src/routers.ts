@@ -16,7 +16,7 @@ const router = Router();
 router.use("/auth", authRoutes);
 router.use("/business", businessRoutes);
 router.use("/invoices", invoiceRoutes);
-router.use("/products", inventoryRoutes);
+router.use("/items", inventoryRoutes);
 router.use("/parties", partyRoutes);
 router.use("/tax", taxRoutes);
 router.use("/reports", reportingRoutes);

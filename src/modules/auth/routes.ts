@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { config } from "../../config.js";
 import { authenticateUser } from "../../middleware/auth.js";
 import { asyncHandler } from "../../middleware/error.js";
 import { rateLimit } from "../../middleware/rateLimit.js";
@@ -6,8 +7,8 @@ import { authController } from "./controller.js";
 
 const router = Router();
 
-// Rate limit for auth endpoints (50 requests per 15 minutes)
-const authRateLimit = rateLimit(15 * 60 * 1000, 50);
+// Rate limit for auth endpoints (stricter in production: 50/15min; dev: 200/15min)
+const authRateLimit = rateLimit(15 * 60 * 1000, config.isDev ? 200 : 50);
 
 // ========== SIGNUP ENDPOINTS ==========
 

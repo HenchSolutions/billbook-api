@@ -1,43 +1,73 @@
 import { InferSelectModel } from "drizzle-orm";
-import { products, stockLedger } from "../db/schema/index.js";
+import { categories, items, stockEntries, stockLedger } from "../db/schema/index.js";
 
-// Inventory / Product Response DTOs
+// Item master, Category & Stock Entry Response DTOs
 
-type ProductRow = InferSelectModel<typeof products>;
+type ItemRow = InferSelectModel<typeof items>;
+type CategoryRow = InferSelectModel<typeof categories>;
 type StockLedgerRow = InferSelectModel<typeof stockLedger>;
+type StockEntryRow = InferSelectModel<typeof stockEntries>;
 
-export interface ProductResponseDto {
+export interface ItemResponseDto {
   id: number;
   businessId: number;
   name: string;
   type: string;
   hsnCode: string | null;
   sacCode: string | null;
+  categoryId: number | null;
+  categoryName: string | null;
   unit: string;
   description: string | null;
-  sellingPrice: string | null;
-  purchasePrice: string | null;
+  isTaxable: boolean;
+  taxType: string | null;
   cgstRate: string | null;
   sgstRate: string | null;
   igstRate: string | null;
+  otherTaxName: string | null;
+  otherTaxRate: string | null;
   deletedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
 
-export interface ProductDetailResponseDto extends ProductResponseDto {
+export interface CategoryResponseDto {
+  id: number;
+  businessId: number;
+  name: string;
+}
+
+export interface ItemDetailResponseDto extends ItemResponseDto {
   currentStock: number;
 }
 
-export interface ProductListResponseDto {
-  products: ProductResponseDto[];
+export interface ItemListResponseDto {
+  items: ItemResponseDto[];
   count: number;
+  total: number;
 }
 
 export interface StockReportItemResponseDto {
-  productId: number;
-  productName: string;
-  currentStock: number;
+  itemId: number;
+  itemName: string;
+  unit: string;
+  quantityPurchased: string;
+  quantityAdjusted: string;
+  quantitySold: string;
+  actualQuantity: string;
+}
+
+export interface StockEntryResponseDto {
+  id: number;
+  businessId: number;
+  itemId: number;
+  purchaseDate: string;
+  quantity: string;
+  sellingPrice: string | null;
+  purchasePrice: string | null;
+  supplierId: number | null;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 export interface StockReportResponseDto {
@@ -48,7 +78,7 @@ export interface StockReportResponseDto {
 export interface StockMovementResponseDto {
   id: number;
   businessId: number;
-  productId: number;
+  itemId: number;
   movementType: string;
   quantity: string;
   referenceId: number | null;
@@ -63,35 +93,65 @@ export interface StockLedgerResponseDto {
   count: number;
 }
 
-// Mapper functions
-
-export function toProductResponseDto(product: ProductRow): ProductResponseDto {
+export function toItemResponseDto(item: ItemRow, categoryName?: string | null): ItemResponseDto {
   return {
-    id: product.id,
-    businessId: product.business_id,
-    name: product.name,
-    type: product.type,
-    hsnCode: product.hsn_code,
-    sacCode: product.sac_code,
-    unit: product.unit,
-    description: product.description,
-    sellingPrice: product.selling_price,
-    purchasePrice: product.purchase_price,
-    cgstRate: product.cgst_rate,
-    sgstRate: product.sgst_rate,
-    igstRate: product.igst_rate,
-    deletedAt: product.deleted_at,
-    createdAt: product.created_at,
-    updatedAt: product.updated_at,
+    id: item.id,
+    businessId: item.business_id,
+    name: item.name,
+    type: item.type,
+    hsnCode: item.hsn_code,
+    sacCode: item.sac_code,
+    categoryId: item.category_id,
+    categoryName: categoryName ?? null,
+    unit: item.unit,
+    description: item.description,
+    isTaxable: item.is_taxable,
+    taxType: item.tax_type,
+    cgstRate: item.cgst_rate,
+    sgstRate: item.sgst_rate,
+    igstRate: item.igst_rate,
+    otherTaxName: item.other_tax_name,
+    otherTaxRate: item.other_tax_rate,
+    deletedAt: item.deleted_at,
+    createdAt: item.created_at,
+    updatedAt: item.updated_at,
   };
 }
 
-export function toProductDetailResponseDto(
-  product: ProductRow,
-  currentStock: number
-): ProductDetailResponseDto {
+export function toCategoryResponseDto(cat: CategoryRow): CategoryResponseDto {
   return {
-    ...toProductResponseDto(product),
+    id: cat.id,
+    businessId: cat.business_id,
+    name: cat.name,
+  };
+}
+
+export function toStockEntryResponseDto(row: StockEntryRow): StockEntryResponseDto {
+  const purchaseDate =
+    typeof row.purchase_date === "string"
+      ? row.purchase_date
+      : (row.purchase_date as Date).toISOString().slice(0, 10);
+  return {
+    id: row.id,
+    businessId: row.business_id,
+    itemId: row.item_id,
+    purchaseDate,
+    quantity: row.quantity,
+    sellingPrice: row.selling_price,
+    purchasePrice: row.purchase_price,
+    supplierId: row.supplier_id,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export function toItemDetailResponseDto(
+  item: ItemRow,
+  currentStock: number,
+  categoryName?: string | null
+): ItemDetailResponseDto {
+  return {
+    ...toItemResponseDto(item, categoryName),
     currentStock,
   };
 }
@@ -100,7 +160,7 @@ export function toStockMovementResponseDto(movement: StockLedgerRow): StockMovem
   return {
     id: movement.id,
     businessId: movement.business_id,
-    productId: movement.product_id,
+    itemId: movement.item_id,
     movementType: movement.movement_type,
     quantity: movement.quantity,
     referenceId: movement.reference_id,

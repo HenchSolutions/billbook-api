@@ -6,7 +6,7 @@ import {
   users,
   invoices,
   creditNotes,
-  products,
+  items,
   parties,
   invoiceItems,
   partyLedgerEntries,
@@ -56,15 +56,13 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
         )
       );
 
-    // Get product count
-    const productMetrics = await db
+    const itemMetrics = await db
       .select({
-        totalProducts: sql<number>`COUNT(DISTINCT ${products.id})`,
+        totalItems: sql<number>`COUNT(DISTINCT ${items.id})`,
       })
-      .from(products)
-      .where(and(eq(products.business_id, businessId), eq(products.is_deleted, false)));
+      .from(items)
+      .where(and(eq(items.business_id, businessId), eq(items.is_deleted, false)));
 
-    // Get party count
     const partyMetrics = await db
       .select({
         totalParties: sql<number>`COUNT(DISTINCT ${parties.id})`,
@@ -74,7 +72,7 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
 
     return {
       invoices: invoiceMetrics[0],
-      products: productMetrics[0],
+      items: itemMetrics[0],
       parties: partyMetrics[0],
     };
   }
@@ -227,17 +225,17 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
     return revenue;
   }
 
-  async getTopProducts(businessId: number, limit: number = 5) {
-    const topProducts = await db
+  async getTopItems(businessId: number, limit: number = 5) {
+    const topItems = await db
       .select({
-        productId: products.id,
-        productName: products.name,
+        itemId: items.id,
+        itemName: items.name,
         totalRevenue: sql<string>`SUM(CAST(${invoiceItems.line_total} AS numeric))`,
         totalQuantity: sql<string>`SUM(CAST(${invoiceItems.quantity} AS numeric))`,
       })
       .from(invoiceItems)
       .innerJoin(invoices, eq(invoiceItems.invoice_id, invoices.id))
-      .innerJoin(products, eq(invoiceItems.product_id, products.id))
+      .innerJoin(items, eq(invoiceItems.item_id, items.id))
       .where(
         and(
           eq(invoices.business_id, businessId),
@@ -245,11 +243,11 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
           eq(invoices.is_deleted, false)
         )
       )
-      .groupBy(products.id, products.name)
+      .groupBy(items.id, items.name)
       .orderBy(desc(sql`SUM(CAST(${invoiceItems.line_total} AS numeric))`))
       .limit(limit);
 
-    return topProducts;
+    return topItems;
   }
 
   async getTopCustomers(businessId: number, limit: number = 5) {

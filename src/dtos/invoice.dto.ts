@@ -14,7 +14,7 @@ type InvoiceWithRelations = InvoiceRow & {
 
 export interface InvoiceItemResponseDto {
   id: number;
-  productId: number;
+  itemId: number;
   quantity: string;
   unitPrice: string;
   discountPercent: string | null;
@@ -87,7 +87,7 @@ export interface InvoiceListResponseDto {
 export function toInvoiceItemResponseDto(item: InvoiceItemRow): InvoiceItemResponseDto {
   return {
     id: item.id,
-    productId: item.product_id,
+    itemId: item.item_id,
     quantity: item.quantity,
     unitPrice: item.unit_price,
     discountPercent: item.discount_percent,

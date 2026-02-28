@@ -47,14 +47,14 @@ export class ReportingController {
     return ResponseHelper.success(res, report, "Party outstanding report retrieved successfully");
   }
 
-  async getProductSalesReport(req: Request, res: Response) {
+  async getItemSalesReport(req: Request, res: Response) {
     const validated = DateRangeSchema.parse(req.query);
-    const report = await reportingService.getProductSalesReport(
+    const report = await reportingService.getItemSalesReport(
       getBusinessId(req),
       validated.startDate,
       validated.endDate
     );
-    return ResponseHelper.success(res, report, "Product sales report retrieved successfully");
+    return ResponseHelper.success(res, report, "Item sales report retrieved successfully");
   }
 }
 
