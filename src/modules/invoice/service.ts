@@ -28,6 +28,10 @@ import {
   moneyIsZero,
   toMoneyString,
 } from "../../utils/money.js";
+import {
+  getProfileCompletion,
+  MIN_PROFILE_COMPLETION_FOR_INVOICE,
+} from "../../utils/profile-completion.js";
 import { getSignedUrl, uploadFile } from "../../utils/storage.js";
 import { auditService } from "../audit/service.js";
 import { businessRepository } from "../business/repository.js";
@@ -217,6 +221,7 @@ export class InvoiceService {
         pincode: business.pincode,
         country: business.country,
         signatureUrl: business.signature_url,
+        logoUrl: business.logo_url,
       },
       party: {
         name: party.name,
@@ -276,6 +281,40 @@ export class InvoiceService {
     if (!business) {
       throw new ApiError(404, "Business not found", {
         code: ErrorCode.NOT_FOUND,
+      });
+    }
+
+    // Require at least 75% profile completion to create invoices
+    const profileCompletion = getProfileCompletion({
+      name: business.name,
+      country: business.country ?? null,
+      phone: business.phone ?? null,
+      street: business.street ?? null,
+      area: business.area ?? null,
+      city: business.city ?? null,
+      state: business.state ?? null,
+      pincode: business.pincode ?? null,
+      gstin: business.gstin ?? null,
+      pan: business.pan ?? null,
+      business_type: business.business_type ?? null,
+      industry_type: business.industry_type ?? null,
+      registration_type: business.registration_type ?? null,
+      logo_url: business.logo_url ?? null,
+      email: business.email ?? null,
+      signature_url: business.signature_url ?? null,
+      extra_details: business.extra_details ?? null,
+    });
+    if (!profileCompletion.canCreateInvoice) {
+      const addressComplete = profileCompletion.breakdown.address.complete;
+      const message = !addressComplete
+        ? "Business address is required to create invoices. Please add street, city, state and pincode in your profile."
+        : `Complete your business profile to create invoices (currently ${profileCompletion.percentage}%). At least ${MIN_PROFILE_COMPLETION_FOR_INVOICE}% completion is required.`;
+      throw new ApiError(403, message, {
+        code: ErrorCode.PROFILE_INCOMPLETE,
+        profileCompletionPercentage: profileCompletion.percentage,
+        requiredPercentage: MIN_PROFILE_COMPLETION_FOR_INVOICE,
+        addressRequired: true,
+        addressComplete,
       });
     }
 

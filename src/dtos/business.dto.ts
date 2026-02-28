@@ -1,9 +1,17 @@
 import { InferSelectModel } from "drizzle-orm";
 import { businesses } from "../db/schema/index.js";
+import { getProfileCompletion } from "../utils/profile-completion.js";
+import type { ProfileCompletionBreakdown } from "../utils/profile-completion.js";
 
 // Business Response DTOs
 
 type BusinessRow = InferSelectModel<typeof businesses>;
+
+export interface ProfileCompletionResponseDto {
+  percentage: number;
+  breakdown: ProfileCompletionBreakdown;
+  canCreateInvoice: boolean;
+}
 
 export interface BusinessUserQueryResult {
   id: number;
@@ -40,6 +48,7 @@ export interface BusinessProfileResponseDto {
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
+  profileCompletion: ProfileCompletionResponseDto;
 }
 
 export interface BusinessUserResponseDto {
@@ -126,6 +135,26 @@ export function toBusinessProfileResponseDto(business: BusinessRow): BusinessPro
     }
   }
 
+  const profileCompletion = getProfileCompletion({
+    name: business.name,
+    country: business.country ?? null,
+    phone: business.phone ?? null,
+    street: business.street ?? null,
+    area: business.area ?? null,
+    city: business.city ?? null,
+    state: business.state ?? null,
+    pincode: business.pincode ?? null,
+    gstin: business.gstin ?? null,
+    pan: business.pan ?? null,
+    business_type: business.business_type ?? null,
+    industry_type: business.industry_type ?? null,
+    registration_type: business.registration_type ?? null,
+    logo_url: business.logo_url ?? null,
+    email: business.email ?? null,
+    signature_url: business.signature_url ?? null,
+    extra_details: business.extra_details ?? null,
+  });
+
   return {
     id: business.id,
     name: business.name,
@@ -150,6 +179,11 @@ export function toBusinessProfileResponseDto(business: BusinessRow): BusinessPro
     isActive: business.is_active,
     createdAt: business.created_at,
     updatedAt: business.updated_at,
+    profileCompletion: {
+      percentage: profileCompletion.percentage,
+      breakdown: profileCompletion.breakdown,
+      canCreateInvoice: profileCompletion.canCreateInvoice,
+    },
   };
 }
 

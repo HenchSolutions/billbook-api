@@ -52,15 +52,3 @@ export async function getSignedUrl(
   if (error) throw new Error(`Signed URL generation failed: ${error.message}`);
   return data.signedUrl;
 }
-
-/**
- * Delete a file from Supabase Storage.
- */
-export async function deleteFile(path: string): Promise<void> {
-  const client = getClient();
-  if (!client) return;
-
-  const { error } = await client.storage.from(config.supabaseStorageBucket).remove([path]);
-
-  if (error) throw new Error(`Storage delete failed: ${error.message}`);
-}

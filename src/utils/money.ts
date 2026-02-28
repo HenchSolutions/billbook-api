@@ -64,17 +64,6 @@ export function moneyMultiply(amount: string, factor: string | number): string {
   return fromMinorUnits(result);
 }
 
-/**
- * Divide a money string by a divisor.
- * Throws on divide-by-zero. Result rounded to 2 decimals.
- */
-export function moneyDivide(amount: string, divisor: string | number): string {
-  const d = typeof divisor === "string" ? Number(divisor) : divisor;
-  if (d === 0 || isNaN(d)) throw new Error(`Invalid divisor: "${divisor}"`);
-  const result = Math.round(toMinorUnits(amount) / d);
-  return fromMinorUnits(result);
-}
-
 /** Round a numeric value to 2-decimal money string. */
 export function moneyRound(value: string | number): string {
   const s = typeof value === "number" ? value.toString() : value;

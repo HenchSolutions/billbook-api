@@ -23,6 +23,19 @@ function buildFormattedAddress(business: {
   return parts.length > 0 ? parts.join(", ") : "";
 }
 
+/** First 2 letters for logo fallback: first letter of first two words, or first two chars of name. */
+function getInitialsFromBusinessName(name: string): string {
+  const trimmed = (name || "").trim();
+  if (!trimmed) return "?";
+  const words = trimmed.split(/\s+/).filter(Boolean);
+  if (words.length >= 2) {
+    const a = words[0].charAt(0);
+    const b = words[1].charAt(0);
+    return (a + b).toUpperCase().slice(0, 2);
+  }
+  return trimmed.slice(0, 2).toUpperCase();
+}
+
 interface InvoicePdfBusiness {
   name: string;
   gstin?: string | null;
@@ -35,6 +48,7 @@ interface InvoicePdfBusiness {
   pincode?: string | null;
   country?: string | null;
   signatureUrl?: string | null;
+  logoUrl?: string | null;
 }
 
 interface InvoicePdfParty {
@@ -266,6 +280,32 @@ export async function renderInvoicePdf(data: InvoicePdfData): Promise<Uint8Array
       flexGrow: 1,
       paddingRight: 12,
     },
+    logoContainer: {
+      width: 48,
+      height: 48,
+      marginRight: 12,
+      borderRadius: 8,
+      overflow: "hidden",
+      backgroundColor: "#374151",
+    },
+    logoImage: {
+      width: 48,
+      height: 48,
+      objectFit: "contain",
+    },
+    logoInitialsBox: {
+      width: 48,
+      height: 48,
+      borderRadius: 8,
+      backgroundColor: "#4B5563",
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    logoInitialsText: {
+      fontSize: 18,
+      fontWeight: 700,
+      color: "#FFFFFF",
+    },
     headerBusinessName: {
       fontSize: 16,
       color: "#FFFFFF",
@@ -485,19 +525,41 @@ export async function renderInvoicePdf(data: InvoicePdfData): Promise<Uint8Array
   const itemChunks = chunkItemsForPages(data.items);
   const isMultiPageItems = itemChunks.length > 1;
 
+  const LogoOrInitials = () => {
+    const logoUrl = data.business.logoUrl;
+    if (logoUrl) {
+      return h(
+        View,
+        { style: styles.logoContainer },
+        h(Image, { src: logoUrl, style: styles.logoImage })
+      );
+    }
+    const initials = getInitialsFromBusinessName(data.business.name || "Invoice");
+    return h(
+      View,
+      { style: styles.logoInitialsBox },
+      h(Text, { style: styles.logoInitialsText }, initials)
+    );
+  };
+
   const HeaderBar = () =>
     h(
       View,
       { style: styles.headerBar },
       h(
         View,
-        { style: styles.headerLeft },
-        h(Text, { style: styles.headerBusinessName }, data.business.name || "Invoice"),
+        { style: { flexDirection: "row", alignItems: "center", flexGrow: 1, paddingRight: 12 } },
+        h(LogoOrInitials),
         h(
-          Text,
-          { style: styles.headerMeta },
-          data.business.gstin ? `GSTIN: ${data.business.gstin}` : "GSTIN: -",
-          businessContact ? `   •   ${businessContact}` : ""
+          View,
+          { style: styles.headerLeft },
+          h(Text, { style: styles.headerBusinessName }, data.business.name || "Invoice"),
+          h(
+            Text,
+            { style: styles.headerMeta },
+            data.business.gstin ? `GSTIN: ${data.business.gstin}` : "GSTIN: -",
+            businessContact ? `   •   ${businessContact}` : ""
+          )
         )
       ),
       h(
