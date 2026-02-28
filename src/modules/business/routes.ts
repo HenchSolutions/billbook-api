@@ -39,7 +39,7 @@ router.get(
 
 /**
  * GET /business/dashboard
- * @returns { business: { id, name, gstin, taxType }, metrics: { totalInvoices, totalAmount, totalProducts, totalParties } }
+ * @returns { business: { id, name, gstin, taxType }, metrics: { totalInvoices, totalAmount, totalItems, totalParties, revenueByMonth, topItems, topCustomers, ... } }
  */
 router.get(
   "/dashboard",

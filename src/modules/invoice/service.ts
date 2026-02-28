@@ -93,7 +93,7 @@ export class InvoiceService {
   }
 
   /**
-   * Calculate tax based on business state, party state, and product tax rates
+   * Calculate tax based on business state, party state, and item tax rates
    * GST Logic: Same state = SGST + CGST, Different state = IGST
    * WHY: All arithmetic uses money utility to avoid float precision loss.
    */

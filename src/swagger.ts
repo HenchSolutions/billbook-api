@@ -459,26 +459,31 @@ const swaggerDefinition = {
         type: "object" as const,
         required: ["name", "type"],
         description:
-          "Item master. All price and tax rate fields must be strings (money-as-string rule). STOCK = inventory tracked via stock entries; SERVICE = no stock.",
+          "Item master. All price and tax rate fields must be strings (money-as-string rule). STOCK = inventory tracked via stock entries; SERVICE = no stock. Optional fields may be omitted or sent as null.",
         properties: {
           name: { type: "string" as const, example: "Widget" },
           type: { type: "string" as const, enum: ["STOCK", "SERVICE"] },
-          hsnCode: { type: "string" as const, maxLength: 8 },
-          sacCode: { type: "string" as const, maxLength: 6 },
-          category: { type: "string" as const, maxLength: 100 },
+          hsnCode: { type: "string" as const, maxLength: 8, nullable: true },
+          sacCode: { type: "string" as const, maxLength: 6, nullable: true },
+          categoryId: {
+            type: "integer" as const,
+            nullable: true,
+            description: "Category ID (from GET /items/categories). Null to unset.",
+          },
           unit: {
             type: "string" as const,
             default: "nos",
             description:
               "Measuring unit for quantity: solid (kg, g), liquid (litre, ml), or pieces (nos, pcs). Stock and invoice quantities are in this unit.",
           },
-          description: { type: "string" as const },
+          description: { type: "string" as const, nullable: true },
           isTaxable: { type: "boolean" as const, default: true },
           taxType: { type: "string" as const, enum: ["GST", "OTHER"], default: "GST" },
-          otherTaxName: { type: "string" as const, maxLength: 100 },
+          otherTaxName: { type: "string" as const, maxLength: 100, nullable: true },
           otherTaxRate: {
             type: "string" as const,
             pattern: "^\\d+(\\.\\d{1,2})?$",
+            default: "0",
             description: "When taxType is OTHER.",
           },
           cgstRate: {
@@ -511,7 +516,8 @@ const swaggerDefinition = {
           type: { type: "string" as const, enum: ["STOCK", "SERVICE"] },
           hsnCode: { type: "string" as const, nullable: true },
           sacCode: { type: "string" as const, nullable: true },
-          category: { type: "string" as const, nullable: true },
+          categoryId: { type: "integer" as const, nullable: true },
+          categoryName: { type: "string" as const, nullable: true },
           unit: {
             type: "string" as const,
             example: "nos",
@@ -529,6 +535,22 @@ const swaggerDefinition = {
           createdAt: { type: "string" as const, format: "date-time" },
           updatedAt: { type: "string" as const, format: "date-time" },
           deletedAt: { type: "string" as const, format: "date-time", nullable: true },
+        },
+      },
+      Category: {
+        type: "object" as const,
+        description: "Item category (e.g. Electronics, Grocery). Unique per business by name.",
+        properties: {
+          id: { type: "integer" as const },
+          businessId: { type: "integer" as const },
+          name: { type: "string" as const, example: "Electronics" },
+        },
+      },
+      CreateCategory: {
+        type: "object" as const,
+        required: ["name"],
+        properties: {
+          name: { type: "string" as const, example: "Electronics", maxLength: 100 },
         },
       },
       StockEntry: {
@@ -577,9 +599,8 @@ const swaggerDefinition = {
         type: "object" as const,
         required: ["quantity", "reason"],
         description:
-          "OWNER-only operation. Quantity bounded to ±10,000 per adjustment. Reason is mandatory. Audit log captures before/after stock quantities.",
+          "OWNER-only operation. Item ID comes from path (/items/:itemId/adjust-stock). Quantity bounded to ±10,000 per adjustment. Reason is mandatory. Audit log captures before/after stock quantities.",
         properties: {
-          itemId: { type: "integer" as const },
           quantity: {
             type: "string" as const,
             pattern: "^-?\\d+(\\.\\d{1,2})?$",
@@ -1637,6 +1658,32 @@ const swaggerDefinition = {
         summary: "List all items",
         tags: ["Items"],
         security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "categoryId",
+            in: "query" as const,
+            schema: { type: "integer" },
+            description: "Filter by category",
+          },
+          {
+            name: "search",
+            in: "query" as const,
+            schema: { type: "string" },
+            description: "Search by item name",
+          },
+          {
+            name: "limit",
+            in: "query" as const,
+            schema: { type: "integer" },
+            description: "Page size",
+          },
+          {
+            name: "offset",
+            in: "query" as const,
+            schema: { type: "integer" },
+            description: "Skip N items",
+          },
+        ],
         responses: {
           "200": {
             description: "List of items",
@@ -1650,12 +1697,112 @@ const swaggerDefinition = {
                       items: { $ref: "#/components/schemas/Item" },
                     },
                     count: { type: "integer" as const },
+                    total: {
+                      type: "integer" as const,
+                      description: "Total matching items (for pagination)",
+                    },
                   },
                 },
               },
             },
           },
           "401": { $ref: "#/components/responses/Unauthorized" },
+        },
+      },
+    },
+    "/api/items/categories": {
+      post: {
+        summary: "Create a category",
+        tags: ["Items"],
+        security: [{ BearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/CreateCategory" } },
+          },
+        },
+        responses: {
+          "201": {
+            description: "Category created",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/Category" } } },
+          },
+          "400": { $ref: "#/components/responses/ValidationError" },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+          "409": { description: "Category name already exists for this business" },
+        },
+      },
+      get: {
+        summary: "List all categories for the business",
+        tags: ["Items"],
+        security: [{ BearerAuth: [] }],
+        responses: {
+          "200": {
+            description: "List of categories",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object" as const,
+                  properties: {
+                    categories: {
+                      type: "array" as const,
+                      items: { $ref: "#/components/schemas/Category" },
+                    },
+                    count: { type: "integer" as const },
+                  },
+                },
+              },
+            },
+          },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+        },
+      },
+    },
+    "/api/items/categories/{categoryId}": {
+      get: {
+        summary: "Get category by ID",
+        tags: ["Items"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          { name: "categoryId", in: "path" as const, required: true, schema: { type: "integer" } },
+        ],
+        responses: {
+          "200": {
+            description: "Category",
+            content: { "application/json": { schema: { $ref: "#/components/schemas/Category" } } },
+          },
+          "404": { $ref: "#/components/responses/NotFound" },
+        },
+      },
+      put: {
+        summary: "Update category",
+        tags: ["Items"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          { name: "categoryId", in: "path" as const, required: true, schema: { type: "integer" } },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/CreateCategory" } },
+          },
+        },
+        responses: {
+          "200": { description: "Category updated" },
+          "404": { $ref: "#/components/responses/NotFound" },
+          "409": { description: "Category name already exists" },
+        },
+      },
+      delete: {
+        summary: "Delete category (OWNER only)",
+        tags: ["Items"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          { name: "categoryId", in: "path" as const, required: true, schema: { type: "integer" } },
+        ],
+        responses: {
+          "200": { description: "Category deleted" },
+          "403": { $ref: "#/components/responses/Forbidden" },
+          "404": { $ref: "#/components/responses/NotFound" },
         },
       },
     },
@@ -2380,8 +2527,58 @@ const swaggerDefinition = {
         },
       },
     },
-
-    // ── Tax Reports ──────────────────────────────────────
+    "/api/invoices/{invoiceId}/communications": {
+      get: {
+        summary: "Get invoice communication status",
+        description:
+          "Returns the latest communication markers (SENT, REMINDER) and whether they were marked today. Used to show sent/reminder state in the UI.",
+        tags: ["Invoices"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "invoiceId",
+            in: "path" as const,
+            required: true,
+            schema: { type: "integer" as const },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Communication status (e.g. last sent/reminder action and date)",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object" as const,
+                  properties: {
+                    sent: {
+                      type: "object" as const,
+                      nullable: true,
+                      properties: {
+                        action: { type: "string" as const, example: "SENT" },
+                        channel: { type: "string" as const },
+                        actionDate: { type: "string" as const, format: "date" },
+                        isToday: { type: "boolean" as const },
+                      },
+                    },
+                    reminder: {
+                      type: "object" as const,
+                      nullable: true,
+                      properties: {
+                        action: { type: "string" as const, example: "REMINDER" },
+                        channel: { type: "string" as const },
+                        actionDate: { type: "string" as const, format: "date" },
+                        isToday: { type: "boolean" as const },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          "404": { $ref: "#/components/responses/NotFound" },
+        },
+      },
+    },
     "/api/invoices/{invoiceId}/pdf": {
       get: {
         summary: "Get invoice PDF download URL",

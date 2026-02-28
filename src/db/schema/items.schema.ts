@@ -65,39 +65,3 @@ export const itemsRelations = relations(items, ({ many, one }) => ({
     references: [businesses.id],
   }),
 }));
-
-export const taxConfigs = pgTable(
-  "tax_configs",
-  {
-    id: serial("id").primaryKey(),
-    business_id: integer("business_id")
-      .notNull()
-      .references(() => businesses.id, { onDelete: "cascade" }),
-    item_id: integer("item_id")
-      .notNull()
-      .references(() => items.id, { onDelete: "cascade" }),
-    state: varchar("state", { length: 100 }).notNull(),
-    cgst_rate: decimal("cgst_rate", { precision: 5, scale: 2 }).default("0"),
-    sgst_rate: decimal("sgst_rate", { precision: 5, scale: 2 }).default("0"),
-    igst_rate: decimal("igst_rate", { precision: 5, scale: 2 }).default("0"),
-    reverse_charge: boolean("reverse_charge").default(false),
-    created_at: timestamp("created_at").defaultNow().notNull(),
-    updated_at: timestamp("updated_at").defaultNow().notNull(),
-  },
-  (table) => ({
-    businessIdx: index("idx_tax_configs_business_id").on(table.business_id),
-    itemIdx: index("idx_tax_configs_item_id").on(table.item_id),
-    stateIdx: index("idx_tax_configs_state").on(table.state),
-  })
-);
-
-export const taxConfigRelations = relations(taxConfigs, ({ one }) => ({
-  item: one(items, {
-    fields: [taxConfigs.item_id],
-    references: [items.id],
-  }),
-  business: one(businesses, {
-    fields: [taxConfigs.business_id],
-    references: [businesses.id],
-  }),
-}));
