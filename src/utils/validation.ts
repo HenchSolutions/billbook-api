@@ -155,9 +155,13 @@ export const UpdateUnitSchema = UnitSchema.partial();
 
 // ========== STOCK ENTRY VALIDATION ==========
 // Quantity is immutable once created; use adjustments for corrections.
+// purchaseDate optional: SERVICE items often omit it; when omitted we default to today.
 export const StockEntrySchema = z.object({
   itemId: z.number().int().positive(),
-  purchaseDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be YYYY-MM-DD"),
+  purchaseDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be YYYY-MM-DD")
+    .optional(),
   quantity: positiveMoneyString("quantity").refine((v) => parseFloat(v) > 0, {
     message: "Quantity must be greater than zero",
   }),

@@ -123,8 +123,8 @@ export class ItemRepository extends BaseRepository<typeof items> {
 
   /**
    * Stock list with search, category filter, pagination, and summary.
-   * Only STOCK type items. Summary: stockValue (totalItems, totalQuantity, totalAmount, totalPurchasedValue), lowStock (totalItems, totalQuantity). List is paginated.
-   * Uses latest selling_price and purchase_price from stock_entries for valuation.
+   * Includes both STOCK and SERVICE items. STOCK: quantity/value from ledger; SERVICE: 0 quantity, entry count and rate from stock_entries.
+   * Summary: stockValue (totalItems, totalQuantity, totalAmount, totalPurchasedValue), lowStock (totalItems, totalQuantity). List is paginated.
    */
   async getStockListWithSummary(
     businessId: number,
@@ -134,7 +134,6 @@ export class ItemRepository extends BaseRepository<typeof items> {
     const conditions = [
       eq(items.business_id, businessId),
       eq(items.is_deleted, false),
-      eq(items.type, "STOCK"),
       ...(categoryId != null ? [eq(items.category_id, categoryId)] : []),
       ...(search != null && search.trim() !== "" ? [ilike(items.name, `%${search.trim()}%`)] : []),
     ];
@@ -456,7 +455,8 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
       purchasePrice?: string;
       supplierId?: number | null;
     },
-    tx?: DrizzleTx
+    tx?: DrizzleTx,
+    options?: { skipLedger?: boolean }
   ) {
     const exec = this.executor(tx);
     const inserted = await exec
@@ -474,14 +474,17 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
     const entry = inserted[0];
     if (!entry) throw new Error("Failed to create stock entry");
 
-    await exec.insert(stockLedger).values({
-      business_id: data.businessId,
-      item_id: data.itemId,
-      movement_type: "PURCHASE",
-      quantity: data.quantity,
-      reference_id: entry.id,
-      reference_type: "STOCK_ENTRY",
-    });
+    // SERVICE items: no stock ledger (no inventory); STOCK items: record PURCHASE for summary/availability.
+    if (!options?.skipLedger) {
+      await exec.insert(stockLedger).values({
+        business_id: data.businessId,
+        item_id: data.itemId,
+        movement_type: "PURCHASE",
+        quantity: data.quantity,
+        reference_id: entry.id,
+        reference_type: "STOCK_ENTRY",
+      });
+    }
 
     return entry;
   }
@@ -504,7 +507,7 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
 
   /**
    * Stock-wise list: each row is a stock entry (batch) with item and category details.
-   * Supports filters and pagination for the stock page to show "each stock" of items.
+   * Includes both STOCK (inventory batches) and SERVICE (rate/price entries). Supports filters and pagination.
    */
   async listByBusinessWithItemDetails(
     businessId: number,
@@ -520,7 +523,6 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
     const conditions = [
       eq(stockEntries.business_id, businessId),
       eq(items.is_deleted, false),
-      eq(items.type, "STOCK"),
       ...(itemId != null ? [eq(stockEntries.item_id, itemId)] : []),
       ...(categoryId != null ? [eq(items.category_id, categoryId)] : []),
       ...(search != null && search.trim() !== "" ? [ilike(items.name, `%${search.trim()}%`)] : []),

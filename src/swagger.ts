@@ -656,10 +656,15 @@ const swaggerDefinition = {
       },
       CreateStockEntry: {
         type: "object" as const,
-        required: ["itemId", "purchaseDate", "quantity"],
+        required: ["itemId", "quantity"],
         properties: {
           itemId: { type: "integer" as const },
-          purchaseDate: { type: "string" as const, format: "date", example: "2025-02-28" },
+          purchaseDate: {
+            type: "string" as const,
+            format: "date",
+            example: "2025-02-28",
+            description: "Optional. Omitted for SERVICE items; defaults to today.",
+          },
           quantity: { type: "string" as const, pattern: "^\\d+(\\.\\d{1,2})?$" },
           sellingPrice: { type: "string" as const, nullable: true },
           purchasePrice: { type: "string" as const, nullable: true },
@@ -2133,7 +2138,8 @@ const swaggerDefinition = {
     },
     "/api/items/stock-entries": {
       post: {
-        summary: "Create stock entry (purchase/batch). STOCK items only; quantity immutable.",
+        summary:
+          "Create stock entry (purchase/batch or service rate). STOCK: quantity immutable, adds to inventory. SERVICE: store selling price/rate only (e.g. qty 1, unit hr, sellingPrice 12); no inventory.",
         tags: ["Items"],
         security: [{ BearerAuth: [] }],
         requestBody: {

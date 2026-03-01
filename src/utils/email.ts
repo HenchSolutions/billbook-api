@@ -111,17 +111,17 @@ export class EmailService {
           </div>
           <div class="content">
             <p>Hello ${firstName ? firstName : "User"},</p>
-            
+
             <p>Your verification code is:</p>
-            
+
             <div class="otp-box">
               <div class="otp-code">${otp}</div>
             </div>
-            
+
             <p>This code will expire in <strong>${expiresInMinutes} minutes</strong>.</p>
-            
+
             <p>If you didn't request this code, please ignore this email. Your account security is important to us.</p>
-            
+
             <div class="footer">
               <p>© ${new Date().getFullYear()} Billbook. All rights reserved.</p>
               <p>This is an automated email. Please do not reply.</p>

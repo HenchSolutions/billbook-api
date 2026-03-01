@@ -239,6 +239,11 @@ export class InventoryService {
   ) {
     const item = await itemRepository.getItemByIdAndBusiness(itemId, businessId);
     if (!item) throw new ApiError(404, "Item not found", { code: ErrorCode.NOT_FOUND });
+    if (item.type !== "STOCK") {
+      throw new ApiError(400, "Stock adjustments are only for STOCK type items", {
+        code: ErrorCode.BAD_REQUEST,
+      });
+    }
 
     if (stockEntryId != null) {
       const entry = await stockEntryRepository.getByIdAndBusiness(stockEntryId, businessId);
@@ -301,21 +306,22 @@ export class InventoryService {
   ) {
     const item = await itemRepository.getItemByIdAndBusiness(data.itemId, businessId);
     if (!item) throw new ApiError(404, "Item not found", { code: ErrorCode.NOT_FOUND });
-    if (item.type !== "STOCK") {
-      throw new ApiError(400, "Stock entries are only for STOCK type items", {
-        code: ErrorCode.BAD_REQUEST,
-      });
-    }
 
-    const entry = await stockEntryRepository.createStockEntry({
-      businessId,
-      itemId: data.itemId,
-      purchaseDate: data.purchaseDate,
-      quantity: data.quantity,
-      sellingPrice: data.sellingPrice,
-      purchasePrice: data.purchasePrice,
-      supplierId: data.supplierId ?? null,
-    });
+    // SERVICE items: store rate/selling price only (no inventory); STOCK items: also record PURCHASE in stock_ledger.
+    const purchaseDate = data.purchaseDate ?? new Date().toISOString().slice(0, 10);
+    const entry = await stockEntryRepository.createStockEntry(
+      {
+        businessId,
+        itemId: data.itemId,
+        purchaseDate,
+        quantity: data.quantity,
+        sellingPrice: data.sellingPrice,
+        purchasePrice: data.purchasePrice,
+        supplierId: data.supplierId ?? null,
+      },
+      undefined,
+      { skipLedger: item.type === "SERVICE" }
+    );
 
     await auditService.logAction(
       businessId,
@@ -323,7 +329,7 @@ export class InventoryService {
       "CREATE",
       "STOCK_ENTRY",
       entry.id,
-      { itemId: data.itemId, quantity: data.quantity, purchaseDate: data.purchaseDate },
+      { itemId: data.itemId, quantity: data.quantity, purchaseDate },
       actorRole
     );
 
