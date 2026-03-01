@@ -39,6 +39,24 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
     return result;
   }
 
+  /** Owner email and business name for notifications (e.g. low stock alert). */
+  async getOwnerEmailAndBusinessName(businessId: number): Promise<{
+    ownerEmail: string;
+    businessName: string;
+  } | null> {
+    const rows = await db
+      .select({
+        ownerEmail: users.email,
+        businessName: businesses.name,
+      })
+      .from(businesses)
+      .innerJoin(users, eq(businesses.owner_id, users.id))
+      .where(eq(businesses.id, businessId))
+      .limit(1);
+    const row = rows[0];
+    return row ? { ownerEmail: row.ownerEmail, businessName: row.businessName } : null;
+  }
+
   async getBusinessMetrics(businessId: number) {
     // Get invoice count and amount
     const invoiceMetrics = await db

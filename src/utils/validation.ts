@@ -145,6 +145,14 @@ export const CategorySchema = z.object({
   name: z.string().min(1, "Category name is required").max(100),
 });
 
+// ========== UNIT (custom unit for item dropdown) ==========
+export const UnitSchema = z.object({
+  value: z.string().min(1, "Unit value is required").max(50).trim(),
+  label: z.string().min(1, "Unit label is required").max(100).trim(),
+  type: z.enum(["STOCK", "SERVICE"]),
+});
+export const UpdateUnitSchema = UnitSchema.partial();
+
 // ========== STOCK ENTRY VALIDATION ==========
 // Quantity is immutable once created; use adjustments for corrections.
 export const StockEntrySchema = z.object({

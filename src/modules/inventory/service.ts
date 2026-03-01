@@ -1,9 +1,20 @@
 import { z } from "zod";
 import { ApiError, ErrorCode } from "../../constants/index.js";
-import { CategorySchema, ItemSchema, StockEntrySchema } from "../../utils/validation.js";
+import {
+  CategorySchema,
+  ItemSchema,
+  StockEntrySchema,
+  UnitSchema,
+  UpdateUnitSchema,
+} from "../../utils/validation.js";
 import { checkLowStockAlert } from "../alerts/service.js";
 import { auditService } from "../audit/service.js";
-import { categoryRepository, itemRepository, stockEntryRepository } from "./repository.js";
+import {
+  categoryRepository,
+  itemRepository,
+  stockEntryRepository,
+  unitRepository,
+} from "./repository.js";
 
 export class InventoryService {
   async createItem(
@@ -124,6 +135,97 @@ export class InventoryService {
     opts: { categoryId?: number; search?: string; limit?: number; offset?: number }
   ) {
     return itemRepository.getStockListWithSummary(businessId, opts);
+  }
+
+  async listUnits(businessId: number, type?: "STOCK" | "SERVICE") {
+    return unitRepository.listForBusiness(businessId, type ? { type } : undefined);
+  }
+
+  async createUnit(
+    businessId: number,
+    data: z.infer<typeof UnitSchema>,
+    userId: number,
+    actorRole?: string
+  ) {
+    const exists = await unitRepository.valueExists(businessId, data.value);
+    if (exists) {
+      throw new ApiError(409, "A unit with this value already exists", {
+        code: ErrorCode.CONFLICT,
+      });
+    }
+    const unit = await unitRepository.createCustom({
+      businessId,
+      value: data.value,
+      label: data.label,
+      type: data.type,
+    });
+    await auditService.logAction(
+      businessId,
+      userId,
+      "CREATE",
+      "UNIT",
+      unit.id,
+      { value: unit.value, label: unit.label, type: unit.type },
+      actorRole
+    );
+    return unit;
+  }
+
+  async updateUnit(
+    unitId: number,
+    businessId: number,
+    data: z.infer<typeof UpdateUnitSchema>,
+    userId: number,
+    actorRole?: string
+  ) {
+    const existing = await unitRepository.getById(unitId);
+    if (!existing) throw new ApiError(404, "Unit not found", { code: ErrorCode.NOT_FOUND });
+    if (existing.business_id !== businessId) {
+      throw new ApiError(403, "Cannot update a predefined unit", { code: ErrorCode.FORBIDDEN });
+    }
+    if (data.value != null) {
+      const newVal = data.value.trim().toLowerCase();
+      if (newVal !== existing.value.toLowerCase()) {
+        const exists = await unitRepository.valueExistsExcluding(businessId, data.value, unitId);
+        if (exists) {
+          throw new ApiError(409, "A unit with this value already exists", {
+            code: ErrorCode.CONFLICT,
+          });
+        }
+      }
+    }
+    const updated = await unitRepository.updateCustom(unitId, businessId, data);
+    if (!updated) throw new ApiError(404, "Unit not found", { code: ErrorCode.NOT_FOUND });
+    await auditService.logAction(
+      businessId,
+      userId,
+      "UPDATE",
+      "UNIT",
+      unitId,
+      { value: updated.value, label: updated.label, type: updated.type },
+      actorRole
+    );
+    return updated;
+  }
+
+  async deleteUnit(unitId: number, businessId: number, userId: number, actorRole?: string) {
+    const existing = await unitRepository.getById(unitId);
+    if (!existing) throw new ApiError(404, "Unit not found", { code: ErrorCode.NOT_FOUND });
+    if (existing.business_id !== businessId) {
+      throw new ApiError(403, "Cannot delete a predefined unit", { code: ErrorCode.FORBIDDEN });
+    }
+    const deleted = await unitRepository.deleteCustom(unitId, businessId);
+    if (!deleted) throw new ApiError(404, "Unit not found", { code: ErrorCode.NOT_FOUND });
+    await auditService.logAction(
+      businessId,
+      userId,
+      "DELETE",
+      "UNIT",
+      unitId,
+      { value: deleted.value, label: deleted.label },
+      actorRole
+    );
+    return deleted;
   }
 
   async adjustStock(

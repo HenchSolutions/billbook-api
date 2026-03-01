@@ -5,8 +5,18 @@ const swaggerDefinition = {
   info: {
     title: "BillBook API",
     version: "1.0.0",
-    description:
-      "Production-ready SaaS billing & invoicing backend API. Supports multi-tenant business management, GST-compliant invoicing, inventory tracking, and financial reporting.",
+    description: [
+      "**BillBook** is a multi-tenant billing and invoicing backend for Indian businesses.",
+      "",
+      "**Highlights:**",
+      "- **Auth:** OTP-based signup/login; JWT + refresh tokens; RBAC (OWNER / STAFF).",
+      "- **Invoicing:** Draft → Final lifecycle; idempotent finalization (requires `Idempotency-Key`); party ledger; advance payments; credit notes.",
+      "- **Items & stock:** Items (STOCK/SERVICE), units, categories; append-only stock ledger; OWNER-only adjustments with audit.",
+      "- **Tax & reports:** GST summary, itemized tax report, export; sales, party outstanding, item-sales reports (max 12-month range).",
+      "- **Alerts:** Low-stock and similar; list with optional `?unreadOnly=true`; PATCH to mark read.",
+      "",
+      "**Security:** All protected routes require `Authorization: Bearer <accessToken>`. Rate limits: 100 req/15min (global), 50 req/15min (auth OTP).",
+    ].join("\n"),
     contact: {
       name: "BillBook Support",
     },
@@ -474,7 +484,7 @@ const swaggerDefinition = {
             type: "string" as const,
             default: "nos",
             description:
-              "Measuring unit for quantity: solid (kg, g), liquid (litre, ml), or pieces (nos, pcs). Stock and invoice quantities are in this unit.",
+              "Measuring unit for quantity. Use GET /items/units for options (STOCK: nos, kg, litre, etc.; SERVICE: hr, day, project, task). Stock and invoice quantities are in this unit.",
           },
           description: { type: "string" as const, nullable: true },
           isTaxable: { type: "boolean" as const, default: true },
@@ -570,6 +580,38 @@ const swaggerDefinition = {
           id: { type: "integer" as const },
           businessId: { type: "integer" as const },
           name: { type: "string" as const, example: "Electronics" },
+        },
+      },
+      Unit: {
+        type: "object" as const,
+        description:
+          "Unit option for item quantity (create/edit item dropdown). STOCK: nos, kg, litre, etc.; SERVICE: hr, day, project, task.",
+        properties: {
+          id: { type: "integer" as const },
+          value: { type: "string" as const, example: "nos" },
+          label: { type: "string" as const, example: "Numbers (nos)" },
+          type: { type: "string" as const, enum: ["STOCK", "SERVICE"] },
+        },
+      },
+      CreateUnit: {
+        type: "object" as const,
+        required: ["value", "label", "type"],
+        description:
+          "Custom unit for this business (OWNER only). Value must be unique (no duplicate of predefined or existing custom).",
+        properties: {
+          value: { type: "string" as const, example: "crate", maxLength: 50 },
+          label: { type: "string" as const, example: "Crate", maxLength: 100 },
+          type: { type: "string" as const, enum: ["STOCK", "SERVICE"] },
+        },
+      },
+      UpdateUnit: {
+        type: "object" as const,
+        description:
+          "Partial update for a custom unit (OWNER only). Predefined units cannot be updated.",
+        properties: {
+          value: { type: "string" as const, maxLength: 50 },
+          label: { type: "string" as const, maxLength: 100 },
+          type: { type: "string" as const, enum: ["STOCK", "SERVICE"] },
         },
       },
       CreateCategory: {
@@ -1388,6 +1430,7 @@ const swaggerDefinition = {
     },
   },
   tags: [
+    { name: "Health", description: "Service health check" },
     { name: "Alerts", description: "Business-wise alerts (e.g. low stock)" },
     { name: "Auth", description: "Authentication & authorization" },
     { name: "Business", description: "Business profile & dashboard" },
@@ -1758,6 +1801,134 @@ const swaggerDefinition = {
         },
       },
     },
+    "/api/items/units": {
+      get: {
+        summary: "List units for item dropdown (predefined + business custom)",
+        description:
+          "Returns units for create/edit item: STOCK (nos, kg, litre, etc.) and SERVICE (hr, day, project, task). Optional query type=STOCK|SERVICE to filter. Predefined units are shared; businesses can add custom units.",
+        tags: ["Items"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "type",
+            in: "query" as const,
+            schema: { type: "string" as const, enum: ["STOCK", "SERVICE"] },
+            description: "Filter by unit type",
+          },
+        ],
+        responses: {
+          "200": {
+            description: "units: [{ id, value, label, type }], count",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object" as const,
+                  properties: {
+                    success: { type: "boolean" as const },
+                    data: {
+                      type: "object" as const,
+                      properties: {
+                        units: {
+                          type: "array" as const,
+                          items: { $ref: "#/components/schemas/Unit" },
+                        },
+                        count: { type: "integer" as const },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+        },
+      },
+      post: {
+        summary: "Create a custom unit (OWNER only)",
+        description:
+          "Add a unit for this business. Value must be unique (not same as any predefined or existing custom unit).",
+        tags: ["Items"],
+        security: [{ BearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/CreateUnit" } },
+          },
+        },
+        responses: {
+          "201": {
+            description: "Unit created",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object" as const,
+                  properties: {
+                    success: { type: "boolean" as const },
+                    data: { $ref: "#/components/schemas/Unit" },
+                  },
+                },
+              },
+            },
+          },
+          "400": { $ref: "#/components/responses/ValidationError" },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+          "403": { $ref: "#/components/responses/Forbidden" },
+          "409": { description: "A unit with this value already exists" },
+        },
+      },
+    },
+    "/api/items/units/{unitId}": {
+      put: {
+        summary: "Update a custom unit (OWNER only)",
+        description: "Update value, label, or type. Predefined units (shared) cannot be updated.",
+        tags: ["Items"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          { name: "unitId", in: "path" as const, required: true, schema: { type: "integer" } },
+        ],
+        requestBody: {
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/UpdateUnit" } },
+          },
+        },
+        responses: {
+          "200": {
+            description: "Unit updated",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object" as const,
+                  properties: {
+                    success: { type: "boolean" as const },
+                    data: { $ref: "#/components/schemas/Unit" },
+                  },
+                },
+              },
+            },
+          },
+          "400": { $ref: "#/components/responses/ValidationError" },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+          "403": { $ref: "#/components/responses/Forbidden" },
+          "404": { $ref: "#/components/responses/NotFound" },
+          "409": { description: "A unit with this value already exists" },
+        },
+      },
+      delete: {
+        summary: "Delete a custom unit (OWNER only)",
+        description: "Remove a custom unit. Predefined units cannot be deleted.",
+        tags: ["Items"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          { name: "unitId", in: "path" as const, required: true, schema: { type: "integer" } },
+        ],
+        responses: {
+          "200": { description: "Unit deleted" },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+          "403": { $ref: "#/components/responses/Forbidden" },
+          "404": { $ref: "#/components/responses/NotFound" },
+        },
+      },
+    },
     "/api/items/categories": {
       post: {
         summary: "Create a category",
@@ -1923,7 +2094,7 @@ const swaggerDefinition = {
     "/api/items/stock": {
       get: {
         summary:
-          "List stock with search, category filter, pagination; summary: totalStockValue, lowStockCount",
+          "List stock with search, category filter, pagination; summary: stockValue (totalItems, totalQuantity, totalAmount, totalPurchasedValue), lowStock (totalItems, totalQuantity)",
         tags: ["Items"],
         security: [{ BearerAuth: [] }],
         parameters: [
@@ -1955,7 +2126,7 @@ const swaggerDefinition = {
         responses: {
           "200": {
             description:
-              "stock: [{ itemId, itemName, unit, categoryId, categoryName, minStockThreshold, quantityPurchased, quantityAdjusted, quantitySold, actualQuantity, stockValue, isLowStock, stockEntriesCount }], count, total, summary: { totalStockValue, lowStockCount }. Combined view per item; actualQuantity = sum of movements. Use GET /items/:itemId/ledger for per-movement list, GET /items/:itemId/stock-entries for batches; adjust via POST /items/:itemId/adjust-stock.",
+              "stock: [{ itemId, itemName, unit, categoryId, categoryName, minStockThreshold, quantityPurchased, quantityAdjusted, quantitySold, actualQuantity, stockValue, purchasedValue, isLowStock, stockEntriesCount }], count, total, summary: { stockValue: { totalItems, totalQuantity, totalAmount, totalPurchasedValue }, lowStock: { totalItems, totalQuantity } }. Per-item stockValue = balance × selling price; purchasedValue = balance × purchase price. Summary over all matching items.",
           },
         },
       },

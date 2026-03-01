@@ -1,6 +1,6 @@
-import { eq, and, sql, ilike, inArray, desc } from "drizzle-orm";
+import { eq, and, or, sql, ilike, inArray, desc } from "drizzle-orm";
 import { db } from "../../db/client.js";
-import { categories, items, stockEntries, stockLedger } from "../../db/schema/index.js";
+import { categories, items, stockEntries, stockLedger, units } from "../../db/schema/index.js";
 import { BaseRepository, type DrizzleTx } from "../../utils/base-repository.js";
 
 export class ItemRepository extends BaseRepository<typeof items> {
@@ -123,8 +123,8 @@ export class ItemRepository extends BaseRepository<typeof items> {
 
   /**
    * Stock list with search, category filter, pagination, and summary.
-   * Only STOCK type items. Summary (totalStockValue, lowStockCount) is over all matching items; list is paginated.
-   * Uses latest selling_price from stock_entries for valuation.
+   * Only STOCK type items. Summary: stockValue (totalItems, totalQuantity, totalAmount, totalPurchasedValue), lowStock (totalItems, totalQuantity). List is paginated.
+   * Uses latest selling_price and purchase_price from stock_entries for valuation.
    */
   async getStockListWithSummary(
     businessId: number,
@@ -170,8 +170,15 @@ export class ItemRepository extends BaseRepository<typeof items> {
       return {
         items: [],
         total: 0,
-        lowStockCount: 0,
-        totalStockValue: "0.00",
+        summary: {
+          stockValue: {
+            totalItems: 0,
+            totalQuantity: "0.00",
+            totalAmount: "0.00",
+            totalPurchasedValue: "0.00",
+          },
+          lowStock: { totalItems: 0, totalQuantity: "0.00" },
+        },
       };
     }
 
@@ -189,6 +196,7 @@ export class ItemRepository extends BaseRepository<typeof items> {
         .select({
           item_id: stockEntries.item_id,
           selling_price: stockEntries.selling_price,
+          purchase_price: stockEntries.purchase_price,
         })
         .from(stockEntries)
         .where(and(eq(stockEntries.business_id, businessId), inArray(stockEntries.item_id, allIds)))
@@ -217,8 +225,12 @@ export class ItemRepository extends BaseRepository<typeof items> {
       else if (row.movement_type === "SALE") v.sold += sum;
     }
     const priceByItem = new Map<number, string | null>();
+    const purchasePriceByItem = new Map<number, string | null>();
     for (const row of latestPricesRows) {
-      if (!priceByItem.has(row.item_id)) priceByItem.set(row.item_id, row.selling_price);
+      if (!priceByItem.has(row.item_id)) {
+        priceByItem.set(row.item_id, row.selling_price);
+        purchasePriceByItem.set(row.item_id, row.purchase_price ?? null);
+      }
     }
     const thresholdByItem = new Map<number, string | null>();
     for (const r of allItemThresholds) {
@@ -231,13 +243,23 @@ export class ItemRepository extends BaseRepository<typeof items> {
 
     let lowStockCount = 0;
     let totalStockValueNum = 0;
+    let totalPurchasedValueNum = 0;
+    let totalQuantityNum = 0;
+    let totalLowStockQuantityNum = 0;
     for (const id of allIds) {
       const q = byItem.get(id) ?? { purchased: 0, adjusted: 0, sold: 0 };
       const actual = q.purchased + q.adjusted + q.sold;
+      totalQuantityNum += actual;
       const price = priceByItem.get(id) ?? null;
+      const purchasePrice = purchasePriceByItem.get(id) ?? null;
       if (price != null && actual > 0) totalStockValueNum += actual * parseFloat(price);
+      if (purchasePrice != null && actual > 0)
+        totalPurchasedValueNum += actual * parseFloat(purchasePrice);
       const threshold = thresholdByItem.get(id) ?? null;
-      if (threshold != null && actual < parseFloat(threshold)) lowStockCount++;
+      if (threshold != null && actual < parseFloat(threshold)) {
+        lowStockCount++;
+        totalLowStockQuantityNum += actual;
+      }
     }
 
     const itemsWithQty: Array<{
@@ -252,16 +274,21 @@ export class ItemRepository extends BaseRepository<typeof items> {
       quantitySold: string;
       actualQuantity: string;
       stockValue: string | null;
+      purchasedValue: string | null;
       isLowStock: boolean;
-      /** Number of stock entries (purchases) that contribute to this item's quantity. Helps UI show e.g. "100 from 2 batches". */
       stockEntriesCount: number;
     }> = [];
     for (const r of pageRows) {
       const q = byItem.get(r.id) ?? { purchased: 0, adjusted: 0, sold: 0 };
       const actual = q.purchased + q.adjusted + q.sold;
       const price = priceByItem.get(r.id) ?? null;
+      const purchasePrice = purchasePriceByItem.get(r.id) ?? null;
       const stockValue =
         price != null && actual > 0 ? (actual * parseFloat(price)).toFixed(2) : null;
+      const purchasedValue =
+        purchasePrice != null && actual > 0
+          ? (actual * parseFloat(purchasePrice)).toFixed(2)
+          : null;
       const threshold = r.min_stock_threshold != null ? parseFloat(r.min_stock_threshold) : null;
       const isLow = threshold != null && actual < threshold;
       itemsWithQty.push({
@@ -276,6 +303,7 @@ export class ItemRepository extends BaseRepository<typeof items> {
         quantitySold: Math.abs(q.sold).toFixed(2),
         actualQuantity: actual.toFixed(2),
         stockValue,
+        purchasedValue,
         isLowStock: isLow,
         stockEntriesCount: stockEntriesCountByItem.get(r.id) ?? 0,
       });
@@ -284,8 +312,18 @@ export class ItemRepository extends BaseRepository<typeof items> {
     return {
       items: itemsWithQty,
       total,
-      lowStockCount,
-      totalStockValue: totalStockValueNum.toFixed(2),
+      summary: {
+        stockValue: {
+          totalItems: total,
+          totalQuantity: totalQuantityNum.toFixed(2),
+          totalAmount: totalStockValueNum.toFixed(2),
+          totalPurchasedValue: totalPurchasedValueNum.toFixed(2),
+        },
+        lowStock: {
+          totalItems: lowStockCount,
+          totalQuantity: totalLowStockQuantityNum.toFixed(2),
+        },
+      },
     };
   }
 
@@ -631,6 +669,117 @@ export class CategoryRepository extends BaseRepository<typeof categories> {
   }
 }
 
+export class UnitRepository extends BaseRepository<typeof units> {
+  constructor() {
+    super(db, units, units.id);
+  }
+
+  /** List units: predefined (business_id null) + custom for this business. Optional type filter. */
+  async listForBusiness(businessId: number, opts?: { type?: "STOCK" | "SERVICE" }) {
+    const conditions = [or(eq(units.business_id, businessId), sql`${units.business_id} IS NULL`)];
+    if (opts?.type) conditions.push(eq(units.type, opts.type));
+    const where = conditions.length === 1 ? conditions[0] : and(...conditions);
+    return db
+      .select({ id: units.id, value: units.value, label: units.label, type: units.type })
+      .from(units)
+      .where(where)
+      .orderBy(units.type, units.label);
+  }
+
+  /** Get unit by id; returns null if not found. */
+  async getById(id: number) {
+    return this.findOne([eq(units.id, id)]);
+  }
+
+  /** True if a unit with this value already exists (global or for this business). Case-insensitive. */
+  async valueExists(businessId: number, value: string): Promise<boolean> {
+    const v = value.trim();
+    const rows = await db
+      .select({ id: units.id })
+      .from(units)
+      .where(
+        or(
+          sql`${units.business_id} IS NULL AND LOWER(TRIM(${units.value})) = LOWER(${v})`,
+          and(eq(units.business_id, businessId), sql`LOWER(TRIM(${units.value})) = LOWER(${v})`)
+        )
+      )
+      .limit(1);
+    return rows.length > 0;
+  }
+
+  /** True if another unit (global or this business) has this value, excluding unitId. For update. */
+  async valueExistsExcluding(
+    businessId: number,
+    value: string,
+    excludeUnitId: number
+  ): Promise<boolean> {
+    const v = value.trim();
+    const rows = await db
+      .select({ id: units.id })
+      .from(units)
+      .where(
+        and(
+          sql`${units.id} != ${excludeUnitId}`,
+          or(
+            sql`${units.business_id} IS NULL AND LOWER(TRIM(${units.value})) = LOWER(${v})`,
+            and(eq(units.business_id, businessId), sql`LOWER(TRIM(${units.value})) = LOWER(${v})`)
+          )
+        )
+      )
+      .limit(1);
+    return rows.length > 0;
+  }
+
+  /** Create a custom unit for a business (business_id set). */
+  async createCustom(
+    data: { businessId: number; value: string; label: string; type: string },
+    tx?: DrizzleTx
+  ) {
+    const exec = this.executor(tx);
+    const result = await exec
+      .insert(units)
+      .values({
+        business_id: data.businessId,
+        value: data.value.trim(),
+        label: data.label.trim(),
+        type: data.type,
+      })
+      .returning();
+    return result[0];
+  }
+
+  /** Update a custom unit (only when business_id = businessId). */
+  async updateCustom(
+    unitId: number,
+    businessId: number,
+    data: { value?: string; label?: string; type?: string },
+    tx?: DrizzleTx
+  ) {
+    const exec = this.executor(tx);
+    const result = await exec
+      .update(units)
+      .set({
+        ...(data.value != null && { value: data.value.trim() }),
+        ...(data.label != null && { label: data.label.trim() }),
+        ...(data.type != null && { type: data.type }),
+      })
+      .where(and(eq(units.id, unitId), eq(units.business_id, businessId)))
+      .returning();
+    return result[0] ?? null;
+  }
+
+  /** Delete a custom unit (only when business_id = businessId). Predefined units cannot be deleted. */
+  async deleteCustom(unitId: number, businessId: number, tx?: DrizzleTx) {
+    const exec = this.executor(tx);
+    const result = await exec
+      .delete(units)
+      .where(and(eq(units.id, unitId), eq(units.business_id, businessId)))
+      .returning();
+    return result[0] ?? null;
+  }
+}
+
 export const itemRepository = new ItemRepository();
 export const categoryRepository = new CategoryRepository();
 export const stockEntryRepository = new StockEntryRepository();
+export const unitRepository = new UnitRepository();

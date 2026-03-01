@@ -88,10 +88,26 @@ export interface StockListItemDto {
   quantityAdjusted: string;
   quantitySold: string;
   actualQuantity: string;
+  /** Value at selling price (balance × latest selling price). */
   stockValue: string | null;
+  /** Value at purchase price (balance × latest purchase price). */
+  purchasedValue: string | null;
   isLowStock: boolean;
-  /** Number of stock entries (purchases) for this item. Use to show e.g. "100 from 2 batches"; use GET /items/:itemId/ledger or GET /items/:itemId/stock-entries for breakdown. Adjust via POST /items/:itemId/adjust-stock. */
   stockEntriesCount: number;
+}
+
+/** Stock Value summary: totals over all matching STOCK items. */
+export interface StockValueSummaryDto {
+  totalItems: number;
+  totalQuantity: string;
+  totalAmount: string;
+  totalPurchasedValue: string;
+}
+
+/** Low Stock summary: items below min threshold. */
+export interface LowStockSummaryDto {
+  totalItems: number;
+  totalQuantity: string;
 }
 
 export interface StockListResponseDto {
@@ -99,8 +115,8 @@ export interface StockListResponseDto {
   count: number;
   total: number;
   summary: {
-    totalStockValue: string;
-    lowStockCount: number;
+    stockValue: StockValueSummaryDto;
+    lowStock: LowStockSummaryDto;
   };
 }
 

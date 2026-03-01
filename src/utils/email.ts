@@ -1,7 +1,15 @@
 import nodemailer, { type Transporter } from "nodemailer";
 
+function escapeHtml(s: string): string {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 /**
- * Email service for sending OTP and welcome emails.
+ * Email service for sending OTP, welcome, and alert emails.
  * Configure SMTP settings in .env:
  * - SMTP_HOST
  * - SMTP_PORT
@@ -22,6 +30,14 @@ interface SendWelcomeEmailOptions {
   firstName?: string;
   businessName: string;
   organizationCode: string;
+}
+
+interface SendLowStockAlertOptions {
+  email: string;
+  itemName: string;
+  currentStock: string;
+  threshold: string;
+  businessName?: string;
 }
 
 export class EmailService {
@@ -196,6 +212,53 @@ export class EmailService {
       subject,
       html: htmlContent,
     });
+  }
+
+  /**
+   * Send low stock alert email to business owner.
+   */
+  async sendLowStockAlertEmail(options: SendLowStockAlertOptions): Promise<void> {
+    const { email, itemName, currentStock, threshold, businessName } = options;
+    const subject = "Billbook – Low stock alert";
+    const context = businessName ? ` for ${businessName}` : "";
+    const htmlContent = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="UTF-8">
+        <style>
+          body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; color: #333; }
+          .container { max-width: 600px; margin: 0 auto; padding: 20px; }
+          .header { background-color: #f8f9fa; padding: 20px; border-radius: 8px 8px 0 0; text-align: center; }
+          .content { background-color: #fff; padding: 30px; border: 1px solid #e9ecef; border-radius: 0 0 8px 8px; }
+          .alert-box { background-color: #fff3cd; border: 1px solid #ffc107; padding: 16px; border-radius: 8px; margin: 16px 0; }
+          .footer { margin-top: 20px; font-size: 12px; color: #6c757d; border-top: 1px solid #e9ecef; padding-top: 20px; }
+          h1 { color: #2c3e50; margin-top: 0; }
+        </style>
+      </head>
+      <body>
+        <div class="container">
+          <div class="header">
+            <h1>Billbook</h1>
+          </div>
+          <div class="content">
+            <p>Hello,</p>
+            <p>This is a low stock alert${context}.</p>
+            <div class="alert-box">
+              <strong>${escapeHtml(itemName)}</strong><br>
+              Current stock: <strong>${escapeHtml(currentStock)}</strong><br>
+              Minimum threshold: <strong>${escapeHtml(threshold)}</strong>
+            </div>
+            <p>Consider restocking this item to avoid running out.</p>
+            <div class="footer">
+              <p>© ${new Date().getFullYear()} Billbook. This is an automated email. Please do not reply.</p>
+            </div>
+          </div>
+        </div>
+      </body>
+      </html>
+    `;
+    await this.sendEmail({ to: email, subject, html: htmlContent });
   }
 
   /**

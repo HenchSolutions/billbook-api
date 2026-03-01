@@ -19,10 +19,31 @@ router.get(
   asyncHandler((req, res) => inventoryController.listItems(req, res))
 );
 
-/** GET /items/stock — list stock with search, category filter, pagination; summary: totalStockValue, lowStockCount */
+/** GET /items/stock — list stock with search, category filter, pagination; summary: stockValue (totalItems, totalQuantity, totalAmount, totalPurchasedValue), lowStock (totalItems, totalQuantity) */
 router.get(
   "/stock",
   asyncHandler((req, res) => inventoryController.getStockList(req, res))
+);
+
+// Units (before /:itemId) — predefined + business custom; for item unit dropdown
+router.get(
+  "/units",
+  asyncHandler((req, res) => inventoryController.listUnits(req, res))
+);
+router.post(
+  "/units",
+  authorizeRole("OWNER"),
+  asyncHandler((req, res) => inventoryController.createUnit(req, res))
+);
+router.put(
+  "/units/:unitId",
+  authorizeRole("OWNER"),
+  asyncHandler((req, res) => inventoryController.updateUnit(req, res))
+);
+router.delete(
+  "/units/:unitId",
+  authorizeRole("OWNER"),
+  asyncHandler((req, res) => inventoryController.deleteUnit(req, res))
 );
 
 // Categories (before /:itemId)

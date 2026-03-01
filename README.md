@@ -1,46 +1,84 @@
-# BillBook API - Production-Ready SaaS Backend
+# BillBook API
 
-A comprehensive, multi-tenant billing and invoicing SaaS platform built with **Bun**, **Express.js**, **TypeScript**, **PostgreSQL**, and **Drizzle ORM**.
+Multi-tenant billing & invoicing backend: **Bun** · **Express** · **TypeScript** · **PostgreSQL** · **Drizzle ORM**.
+
+| [Features](#-features) | [Tech stack](#-tech-stack) | [Install](#-installation) | [API docs](#-api-documentation) |
+| ---------------------- | -------------------------- | ------------------------- | ------------------------------- |
+
+### Quick start
+
+```bash
+bun install && cp .env.example .env   # set DATABASE_URL, JWT_SECRET, JWT_REFRESH_SECRET
+docker-compose up -d                 # PostgreSQL
+bun run db:generate && bun run db:migrate && bun run dev   # generate migrations, run them, then start
+```
+
+Then open **http://localhost:8000/api/docs** for the interactive API reference.
+
+---
 
 ## 🚀 Features
 
-- **Multi-tenant Architecture** - Every record scoped by `business_id`
-- **Authentication & Authorization** - JWT access + refresh tokens with role-based access control
-- **Refresh Token Rotation** - DB-stored hashed tokens, one active per user, automatic rotation on refresh
-- **Invoicing Engine** - Draft/Final state management, atomic transactions, immutable finalized invoices
-- **Decimal-Safe Money** - All money fields are strings; arithmetic uses integer-scaled utility (`src/utils/money.ts`) to prevent float precision loss
-- **Accounting Core (Party Ledger)** - Immutable, append-only party ledger with deterministic running balances (invoice debits, payment credits, credit note credits)
-- **Advance / On-Account Payments** - Record payments without invoice linkage; reflected in party balances (negative balance = advance)
-- **Party Statements (JSON + PDF)** - Generate ledger-based party statements; PDFs uploaded to Supabase Storage with signed URLs (graceful fallback if unconfigured)
-- **Invoice Communications** - Idempotent per-day tracking for "mark sent" and "mark reminder" actions (no actual messaging logic)
-- **Inventory System** - Append-only stock ledger, automatic stock tracking
-- **GST/Tax Engine** - CGST/SGST/IGST calculation based on state, HSN/SAC codes
-- **Comprehensive Reporting** - Sales, GST, stock, and party outstanding reports with CSV export (max 12-month date range)
-- **Subscription Management** - Plan-based limits, usage tracking
-- **Credit Notes** - Issue credit notes against finalized invoices with inventory safety checks
-- **Invoice PDF** - Server-side PDF generation via `@react-pdf/renderer` with signed download URLs via Supabase Storage (graceful fallback if unconfigured)
-- **₹ Currency Rendering** - PDFs embed a Unicode-capable font so the rupee symbol renders correctly across viewers
-- **Multi-page Invoices** - Large item lists automatically flow to page 2/3+ with repeating table headers
-- **HSN/SAC in PDFs** - Line items include HSN/SAC codes when present on the product/service
-- **Idempotency** - `Idempotency-Key` header support on write endpoints; **required** for invoice finalization
-- **Audit Logging** - Track all critical actions with actor role (OWNER-only access)
-- **Stock Adjustment Guardrails** - OWNER-only, reason required, ±10,000 max per operation, before/after quantities in audit
-- **Soft Deletes** - Invoices are cancelled (not hard-deleted), parties/products/credit notes support `deletedAt`
-- **Rate Limiting** - Global (100 req/15 min) + auth endpoints (50 req/15 min)
-- **CORS Protection** - Configurable allowed origins
-- **Supabase Storage** - Optional file storage for invoice PDFs with signed URL generation
-- **Production-Ready** - Strong typing, validation, error handling, Swagger/OpenAPI docs
+### Core
+
+| Feature            | Description                                       |
+| ------------------ | ------------------------------------------------- |
+| **Multi-tenant**   | All data scoped by `business_id`                  |
+| **Auth**           | JWT + refresh tokens, RBAC (OWNER / STAFF)        |
+| **Token rotation** | One active refresh token per user, DB-stored hash |
+
+### Billing & Invoicing
+
+| Feature                  | Description                                              |
+| ------------------------ | -------------------------------------------------------- |
+| **Invoices**             | Draft → Final; atomic, immutable once finalized          |
+| **Money**                | String amounts + integer-scaled math (no float errors)   |
+| **Party ledger**         | Append-only; invoice debits, payment/credit-note credits |
+| **Advance payments**     | Payments without invoice; negative balance = advance     |
+| **Statements**           | JSON or PDF (Supabase Storage, signed URLs)              |
+| **Credit notes**         | Against finalized invoices; inventory-safe               |
+| **PDFs**                 | Server-generated; ₹ font; multi-page; HSN/SAC on lines   |
+| **Mark sent / reminder** | Idempotent per-day tracking                              |
+
+### Inventory & Items
+
+| Feature          | Description                                          |
+| ---------------- | ---------------------------------------------------- |
+| **Items**        | STOCK or SERVICE; units, categories                  |
+| **Stock ledger** | Append-only; SALE, PURCHASE, ADJUSTMENT, RETURN      |
+| **Adjustments**  | OWNER-only; reason required; ±10k limit; audit trail |
+| **Alerts**       | e.g. low stock; unread filter; mark read             |
+
+### Tax & Reports
+
+| Feature           | Description                                                      |
+| ----------------- | ---------------------------------------------------------------- |
+| **GST**           | CGST/SGST/IGST by state; HSN/SAC                                 |
+| **Reports**       | Sales, party outstanding, item sales; export; max 12-month range |
+| **Subscriptions** | Plans and usage limits                                           |
+
+### Security & Operations
+
+| Feature          | Description                                                    |
+| ---------------- | -------------------------------------------------------------- |
+| **Idempotency**  | `Idempotency-Key` header; required for finalize                |
+| **Audit**        | Critical actions logged; OWNER-only access                     |
+| **Soft deletes** | Invoices cancelled; parties/items/credit notes use `deletedAt` |
+| **Rate limits**  | 100/15min global; 50/15min on auth OTP                         |
+| **CORS**         | Configurable origins                                           |
+| **Storage**      | Optional Supabase for PDFs                                     |
 
 ## 📋 Tech Stack
 
-- **Runtime**: Bun 1.0+
-- **Framework**: Express.js with TypeScript
-- **Database**: PostgreSQL with Drizzle ORM
-- **Authentication**: JSON Web Tokens (JWT)
-- **Validation**: Zod
-- **Password**: bcryptjs
-- **Storage**: Supabase Storage (optional)
-- **API Docs**: Swagger UI (OpenAPI 3.0.3)
+| Layer      | Choice                         |
+| ---------- | ------------------------------ |
+| Runtime    | Bun 1.0+                       |
+| Framework  | Express.js + TypeScript        |
+| Database   | PostgreSQL + Drizzle ORM       |
+| Auth       | JWT + refresh tokens, bcryptjs |
+| Validation | Zod                            |
+| Storage    | Supabase (optional, for PDFs)  |
+| API docs   | Swagger UI · OpenAPI 3.0.3     |
 
 ## 🏗️ Project Structure
 
@@ -85,19 +123,19 @@ billbook-api/
 │   │   ├── base-repository.ts   # Generic CRUD repository (defaultScope, transactions)
 │   │   ├── jwt.ts               # JWT utilities
 │   │   ├── hash.ts              # Password hashing + SHA-256 token hashing
-│   │   ├── invoice-pdf.ts        # Invoice PDF renderer (React-PDF)
-│   ├── assets/
-│   │   └── fonts/                # Embedded PDF fonts (see OFL/Apache license files inside)
+│   │   ├── invoice-pdf.ts       # Invoice PDF renderer (React-PDF)
 │   │   ├── money.ts             # Decimal-safe money arithmetic (integer-scaled)
 │   │   ├── request.helpers.ts   # Request context helpers (getUserId, getBusinessId)
 │   │   ├── response.helper.ts   # Response formatting
 │   │   ├── storage.ts           # Supabase Storage (upload, signed URL, delete)
 │   │   └── validation.ts        # Centralized Zod schemas
+│   ├── assets/
+│   │   └── fonts/               # Embedded PDF fonts (see OFL/Apache license files inside)
 │   └── modules/                 # Each module: routes → controller → service → repository
 │       ├── auth/                # User signup, login, logout, refresh
 │       ├── business/            # Business profile, settings, dashboard
 │       ├── invoice/             # Invoice CRUD, finalization, payments
-│       ├── inventory/           # Products, stock management
+│       ├── inventory/           # Items, stock, units, categories
 │       ├── parties/             # Customers, suppliers
 │       ├── creditnotes/         # Credit notes for finalized invoices
 │       ├── tax/                 # GST calculations, tax reports
@@ -123,11 +161,7 @@ billbook-api/
 
 ### Setup Steps
 
-1. **Clone and navigate to directory**
-
-   ```bash
-   cd billbook-api
-   ```
+1. **Navigate to the project directory** (e.g. after cloning: `cd billbook-api`)
 
 2. **Install dependencies**
 
@@ -155,45 +189,45 @@ billbook-api/
    JWT_REFRESH_SECRET=your-refresh-secret-at-least-32-characters
    JWT_EXPIRY=30m
    JWT_REFRESH_EXPIRY=7d
-   ALLOWED_ORIGINS=http://localhost:5173,http://localhost:3000
-   PORT=3000
+   ALLOWED_ORIGINS=http://localhost:5173,http://localhost:8000
+   PORT=8000
    NODE_ENV=development
    ```
 
-# Email/OTP (optional)
+   **Optional — Email/OTP (SMTP):**
 
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_USER=your-email@gmail.com
-SMTP_PASSWORD=your-app-password
-SMTP_SECURE=false
-MAIL_FROM_ADDRESS=noreply@billbook.app
-APP_URL=http://localhost:3000
+   ```env
+   SMTP_HOST=smtp.gmail.com
+   SMTP_PORT=587
+   SMTP_USER=your-email@gmail.com
+   SMTP_PASSWORD=your-app-password
+   SMTP_SECURE=false
+   MAIL_FROM_ADDRESS=noreply@billbook.app
+   APP_URL=http://localhost:8000
+   ```
 
-```
+   **Optional — Supabase Storage** (invoice PDFs + party statement PDFs):
 
-# Optional — Supabase Storage for invoice PDFs + party statement PDFs
+   ```env
+   SUPABASE_URL=https://your-project.supabase.co
+   SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
+   SUPABASE_STORAGE_BUCKET=invoices
+   ```
 
-SUPABASE_URL=https://your-project.supabase.co
-SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
-SUPABASE_STORAGE_BUCKET=invoices
+6. **Generate and run migrations** (one step: generate from schema, then apply)
 
-```
-
-6. **Push database schema**
-
-```bash
-bun run db:push
-```
+   ```bash
+   bun run db:generate && bun run db:migrate
+   ```
 
 7. **Start development server**
    ```bash
    bun run dev
    ```
 
-The server will start on `http://localhost:3000` (or the `PORT` from your `.env`).
+The server will start on `http://localhost:8000` (or the `PORT` from your `.env`).
 
-**API Documentation (Swagger UI):** `http://localhost:3000/api/docs`
+**API Documentation (Swagger UI):** `http://localhost:8000/api/docs`
 
 ## 🔑 Database Schema
 
@@ -224,587 +258,11 @@ The server will start on `http://localhost:3000` (or the `PORT` from your `.env`
 
 ## 🔐 Authentication
 
-### Signup (OTP)
+OTP-based signup and login; JWT access + refresh tokens; one active refresh token per user (DB-stored hash). Protected routes use `Authorization: Bearer <token>`. Auth OTP: 50 req/15 min; others: 100 req/15 min. **See Swagger for request/response details.**
 
-**Step 1: Request OTP**
+## 📄 Invoices, Parties, Items, Credit Notes, Tax, Reports
 
-```bash
-curl -X POST http://localhost:3000/api/auth/signup/request-otp \
-  -H "Content-Type: application/json" \
-  -d '{
-    "email": "user@example.com",
-    "password": "SecurePass123",
-    "firstName": "John",
-    "lastName": "Doe",
-    "businessName": "Acme Corp"
-  }'
-```
-
-**Response:**
-
-```json
-{
-  "success": true,
-  "data": {
-    "success": true,
-    "message": "OTP sent to email",
-    "email": "user@example.com",
-    "expiresIn": 600000
-  },
-  "message": "OTP sent successfully"
-}
-```
-
-**Step 2: Verify OTP**
-
-```bash
-curl -X POST http://localhost:3000/api/auth/signup/verify-otp \
-  -H "Content-Type: application/json" \
-  -d '{
-    "email": "user@example.com",
-    "otp": "123456",
-    "password": "SecurePass123",
-    "firstName": "John",
-    "lastName": "Doe",
-    "businessName": "Acme Corp"
-  }'
-```
-
-**Response:**
-
-```json
-{
-  "success": true,
-  "data": {
-    "user": {
-      "id": 1,
-      "email": "user@example.com",
-      "firstName": "John",
-      "lastName": "Doe"
-    },
-    "business": {
-      "id": 1,
-      "name": "Acme Corp",
-      "organizationCode": "ABC123"
-    },
-    "tokens": {
-      "accessToken": "eyJhbGc...",
-      "refreshToken": "eyJhbGc...",
-      "expiresIn": "30m"
-    }
-  },
-  "message": "User registered successfully"
-}
-```
-
-### Login (OTP)
-
-**Step 1: Request OTP**
-
-```bash
-curl -X POST http://localhost:3000/api/auth/login/request-otp \
-  -H "Content-Type: application/json" \
-  -d '{
-    "email": "user@example.com",
-    "password": "SecurePass123",
-    "organizationCode": "ABC123"
-  }'
-```
-
-**Response:**
-
-```json
-{
-  "success": true,
-  "data": {
-    "success": true,
-    "message": "OTP sent to email",
-    "email": "user@example.com",
-    "expiresIn": 600000
-  },
-  "message": "OTP sent successfully"
-}
-```
-
-**Step 2: Verify OTP**
-
-```bash
-curl -X POST http://localhost:3000/api/auth/login/verify-otp \
-  -H "Content-Type: application/json" \
-  -d '{
-    "email": "user@example.com",
-    "otp": "123456",
-    "organizationCode": "ABC123"
-  }'
-```
-
-**Response:**
-
-```json
-{
-  "success": true,
-  "data": {
-    "user": {
-      "id": 1,
-      "email": "user@example.com",
-      "firstName": "John",
-      "lastName": "Doe"
-    },
-    "business": {
-      "id": 1,
-      "name": "Acme Corp",
-      "organizationCode": "ABC123"
-    },
-    "tokens": {
-      "accessToken": "eyJhbGc...",
-      "refreshToken": "eyJhbGc...",
-      "expiresIn": "30m"
-    }
-  },
-  "message": "Login successful"
-}
-```
-
-> **Rate Limiting:** Auth OTP endpoints are rate-limited to **50 requests per 15 minutes** per IP. Other endpoints allow 100 requests per 15 minutes.
-
-### Refresh Token
-
-Refresh tokens are rotated on every use. The server stores a SHA-256 hash in the DB—
-only one active refresh token per user exists at any time. If a previously-rotated token
-is reused, all tokens for that user are revoked as a security precaution.
-
-```bash
-curl -X POST http://localhost:3000/api/auth/refresh-token \
-  -H "Content-Type: application/json" \
-  -d '{
-    "refreshToken": "eyJhbGc..."
-  }'
-```
-
-### Logout
-
-Logout invalidates the user's refresh token in the database.
-
-```bash
-curl -X POST http://localhost:3000/api/auth/logout \
-  -H "Authorization: Bearer eyJhbGc..."
-```
-
-### Using Access Token
-
-All protected endpoints require the Bearer token:
-
-```bash
-curl -X GET http://localhost:3000/api/business/profile \
-  -H "Authorization: Bearer eyJhbGc..."
-```
-
-## 📄 Invoice Management
-
-### Create Invoice (Draft)
-
-Supports idempotency via the `Idempotency-Key` header to prevent duplicate invoices on retries.
-
-```bash
-curl -X POST http://localhost:3000/api/invoices \
-  -H "Authorization: Bearer eyJhbGc..." \
-  -H "Content-Type: application/json" \
-  -H "Idempotency-Key: unique-request-id-123" \
-  -d '{
-    "partyId": 1,
-    "invoiceDate": "2024-02-15",
-    "dueDate": "2024-03-15",
-    "items": [
-      {
-        "productId": 1,
-        "quantity": "5.00",
-        "unitPrice": "100.00",
-        "discountPercent": "10"
-      },
-      {
-        "productId": 2,
-        "quantity": "2.00",
-        "unitPrice": "250.00"
-      }
-    ],
-    "discountAmount": "0",
-    "notes": "Payment terms: Net 30"
-  }'
-```
-
-**Tax Calculation (Server-side):**
-
-- Same state (party state = business state): CGST + SGST
-- Different state: IGST
-- Tax rates from product configuration
-
-### Finalize Invoice (OWNER only)
-
-Requires an `Idempotency-Key` header. Finalization is idempotent—if the invoice is
-already `FINAL`, the same response is returned without side effects.
-
-```bash
-curl -X POST http://localhost:3000/api/invoices/1/finalize \
-  -H "Authorization: Bearer eyJhbGc..." \
-  -H "Idempotency-Key: finalize-inv-1-uuid"
-```
-
-**Note:** Once finalized, invoice cannot be modified or deleted. Automatic stock ledger entries created. Issue a **credit note** instead.
-
-### Update Invoice (DRAFT only)
-
-```bash
-curl -X PUT http://localhost:3000/api/invoices/1 \
-  -H "Authorization: Bearer eyJhbGc..." \
-  -H "Content-Type: application/json" \
-  -d '{
-    "partyId": 1,
-    "invoiceDate": "2024-02-20",
-    "dueDate": "2024-03-20",
-    "items": [
-      {
-        "productId": 1,
-        "quantity": "10.00",
-        "unitPrice": "100.00"
-      }
-    ]
-  }'
-```
-
-**Note:** When `discountAmount` or `discountPercent` changes, the server automatically recalculates `subTotal` and `totalAmount`. Returns `409 Conflict` for finalized or cancelled invoices.
-
-### Invoice PDF
-
-Retrieve a signed download URL for the invoice PDF (requires Supabase Storage configuration).
-
-```bash
-curl -X GET http://localhost:3000/api/invoices/1/pdf \
-  -H "Authorization: Bearer eyJhbGc..."
-```
-
-**Response (PDF available):**
-
-```json
-{
-  "success": true,
-  "data": {
-    "invoiceId": 1,
-    "invoiceNumber": "INV-2024-0001",
-    "downloadUrl": "https://your-project.supabase.co/storage/v1/...",
-    "format": "pdf",
-    "generatedAt": "2024-02-20T10:30:00.000Z"
-  },
-  "message": "Invoice PDF URL retrieved successfully"
-}
-```
-
-**Response (storage not configured):**
-
-```json
-{
-  "success": true,
-  "data": {
-    "invoiceId": 1,
-    "invoiceNumber": "INV-2024-0001",
-    "downloadUrl": null,
-    "format": "pdf",
-    "message": "PDF generated but storage is not configured. Configure Supabase Storage to enable downloads."
-  },
-  "message": "Invoice PDF not available"
-}
-```
-
-### Record Payment
-
-````bash
-curl -X POST http://localhost:3000/api/invoices/1/payments \
-  -H "Authorization: Bearer eyJhbGc..." \
-  -H "Content-Type: application/json" \
-  -d '{
-    "amount": "500.00",
-    "paymentMethod": "BANK_TRANSFER",
-    "referenceNumber": "TXN123456",
-    "notes": "Partial payment"
-  }'
-
-### Invoice Communication Tracking (Idempotent per day)
-
-Mark an invoice as sent:
-
-```bash
-curl -X POST http://localhost:3000/api/invoices/1/mark-sent \
-  -H "Authorization: Bearer eyJhbGc..." \
-  -H "Content-Type: application/json" \
-  -H "Idempotency-Key: inv-1-sent-2026-02-16" \
-  -d '{
-    "channel": "WHATSAPP",
-    "metadata": { "template": "invoice_v1" }
-  }'
-````
-
-Mark an invoice reminder:
-
-```bash
-curl -X POST http://localhost:3000/api/invoices/1/mark-reminder \
-  -H "Authorization: Bearer eyJhbGc..." \
-  -H "Content-Type: application/json" \
-  -H "Idempotency-Key: inv-1-reminder-2026-02-16" \
-  -d '{
-    "channel": "EMAIL"
-  }'
-```
-
-````
-
-### Get Invoice with Items
-
-```bash
-curl -X GET http://localhost:3000/api/invoices/1 \
-  -H "Authorization: Bearer eyJhbGc..."
-
-> The invoice response also includes accounting-derived fields: `isOverdue`, `overdueDays`, and `dueAmount`.
-
-## 🧾 Parties: Ledger, Balance, Statements
-
-### Party Ledger
-
-```bash
-curl -X GET http://localhost:3000/api/parties/1/ledger \
-  -H "Authorization: Bearer eyJhbGc..."
-````
-
-### Party Balance (Receivable vs Advance)
-
-```bash
-curl -X GET http://localhost:3000/api/parties/1/balance \
-  -H "Authorization: Bearer eyJhbGc..."
-```
-
-### Advance / On-Account Payment (no invoice linkage)
-
-```bash
-curl -X POST http://localhost:3000/api/parties/1/payments \
-  -H "Authorization: Bearer eyJhbGc..." \
-  -H "Content-Type: application/json" \
-  -H "Idempotency-Key: party-1-advance-2026-02-16" \
-  -d '{
-    "amount": "1000.00",
-    "paymentMethod": "UPI",
-    "referenceNumber": "UPI-XYZ",
-    "notes": "Advance payment"
-  }'
-```
-
-### Party Statement (JSON)
-
-```bash
-curl -X GET "http://localhost:3000/api/parties/1/statement?startDate=2026-01-01&endDate=2026-01-31&format=json" \
-  -H "Authorization: Bearer eyJhbGc..."
-```
-
-### Party Statement (PDF)
-
-```bash
-curl -X GET "http://localhost:3000/api/parties/1/statement?startDate=2026-01-01&endDate=2026-01-31&format=pdf" \
-  -H "Authorization: Bearer eyJhbGc..."
-```
-
-If Supabase Storage is configured, the response includes a signed `downloadUrl`. Otherwise, it returns `downloadUrl: null` and `storageConfigured: false`.
-
-````
-
-## 📊 Inventory & Stock
-
-### Create Product
-
-```bash
-curl -X POST http://localhost:3000/api/products \
-  -H "Authorization: Bearer eyJhbGc..." \
-  -H "Content-Type: application/json" \
-  -d '{
-    "name": "Premium Widget",
-    "type": "STOCK",
-    "hsnCode": "84213090",
-    "unit": "pcs",
-    "sellingPrice": "150.00",
-    "purchasePrice": "100.00",
-    "cgstRate": "9",
-    "sgstRate": "9",
-    "igstRate": "18"
-  }'
-````
-
-> **Money-as-string rule:** All price, tax rate, amount, discount, and balance fields must be sent and received as strings. The server uses integer-scaled arithmetic internally to avoid float precision loss.
-
-### Adjust Stock (Manual Adjustment, OWNER only)
-
-Quantity is bounded to ±10,000 per operation. Reason is required.
-The audit log records before/after stock quantities for forensic review.
-
-```bash
-curl -X POST http://localhost:3000/api/products/1/adjust-stock \
-  -H "Authorization: Bearer eyJhbGc..." \
-  -H "Content-Type: application/json" \
-  -d '{
-    "quantity": "-5.00",
-    "reason": "Inventory correction - stock count mismatch"
-  }'
-```
-
-### View Stock Report
-
-```bash
-curl -X GET http://localhost:3000/api/products/stock/report \
-  -H "Authorization: Bearer eyJhbGc..."
-```
-
-### Stock Ledger (Audit Trail)
-
-```bash
-curl -X GET http://localhost:3000/api/products/1/ledger \
-  -H "Authorization: Bearer eyJhbGc..."
-```
-
-**Movement Types:**
-
-- `SALE` - Invoice sold
-- `PURCHASE` - Stock purchase
-- `ADJUSTMENT` - Manual adjustment
-- `RETURN` - Customer return
-
-## � Credit Notes
-
-Credit notes are issued against finalized invoices for returns, adjustments, or corrections.
-
-### Create Credit Note
-
-```bash
-curl -X POST http://localhost:3000/api/credit-notes \
-  -H "Authorization: Bearer eyJhbGc..." \
-  -H "Content-Type: application/json" \
-  -d '{
-    "invoiceId": 1,
-    "reason": "Goods returned by customer",
-    "amount": "500.00"
-  }'
-```
-
-### List Credit Notes
-
-```bash
-curl -X GET http://localhost:3000/api/credit-notes \
-  -H "Authorization: Bearer eyJhbGc..."
-```
-
-### Finalize Credit Note (OWNER only)
-
-```bash
-curl -X POST http://localhost:3000/api/credit-notes/1/finalize \
-  -H "Authorization: Bearer eyJhbGc..."
-```
-
-### Delete Credit Note (OWNER only, DRAFT only)
-
-```bash
-curl -X DELETE http://localhost:3000/api/credit-notes/1 \
-  -H "Authorization: Bearer eyJhbGc..."
-```
-
-## �💰 GST & Tax Reports
-
-### GST Summary (Monthly Breakdown)
-
-```bash
-curl -X GET "http://localhost:3000/api/tax/gst-summary?startDate=2024-01-01&endDate=2024-02-28" \
-  -H "Authorization: Bearer eyJhbGc..."
-```
-
-**Response:**
-
-```json
-{
-  "success": true,
-  "data": {
-    "period": {
-      "startDate": "2024-01-01",
-      "endDate": "2024-02-28"
-    },
-    "monthlyBreakdown": [
-      {
-        "month": "2024-01-01",
-        "cgst": "1500.00",
-        "sgst": "1500.00",
-        "igst": "0.00",
-        "totalTax": "3000.00",
-        "totalAmount": "50000.00",
-        "invoiceCount": 15
-      }
-    ],
-    "totalCgst": "3000.00",
-    "totalSgst": "3000.00",
-    "totalIgst": "0.00"
-  }
-}
-```
-
-### Itemized Tax Report
-
-```bash
-curl -X GET "http://localhost:3000/api/tax/itemized-report?startDate=2024-01-01&endDate=2024-02-28" \
-  -H "Authorization: Bearer eyJhbGc..."
-```
-
-## 📈 Reports
-
-### Sales Report
-
-```bash
-curl -X GET "http://localhost:3000/api/reports/sales?startDate=2024-01-01&endDate=2024-02-28" \
-  -H "Authorization: Bearer eyJhbGc..."
-```
-
-### Party Outstanding Report
-
-```bash
-curl -X GET http://localhost:3000/api/reports/party-outstanding \
-  -H "Authorization: Bearer eyJhbGc..."
-```
-
-**Shows:**
-
-- Total invoiced per customer/supplier
-- Total paid
-- Outstanding amount (sorted by highest)
-
-### Product Sales Report
-
-```bash
-curl -X GET "http://localhost:3000/api/reports/product-sales?startDate=2024-01-01&endDate=2024-02-28" \
-  -H "Authorization: Bearer eyJhbGc..."
-```
-
-### Export Sales Report (JSON)
-
-```bash
-curl -X GET "http://localhost:3000/api/reports/sales/export?startDate=2024-01-01&endDate=2024-02-28" \
-  -H "Authorization: Bearer eyJhbGc..."
-```
-
-**Response:**
-
-```json
-{
-  "success": true,
-  "data": {
-    "format": "json",
-    "exportedAt": "2024-02-28T12:00:00.000Z",
-    "period": { "startDate": "2024-01-01", "endDate": "2024-02-28" },
-    "recordCount": 25,
-    "data": [...],
-    "summary": { "totalAmount": "150000.00", "totalTax": "27000.00" }
-  }
-}
-```
+All request/response schemas, examples, and try-it-now are in **Swagger** at `/api/docs`. Summary: invoices (Draft → Final, idempotency key required for finalize), parties (ledger, balance, advance payments, statement JSON/PDF), items at `/api/items` (units, categories, stock, adjustments OWNER-only), credit notes, GST/tax reports, sales/party-outstanding/item-sales reports (max 12-month range). Money fields are strings; stock ledger types: SALE, PURCHASE, ADJUSTMENT, RETURN.
 
 ## 👥 Multi-Tenant Architecture
 
@@ -843,18 +301,20 @@ Benefits:
 
 ### OWNER-Only Routes
 
-| Route                                 | Action                  |
-| ------------------------------------- | ----------------------- |
-| `PUT /api/business/profile`           | Update business profile |
-| `POST /api/invoices/:id/finalize`     | Finalize invoice        |
-| `DELETE /api/invoices/:id`            | Delete invoice          |
-| `DELETE /api/products/:id`            | Delete product          |
-| `POST /api/products/:id/adjust-stock` | Stock adjustment        |
-| `DELETE /api/parties/:id`             | Delete party            |
-| `POST /api/credit-notes/:id/finalize` | Finalize credit note    |
-| `DELETE /api/credit-notes/:id`        | Delete credit note      |
-| `POST /api/subscriptions`             | Create subscription     |
-| `GET /api/audit/*`                    | View audit logs         |
+| Route                                 | Action                    |
+| ------------------------------------- | ------------------------- |
+| `PUT /api/business/profile`           | Update business profile   |
+| `POST /api/invoices/:id/finalize`     | Finalize invoice          |
+| `DELETE /api/invoices/:id`            | Cancel/delete invoice     |
+| `DELETE /api/items/:id`               | Delete item               |
+| `POST /api/items/:id/adjust-stock`    | Stock adjustment          |
+| `POST/DELETE /api/items/units/*`      | Create/delete custom unit |
+| `DELETE /api/items/categories/:id`    | Delete category           |
+| `DELETE /api/parties/:id`             | Delete party              |
+| `POST /api/credit-notes/:id/finalize` | Finalize credit note      |
+| `DELETE /api/credit-notes/:id`        | Delete credit note        |
+| `POST /api/subscriptions`             | Create subscription       |
+| `GET /api/audit/*`                    | View audit logs           |
 
 ### Middleware Stack
 
@@ -901,11 +361,6 @@ These are validated at the Zod schema level (`DateRangeSchema`) before reaching 
 
 All critical actions are logged automatically. Audit log access is **OWNER-only**.
 
-```bash
-curl -X GET "http://localhost:3000/api/audit?page=1&pageSize=20" \
-  -H "Authorization: Bearer eyJhbGc..."
-```
-
 **Logged Actions:**
 
 | Action     | Resource Types                                                  |
@@ -927,34 +382,9 @@ All inputs validated with Zod:
 - Decimal precision validation
 - Business/party ownership verification
 
-**Error Response:**
-
-```json
-{
-  "success": false,
-  "error": "Validation error",
-  "details": [
-    {
-      "path": "items.0.quantity",
-      "message": "Invalid decimal format"
-    }
-  ]
-}
-```
+(Error response shape is documented in Swagger.)
 
 ## 🛡️ Error Handling
-
-Consistent error responses:
-
-```json
-{
-  "success": false,
-  "error": "Invoice not found",
-  "details": {
-    "code": "NOT_FOUND"
-  }
-}
-```
 
 **HTTP Status Codes:**
 
@@ -977,22 +407,7 @@ Two tiers of rate limiting are applied:
 | **Global**        | 100 requests / 15 min per IP | All endpoints                                                                                                                                  |
 | **Auth (strict)** | 50 requests / 15 min per IP  | `POST /api/auth/signup/request-otp`, `POST /api/auth/signup/verify-otp`, `POST /api/auth/login/request-otp`, `POST /api/auth/login/verify-otp` |
 
-**Headers Returned on Every Response:**
-
-```
-X-RateLimit-Limit: 100
-X-RateLimit-Remaining: 85
-X-RateLimit-Reset: 1708012345
-```
-
-When the limit is exceeded, the API returns `429 Too Many Requests`:
-
-```json
-{
-  "success": false,
-  "error": "Too many requests, please try again later"
-}
-```
+**Headers:** `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`. On limit exceeded: `429 Too Many Requests`.
 
 ## 💾 Database Queries
 
@@ -1049,7 +464,7 @@ JWT_REFRESH_SECRET=<min 32 chars, use strong random string>
 JWT_EXPIRY=30m
 JWT_REFRESH_EXPIRY=7d
 ALLOWED_ORIGINS=https://yourdomain.com
-PORT=3000
+PORT=8000
 NODE_ENV=production
 
 # Supabase Storage (optional — for invoice PDF storage)
@@ -1085,93 +500,7 @@ Interactive UI for exploring database
 
 ## 📚 API Documentation
 
-### Core Endpoint Categories
-
-| Category          | Endpoints              | Auth       | Notes                 |
-| ----------------- | ---------------------- | ---------- | --------------------- |
-| **Auth**          | `/api/auth/*`          | Required\* | signup/login public   |
-| **Business**      | `/api/business/*`      | Required   | PUT is OWNER-only     |
-| **Invoices**      | `/api/invoices/*`      | Required   | finalize/delete OWNER |
-| **Products**      | `/api/products/*`      | Required   | DELETE is OWNER-only  |
-| **Parties**       | `/api/parties/*`       | Required   | DELETE is OWNER-only  |
-| **Credit Notes**  | `/api/credit-notes/*`  | Required   | finalize/delete OWNER |
-| **Tax**           | `/api/tax/*`           | Required   |                       |
-| **Reports**       | `/api/reports/*`       | Required   |                       |
-| **Subscriptions** | `/api/subscriptions/*` | Required   | POST is OWNER-only    |
-| **Audit**         | `/api/audit/*`         | Required   | OWNER-only            |
-
-\*Auth signup/login don't require token
-
-### Business Profile Schema
-
-The **Business Profile** endpoint (`PUT /api/business/profile`) supports comprehensive onboarding with the following fields:
-
-#### Required Fields
-
-- **name** (string) - Business name
-
-#### Location & Address
-
-- **country** (string) - Country (defaults to "India")
-- **phone** (string) - Phone number without dial code (e.g., "+919876543210")
-- **street** (string) - Street address
-- **area** (string) - Area/locality (e.g., "Koramangala")
-- **city** (string) - City name
-- **state** (string) - State/province
-- **pincode** (string) - PIN/ZIP code
-
-#### Business Classification
-
-- **businessType** (string) - Type of business (e.g., "Retail", "Wholesale")
-- **industryType** (string) - Industry category (e.g., "E-commerce", "Manufacturing")
-- **registrationType** (string) - Legal structure (e.g., "Private Limited", "Partnership")
-
-#### Tax & Compliance
-
-- **gstin** (string) - GST Identification Number (validated format: `29ABCDE1234F1Z5`)
-- **pan** (string) - Permanent Account Number (validated format: `ABCDE1234F`)
-- **financialYearStart** (number, 1-12) - Month when financial year starts (default: 4 = April)
-
-#### Customization
-
-- **extraDetails** (array) - Flexible key-value pairs for additional details
-  ```json
-  [
-    { "key": "TAN", "value": "ABCD12345E" },
-    { "key": "CIN", "value": "U12345AB2023PTC123456" }
-  ]
-  ```
-- **signatureUrl** (string) - URL to signature image for invoices
-
-#### Legacy Fields (backward compatibility)
-
-- **address** (string) - Full address (use new fields for structured data)
-- **postalCode** (string) - Alternative to pincode
-- **email** (string) - Business email
-- **taxType** (enum: "GST" | "NON_GST") - Default: "GST"
-
-#### Example Request
-
-```json
-{
-  "name": "Acme Corp",
-  "country": "India",
-  "phone": "+919876543210",
-  "businessType": "Retail",
-  "industryType": "E-commerce",
-  "registrationType": "Private Limited",
-  "street": "123 Main Street",
-  "area": "Koramangala",
-  "city": "Bangalore",
-  "state": "Karnataka",
-  "pincode": "560034",
-  "gstin": "29ABCDE1234F1Z5",
-  "pan": "ABCDE1234F",
-  "financialYearStart": 4,
-  "extraDetails": [{ "key": "TAN", "value": "ABCD12345E" }],
-  "signatureUrl": "https://storage.example.com/signatures/abc123.png"
-}
-```
+Use **Swagger UI** at [http://localhost:8000/api/docs](http://localhost:8000/api/docs) (when the server is running) for all endpoints, request/response schemas, and try-it-now. OpenAPI spec: `/api/docs/swagger.json`.
 
 ## 🎯 Key Design Decisions
 

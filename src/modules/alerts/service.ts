@@ -1,10 +1,13 @@
 import { ApiError, ErrorCode } from "../../constants/index.js";
+import { emailService } from "../../utils/email.js";
+import { businessRepository } from "../business/repository.js";
 import { itemRepository } from "../inventory/repository.js";
 import { alertRepository, ALERT_TYPE_LOW_STOCK } from "./repository.js";
 
 /**
  * Check if item's current stock is below its min_stock_threshold and create an alert if so.
  * Only creates one unread LOW_STOCK alert per item (no duplicate spam).
+ * Sends an email to the business owner when a new low stock alert is created.
  */
 export async function checkLowStockAlert(businessId: number, itemId: number): Promise<void> {
   const item = await itemRepository.getItemByIdAndBusiness(itemId, businessId);
@@ -29,6 +32,22 @@ export async function checkLowStockAlert(businessId: number, itemId: number): Pr
     type: ALERT_TYPE_LOW_STOCK,
     message,
   });
+
+  // Notify owner by email (best-effort; do not fail alert creation if email fails)
+  try {
+    const ownerInfo = await businessRepository.getOwnerEmailAndBusinessName(businessId);
+    if (ownerInfo?.ownerEmail) {
+      await emailService.sendLowStockAlertEmail({
+        email: ownerInfo.ownerEmail,
+        itemName: item.name,
+        currentStock: currentStock.toFixed(2),
+        threshold: threshold.toFixed(2),
+        businessName: ownerInfo.businessName,
+      });
+    }
+  } catch (err) {
+    console.error("[checkLowStockAlert] Failed to send owner email:", err);
+  }
 }
 
 export class AlertService {

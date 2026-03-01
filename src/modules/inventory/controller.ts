@@ -14,6 +14,8 @@ import {
   ItemSchema,
   StockAdjustmentSchema,
   StockEntrySchema,
+  UnitSchema,
+  UpdateUnitSchema,
 } from "../../utils/validation.js";
 import { inventoryService } from "./service.js";
 
@@ -114,6 +116,7 @@ export class InventoryController {
       quantitySold: r.quantitySold,
       actualQuantity: r.actualQuantity,
       stockValue: r.stockValue,
+      purchasedValue: r.purchasedValue,
       isLowStock: r.isLowStock,
       stockEntriesCount: r.stockEntriesCount,
     }));
@@ -123,10 +126,7 @@ export class InventoryController {
         stock,
         count: stock.length,
         total: result.total,
-        summary: {
-          totalStockValue: result.totalStockValue,
-          lowStockCount: result.lowStockCount,
-        },
+        summary: result.summary,
       },
       "Stock list retrieved successfully"
     );
@@ -267,6 +267,61 @@ export class InventoryController {
       { categories: categories.map(toCategoryResponseDto), count: categories.length },
       "Categories retrieved successfully"
     );
+  }
+
+  async listUnits(req: Request, res: Response) {
+    const businessId = getBusinessId(req);
+    const type =
+      req.query.type === "STOCK" || req.query.type === "SERVICE" ? req.query.type : undefined;
+    const units = await inventoryService.listUnits(businessId, type);
+    return ResponseHelper.success(
+      res,
+      { units, count: units.length },
+      "Units retrieved successfully"
+    );
+  }
+
+  async createUnit(req: Request, res: Response) {
+    const validated = UnitSchema.parse(req.body);
+    const unit = await inventoryService.createUnit(
+      getBusinessId(req),
+      validated,
+      getUserId(req),
+      getUser(req).role
+    );
+    return ResponseHelper.created(
+      res,
+      { id: unit.id, value: unit.value, label: unit.label, type: unit.type },
+      "Unit created successfully"
+    );
+  }
+
+  async updateUnit(req: Request, res: Response) {
+    const { unitId } = req.params;
+    const validated = UpdateUnitSchema.parse(req.body);
+    const unit = await inventoryService.updateUnit(
+      parseInt(unitId),
+      getBusinessId(req),
+      validated,
+      getUserId(req),
+      getUser(req).role
+    );
+    return ResponseHelper.success(
+      res,
+      { id: unit.id, value: unit.value, label: unit.label, type: unit.type },
+      "Unit updated successfully"
+    );
+  }
+
+  async deleteUnit(req: Request, res: Response) {
+    const { unitId } = req.params;
+    await inventoryService.deleteUnit(
+      parseInt(unitId),
+      getBusinessId(req),
+      getUserId(req),
+      getUser(req).role
+    );
+    return ResponseHelper.success(res, null, "Unit deleted successfully");
   }
 
   async getCategory(req: Request, res: Response) {
