@@ -1,4 +1,5 @@
 // Export all schema tables and relations
+export * from "./alerts.schema.js";
 export * from "./audit.schema.js";
 export * from "./business.schema.js";
 export * from "./business-settings.schema.js";

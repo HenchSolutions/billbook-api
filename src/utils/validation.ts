@@ -131,6 +131,13 @@ export const ItemSchema = z.object({
   igstRate: rateString("igstRate").default("0"),
   otherTaxName: z.string().max(100).optional().nullable(),
   otherTaxRate: rateString("otherTaxRate").optional().default("0"),
+  /** Minimum quantity before a low-stock alert is created. Null or omitted = no alert. STOCK items only. */
+  minStockThreshold: z
+    .string()
+    .regex(/^\d+(\.\d{1,2})?$/, "Must be a non-negative decimal string")
+    .refine((v) => parseFloat(v) >= 0, { message: "Min stock threshold must be >= 0" })
+    .optional()
+    .nullable(),
 });
 
 // ========== CATEGORY VALIDATION ==========

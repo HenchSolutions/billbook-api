@@ -33,6 +33,7 @@ import {
   MIN_PROFILE_COMPLETION_FOR_INVOICE,
 } from "../../utils/profile-completion.js";
 import { getSignedUrl, uploadFile } from "../../utils/storage.js";
+import { checkLowStockAlert } from "../alerts/service.js";
 import { auditService } from "../audit/service.js";
 import { businessRepository } from "../business/repository.js";
 import { itemRepository } from "../inventory/repository.js";
@@ -648,7 +649,7 @@ export class InvoiceService {
     }
 
     // Use transaction: finalize + stock deduction must be atomic
-    const finalized = await invoiceRepository.transaction(async (tx) => {
+    const txResult = await invoiceRepository.transaction(async (tx) => {
       const invoiceItemRows: InvoiceItemRow[] = await tx
         .select()
         .from(invoiceItems)
@@ -728,6 +729,7 @@ export class InvoiceService {
         tx
       );
 
+      const stockItemIds: number[] = [];
       for (const row of invoiceItemRows) {
         const master = itemMap.get(row.item_id);
         if (!master || master.type !== "STOCK") continue;
@@ -740,10 +742,15 @@ export class InvoiceService {
           reference_id: invoiceId,
           reference_type: "INVOICE",
         });
+        stockItemIds.push(row.item_id);
       }
 
-      return result[0];
+      return { invoice: result[0], stockItemIds };
     });
+
+    const finalized = txResult.invoice;
+    if (!finalized)
+      throw new ApiError(500, "Finalize did not return invoice", { code: ErrorCode.BAD_REQUEST });
 
     // Audit log
     await auditService.logAction(
@@ -758,6 +765,11 @@ export class InvoiceService {
       },
       actorRole
     );
+
+    // Low-stock alerts for STOCK items that dropped below threshold
+    for (const itemId of txResult.stockItemIds) {
+      await checkLowStockAlert(businessId, itemId);
+    }
 
     return finalized;
   }

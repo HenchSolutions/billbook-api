@@ -19,10 +19,10 @@ router.get(
   asyncHandler((req, res) => inventoryController.listItems(req, res))
 );
 
-/** GET /items/stock/report — breakdown: quantityPurchased, quantityAdjusted, quantitySold, actualQuantity */
+/** GET /items/stock — list stock with search, category filter, pagination; summary: totalStockValue, lowStockCount */
 router.get(
-  "/stock/report",
-  asyncHandler((req, res) => inventoryController.getStockReport(req, res))
+  "/stock",
+  asyncHandler((req, res) => inventoryController.getStockList(req, res))
 );
 
 // Categories (before /:itemId)

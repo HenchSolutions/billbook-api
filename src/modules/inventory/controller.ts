@@ -5,6 +5,7 @@ import {
   toItemDetailResponseDto,
   toStockMovementResponseDto,
   toStockEntryResponseDto,
+  type StockListItemDto,
 } from "../../dtos/index.js";
 import { getBusinessId, getUserId, getUser } from "../../utils/request.helpers.js";
 import { ResponseHelper } from "../../utils/response.helper.js";
@@ -88,21 +89,45 @@ export class InventoryController {
     return ResponseHelper.success(res, toItemResponseDto(deleted), "Item deleted successfully");
   }
 
-  async getStockReport(req: Request, res: Response) {
-    const rows = await inventoryService.getStockReport(getBusinessId(req));
-    const stock = rows.map((r) => ({
+  async getStockList(req: Request, res: Response) {
+    const businessId = getBusinessId(req);
+    const categoryId =
+      req.query.categoryId != null ? parseInt(String(req.query.categoryId)) : undefined;
+    const search = typeof req.query.search === "string" ? req.query.search : undefined;
+    const limit = req.query.limit != null ? parseInt(String(req.query.limit)) : undefined;
+    const offset = req.query.offset != null ? parseInt(String(req.query.offset)) : undefined;
+    const result = await inventoryService.getStockList(businessId, {
+      categoryId,
+      search,
+      limit,
+      offset,
+    });
+    const stock: StockListItemDto[] = result.items.map((r) => ({
       itemId: r.id,
       itemName: r.name,
       unit: r.unit,
+      categoryId: r.categoryId,
+      categoryName: r.categoryName,
+      minStockThreshold: r.minStockThreshold,
       quantityPurchased: r.quantityPurchased,
       quantityAdjusted: r.quantityAdjusted,
       quantitySold: r.quantitySold,
       actualQuantity: r.actualQuantity,
+      stockValue: r.stockValue,
+      isLowStock: r.isLowStock,
     }));
     return ResponseHelper.success(
       res,
-      { stock, count: stock.length },
-      "Stock report retrieved successfully"
+      {
+        stock,
+        count: stock.length,
+        total: result.total,
+        summary: {
+          totalStockValue: result.totalStockValue,
+          lowStockCount: result.lowStockCount,
+        },
+      },
+      "Stock list retrieved successfully"
     );
   }
 

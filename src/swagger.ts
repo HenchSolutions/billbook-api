@@ -504,6 +504,13 @@ const swaggerDefinition = {
             example: "18",
             description: "IGST rate as string (0-100). Numeric values are rejected.",
           },
+          minStockThreshold: {
+            type: "string" as const,
+            nullable: true,
+            pattern: "^\\d+(\\.\\d{1,2})?$",
+            description:
+              "Minimum quantity before a LOW_STOCK alert is created. Null = no alert. STOCK items only.",
+          },
         },
       },
       Item: {
@@ -532,9 +539,28 @@ const swaggerDefinition = {
           igstRate: { type: "string" as const, nullable: true },
           otherTaxName: { type: "string" as const, nullable: true },
           otherTaxRate: { type: "string" as const, nullable: true },
+          minStockThreshold: {
+            type: "string" as const,
+            nullable: true,
+            description: "Minimum quantity before a low-stock alert is created.",
+          },
           createdAt: { type: "string" as const, format: "date-time" },
           updatedAt: { type: "string" as const, format: "date-time" },
           deletedAt: { type: "string" as const, format: "date-time", nullable: true },
+        },
+      },
+      Alert: {
+        type: "object" as const,
+        description:
+          "Business-wise alert (e.g. low stock). One unread LOW_STOCK per item when stock drops below threshold.",
+        properties: {
+          id: { type: "integer" as const },
+          businessId: { type: "integer" as const },
+          itemId: { type: "integer" as const, nullable: true },
+          type: { type: "string" as const, example: "LOW_STOCK" },
+          message: { type: "string" as const },
+          isRead: { type: "boolean" as const, example: false },
+          createdAt: { type: "string" as const, format: "date-time" },
         },
       },
       Category: {
@@ -1341,6 +1367,7 @@ const swaggerDefinition = {
     },
   },
   tags: [
+    { name: "Alerts", description: "Business-wise alerts (e.g. low stock)" },
     { name: "Auth", description: "Authentication & authorization" },
     { name: "Business", description: "Business profile & dashboard" },
     { name: "Items", description: "Item master & inventory management" },
@@ -1872,15 +1899,42 @@ const swaggerDefinition = {
         },
       },
     },
-    "/api/items/stock/report": {
+    "/api/items/stock": {
       get: {
-        summary: "Get stock report with breakdown (purchased, adjusted, sold, actual)",
+        summary:
+          "List stock with search, category filter, pagination; summary: totalStockValue, lowStockCount",
         tags: ["Items"],
         security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "categoryId",
+            in: "query" as const,
+            schema: { type: "integer" },
+            description: "Filter by category",
+          },
+          {
+            name: "search",
+            in: "query" as const,
+            schema: { type: "string" },
+            description: "Item name search",
+          },
+          {
+            name: "limit",
+            in: "query" as const,
+            schema: { type: "integer", default: 50 },
+            description: "Page size (max 200)",
+          },
+          {
+            name: "offset",
+            in: "query" as const,
+            schema: { type: "integer", default: 0 },
+            description: "Pagination offset",
+          },
+        ],
         responses: {
           "200": {
             description:
-              "stock: [{ itemId, itemName, unit, quantityPurchased, quantityAdjusted, quantitySold, actualQuantity }], count",
+              "stock: [{ itemId, itemName, unit, categoryId, categoryName, minStockThreshold, quantityPurchased, quantityAdjusted, quantitySold, actualQuantity, stockValue, isLowStock }], count, total, summary: { totalStockValue, lowStockCount }",
           },
         },
       },
@@ -3080,6 +3134,59 @@ const swaggerDefinition = {
           },
           "400": { description: "Already finalized or amount exceeds invoice total" },
           "403": { $ref: "#/components/responses/Forbidden" },
+          "404": { $ref: "#/components/responses/NotFound" },
+        },
+      },
+    },
+
+    // ── Alerts (business-wise, e.g. low stock) ───────────
+    "/api/alerts": {
+      get: {
+        summary: "List alerts for the business",
+        description:
+          "Returns alerts (e.g. LOW_STOCK when item quantity drops below minStockThreshold). Optional ?unreadOnly=true to filter unread only.",
+        tags: ["Alerts"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "unreadOnly",
+            in: "query" as const,
+            schema: { type: "boolean" as const },
+            description: "If true, return only unread alerts",
+          },
+        ],
+        responses: {
+          "200": {
+            description: "List of alerts",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object" as const,
+                  properties: {
+                    alerts: {
+                      type: "array" as const,
+                      items: { $ref: "#/components/schemas/Alert" },
+                    },
+                    count: { type: "integer" as const },
+                  },
+                },
+              },
+            },
+          },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+        },
+      },
+    },
+    "/api/alerts/{alertId}/read": {
+      patch: {
+        summary: "Mark alert as read",
+        tags: ["Alerts"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          { name: "alertId", in: "path" as const, required: true, schema: { type: "integer" } },
+        ],
+        responses: {
+          "200": { description: "Alert marked as read" },
           "404": { $ref: "#/components/responses/NotFound" },
         },
       },

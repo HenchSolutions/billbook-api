@@ -1,4 +1,5 @@
 import { Router } from "express";
+import alertRoutes from "./modules/alerts/routes.js";
 import auditRoutes from "./modules/audit/routes.js";
 import authRoutes from "./modules/auth/routes.js";
 import businessRoutes from "./modules/business/routes.js";
@@ -14,6 +15,7 @@ const router = Router();
 
 // API routes
 router.use("/auth", authRoutes);
+router.use("/alerts", alertRoutes);
 router.use("/business", businessRoutes);
 router.use("/invoices", invoiceRoutes);
 router.use("/items", inventoryRoutes);

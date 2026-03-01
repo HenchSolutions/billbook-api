@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ApiError, ErrorCode } from "../../constants/index.js";
 import { CategorySchema, ItemSchema, StockEntrySchema } from "../../utils/validation.js";
+import { checkLowStockAlert } from "../alerts/service.js";
 import { auditService } from "../audit/service.js";
 import { categoryRepository, itemRepository, stockEntryRepository } from "./repository.js";
 
@@ -27,6 +28,7 @@ export class InventoryService {
       igstRate: data.igstRate,
       otherTaxName: data.otherTaxName ?? undefined,
       otherTaxRate: data.otherTaxRate,
+      minStockThreshold: data.minStockThreshold ?? null,
     });
 
     await auditService.logAction(
@@ -87,6 +89,10 @@ export class InventoryService {
       igst_rate: updates.igstRate ?? item.igst_rate,
       other_tax_name: updates.otherTaxName ?? item.other_tax_name,
       other_tax_rate: updates.otherTaxRate ?? item.other_tax_rate,
+      min_stock_threshold:
+        updates.minStockThreshold !== undefined
+          ? updates.minStockThreshold
+          : item.min_stock_threshold,
       updated_at: new Date(),
     });
     if (!updated) throw new ApiError(404, "Item not found", { code: ErrorCode.NOT_FOUND });
@@ -113,8 +119,11 @@ export class InventoryService {
     return deleted;
   }
 
-  async getStockReport(businessId: number) {
-    return itemRepository.getStockByBusinessWithBreakdown(businessId);
+  async getStockList(
+    businessId: number,
+    opts: { categoryId?: number; search?: string; limit?: number; offset?: number }
+  ) {
+    return itemRepository.getStockListWithSummary(businessId, opts);
   }
 
   async adjustStock(
@@ -157,6 +166,8 @@ export class InventoryService {
       },
       actorRole
     );
+
+    await checkLowStockAlert(businessId, itemId);
 
     return movement;
   }

@@ -26,6 +26,7 @@ export interface ItemResponseDto {
   igstRate: string | null;
   otherTaxName: string | null;
   otherTaxRate: string | null;
+  minStockThreshold: string | null;
   deletedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
@@ -47,16 +48,6 @@ export interface ItemListResponseDto {
   total: number;
 }
 
-export interface StockReportItemResponseDto {
-  itemId: number;
-  itemName: string;
-  unit: string;
-  quantityPurchased: string;
-  quantityAdjusted: string;
-  quantitySold: string;
-  actualQuantity: string;
-}
-
 export interface StockEntryResponseDto {
   id: number;
   businessId: number;
@@ -70,9 +61,29 @@ export interface StockEntryResponseDto {
   updatedAt: Date;
 }
 
-export interface StockReportResponseDto {
-  stock: StockReportItemResponseDto[];
+export interface StockListItemDto {
+  itemId: number;
+  itemName: string;
+  unit: string;
+  categoryId: number | null;
+  categoryName: string | null;
+  minStockThreshold: string | null;
+  quantityPurchased: string;
+  quantityAdjusted: string;
+  quantitySold: string;
+  actualQuantity: string;
+  stockValue: string | null;
+  isLowStock: boolean;
+}
+
+export interface StockListResponseDto {
+  stock: StockListItemDto[];
   count: number;
+  total: number;
+  summary: {
+    totalStockValue: string;
+    lowStockCount: number;
+  };
 }
 
 export interface StockMovementResponseDto {
@@ -112,6 +123,7 @@ export function toItemResponseDto(item: ItemRow, categoryName?: string | null): 
     igstRate: item.igst_rate,
     otherTaxName: item.other_tax_name,
     otherTaxRate: item.other_tax_rate,
+    minStockThreshold: item.min_stock_threshold,
     deletedAt: item.deleted_at,
     createdAt: item.created_at,
     updatedAt: item.updated_at,

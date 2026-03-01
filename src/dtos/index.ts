@@ -1,3 +1,4 @@
+export * from "./alert.dto.js";
 export * from "./auth.dto.js";
 export * from "./audit.dto.js";
 export * from "./business.dto.js";

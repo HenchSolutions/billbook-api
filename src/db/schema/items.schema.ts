@@ -37,6 +37,8 @@ export const items = pgTable(
     igst_rate: decimal("igst_rate", { precision: 5, scale: 2 }).default("0"),
     other_tax_name: varchar("other_tax_name", { length: 100 }),
     other_tax_rate: decimal("other_tax_rate", { precision: 5, scale: 2 }).default("0"),
+    /** Minimum quantity before a LOW_STOCK alert is created. Null = no alert. STOCK items only. */
+    min_stock_threshold: decimal("min_stock_threshold", { precision: 15, scale: 2 }),
     is_deleted: boolean("is_deleted").default(false).notNull(),
     deleted_at: timestamp("deleted_at"),
     created_at: timestamp("created_at").defaultNow().notNull(),

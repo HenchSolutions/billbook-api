@@ -36,6 +36,13 @@
       "when": 1772315221114,
       "tag": "0004_robust_bloodaxe",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1772365224677,
+      "tag": "0005_even_silver_sable",
+      "breakpoints": true
     }
   ]
 }
