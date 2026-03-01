@@ -115,6 +115,7 @@ export class InventoryController {
       actualQuantity: r.actualQuantity,
       stockValue: r.stockValue,
       isLowStock: r.isLowStock,
+      stockEntriesCount: r.stockEntriesCount,
     }));
     return ResponseHelper.success(
       res,
@@ -140,7 +141,8 @@ export class InventoryController {
       validated.quantity,
       getUserId(req),
       validated.reason,
-      getUser(req).role
+      getUser(req).role,
+      validated.stockEntryId
     );
     return ResponseHelper.created(
       res,
@@ -176,32 +178,69 @@ export class InventoryController {
 
   async getStockEntry(req: Request, res: Response) {
     const { entryId } = req.params;
-    const entry = await inventoryService.getStockEntry(parseInt(entryId), getBusinessId(req));
+    const result = await inventoryService.getStockEntry(parseInt(entryId), getBusinessId(req));
     return ResponseHelper.success(
       res,
-      toStockEntryResponseDto(entry),
+      toStockEntryResponseDto(result.entry, result.computed),
       "Stock entry retrieved successfully"
     );
   }
 
   async listStockEntriesByItem(req: Request, res: Response) {
     const { itemId } = req.params;
-    const entries = await inventoryService.listStockEntriesByItem(
+    const list = await inventoryService.listStockEntriesByItem(
       parseInt(itemId),
       getBusinessId(req)
     );
+    const entries = list.map(({ entry, computed }) => toStockEntryResponseDto(entry, computed));
     return ResponseHelper.success(
       res,
-      { entries: entries.map(toStockEntryResponseDto), count: entries.length },
+      { entries, count: entries.length },
       "Stock entries retrieved successfully"
     );
   }
 
   async listStockEntries(req: Request, res: Response) {
-    const entries = await inventoryService.listStockEntriesByBusiness(getBusinessId(req));
+    const businessId = getBusinessId(req);
+    const itemId = req.query.itemId != null ? parseInt(String(req.query.itemId)) : undefined;
+    const categoryId =
+      req.query.categoryId != null ? parseInt(String(req.query.categoryId)) : undefined;
+    const search = typeof req.query.search === "string" ? req.query.search : undefined;
+    const limit = req.query.limit != null ? parseInt(String(req.query.limit)) : undefined;
+    const offset = req.query.offset != null ? parseInt(String(req.query.offset)) : undefined;
+
+    const result = await inventoryService.listStockEntriesWithItemDetails(businessId, {
+      itemId,
+      categoryId,
+      search,
+      limit,
+      offset,
+    });
+
+    const entries = result.entries.map((e) => ({
+      id: e.id,
+      businessId: e.businessId,
+      itemId: e.itemId,
+      itemName: e.itemName,
+      unit: e.unit,
+      categoryId: e.categoryId,
+      categoryName: e.categoryName,
+      purchaseDate: e.purchaseDate,
+      quantity: e.quantity,
+      sellingPrice: e.sellingPrice,
+      purchasePrice: e.purchasePrice,
+      supplierId: e.supplierId,
+      quantityPurchased: e.quantityPurchased,
+      quantityAdjusted: e.quantityAdjusted,
+      quantitySold: e.quantitySold,
+      actualQuantity: e.actualQuantity,
+      createdAt: e.createdAt,
+      updatedAt: e.updatedAt,
+    }));
+
     return ResponseHelper.success(
       res,
-      { entries: entries.map(toStockEntryResponseDto), count: entries.length },
+      { entries, count: entries.length, total: result.total },
       "Stock entries retrieved successfully"
     );
   }

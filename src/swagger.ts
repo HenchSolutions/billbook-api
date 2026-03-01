@@ -582,13 +582,29 @@ const swaggerDefinition = {
       StockEntry: {
         type: "object" as const,
         description:
-          "A purchase/batch of a STOCK item. Quantity is immutable; use adjust-stock for corrections.",
+          "A purchase/batch of a STOCK item. Quantity is immutable; use adjust-stock for corrections. Includes quantityPurchased, quantityAdjusted, quantitySold, actualQuantity (quantitySold is 0 until sales are allocated to batches).",
         properties: {
           id: { type: "integer" as const },
           businessId: { type: "integer" as const },
           itemId: { type: "integer" as const },
           purchaseDate: { type: "string" as const, format: "date", example: "2025-02-28" },
           quantity: { type: "string" as const },
+          quantityPurchased: {
+            type: "string" as const,
+            description: "Same as quantity for this batch.",
+          },
+          quantityAdjusted: {
+            type: "string" as const,
+            description: "Net adjustment attributed to this batch.",
+          },
+          quantitySold: {
+            type: "string" as const,
+            description: "Sold from this batch; 0 until invoice sales are batch-allocated.",
+          },
+          actualQuantity: {
+            type: "string" as const,
+            description: "quantityPurchased + quantityAdjusted - quantitySold.",
+          },
           sellingPrice: { type: "string" as const, nullable: true },
           purchasePrice: { type: "string" as const, nullable: true },
           supplierId: { type: "integer" as const, nullable: true },
@@ -625,7 +641,7 @@ const swaggerDefinition = {
         type: "object" as const,
         required: ["quantity", "reason"],
         description:
-          "OWNER-only operation. Item ID comes from path (/items/:itemId/adjust-stock). Quantity bounded to ±10,000 per adjustment. Reason is mandatory. Audit log captures before/after stock quantities.",
+          "OWNER-only operation. Item ID comes from path (/items/:itemId/adjust-stock). Quantity bounded to ±10,000 per adjustment. Reason is mandatory. Optional stockEntryId attributes the adjustment to a specific batch (for audit/ledger); quantity is still deducted at item level.",
         properties: {
           quantity: {
             type: "string" as const,
@@ -639,6 +655,11 @@ const swaggerDefinition = {
             minLength: 1,
             example: "Inventory correction - stock count mismatch",
             description: "Required. Stored in audit log for forensic review.",
+          },
+          stockEntryId: {
+            type: "integer" as const,
+            description:
+              "Optional. When provided, this adjustment is attributed to the given stock entry (batch) for ledger and audit. Must belong to this item. Use batch id from GET /items/stock-entries or GET /items/:itemId/stock-entries.",
           },
         },
       },
@@ -1934,7 +1955,7 @@ const swaggerDefinition = {
         responses: {
           "200": {
             description:
-              "stock: [{ itemId, itemName, unit, categoryId, categoryName, minStockThreshold, quantityPurchased, quantityAdjusted, quantitySold, actualQuantity, stockValue, isLowStock }], count, total, summary: { totalStockValue, lowStockCount }",
+              "stock: [{ itemId, itemName, unit, categoryId, categoryName, minStockThreshold, quantityPurchased, quantityAdjusted, quantitySold, actualQuantity, stockValue, isLowStock, stockEntriesCount }], count, total, summary: { totalStockValue, lowStockCount }. Combined view per item; actualQuantity = sum of movements. Use GET /items/:itemId/ledger for per-movement list, GET /items/:itemId/stock-entries for batches; adjust via POST /items/:itemId/adjust-stock.",
           },
         },
       },
@@ -1962,11 +1983,47 @@ const swaggerDefinition = {
         },
       },
       get: {
-        summary: "List stock entries for the business",
+        summary:
+          "List stock entries (stock-wise: each batch with item/category). Filters and pagination.",
         tags: ["Items"],
         security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "itemId",
+            in: "query" as const,
+            schema: { type: "integer" },
+            description: "Filter by item",
+          },
+          {
+            name: "categoryId",
+            in: "query" as const,
+            schema: { type: "integer" },
+            description: "Filter by category",
+          },
+          {
+            name: "search",
+            in: "query" as const,
+            schema: { type: "string" },
+            description: "Item name search",
+          },
+          {
+            name: "limit",
+            in: "query" as const,
+            schema: { type: "integer", default: 50 },
+            description: "Page size (max 200)",
+          },
+          {
+            name: "offset",
+            in: "query" as const,
+            schema: { type: "integer", default: 0 },
+            description: "Pagination offset",
+          },
+        ],
         responses: {
-          "200": { description: "entries: StockEntry[], count" },
+          "200": {
+            description:
+              "entries: StockEntry[] (each includes quantityPurchased, quantityAdjusted, quantitySold, actualQuantity; list also includes itemName, unit, categoryId, categoryName), count, total",
+          },
         },
       },
     },
@@ -2007,7 +2064,7 @@ const swaggerDefinition = {
       post: {
         summary: "Adjust stock for an item (OWNER only)",
         description:
-          "Requires OWNER role. Quantity bounded to ±10,000. Reason is mandatory. Audit log records before/after stock quantities for forensic review.",
+          "Requires OWNER role. Quantity bounded to ±10,000. Reason is mandatory. Optional body field stockEntryId attributes the adjustment to a specific batch. Audit log records before/after stock quantities. Response is the created ledger movement (referenceType/referenceId set when stockEntryId was provided).",
         tags: ["Items"],
         security: [{ BearerAuth: [] }],
         parameters: [
@@ -2025,7 +2082,10 @@ const swaggerDefinition = {
           },
         },
         responses: {
-          "201": { description: "Stock adjusted" },
+          "201": {
+            description:
+              "Stock movement created (id, itemId, movementType ADJUSTMENT, quantity, referenceId, referenceType: STOCK_ENTRY when stockEntryId was sent, else ADJUSTMENT; notes, createdBy, createdAt)",
+          },
           "400": { $ref: "#/components/responses/ValidationError" },
           "401": { $ref: "#/components/responses/Unauthorized" },
           "403": { $ref: "#/components/responses/Forbidden" },

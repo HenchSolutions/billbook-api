@@ -175,7 +175,7 @@ export class ItemRepository extends BaseRepository<typeof items> {
       };
     }
 
-    const [ledgerRows, latestPricesRows, allItemThresholds] = await Promise.all([
+    const [ledgerRows, latestPricesRows, allItemThresholds, entryCountRows] = await Promise.all([
       db
         .select({
           item_id: stockLedger.item_id,
@@ -197,6 +197,14 @@ export class ItemRepository extends BaseRepository<typeof items> {
         .select({ id: items.id, min_stock_threshold: items.min_stock_threshold })
         .from(items)
         .where(inArray(items.id, allIds)),
+      db
+        .select({
+          item_id: stockEntries.item_id,
+          count: sql<number>`COUNT(*)::int`.as("count"),
+        })
+        .from(stockEntries)
+        .where(and(eq(stockEntries.business_id, businessId), inArray(stockEntries.item_id, allIds)))
+        .groupBy(stockEntries.item_id),
     ]);
 
     const byItem = new Map<number, { purchased: number; adjusted: number; sold: number }>();
@@ -215,6 +223,10 @@ export class ItemRepository extends BaseRepository<typeof items> {
     const thresholdByItem = new Map<number, string | null>();
     for (const r of allItemThresholds) {
       thresholdByItem.set(r.id, r.min_stock_threshold);
+    }
+    const stockEntriesCountByItem = new Map<number, number>();
+    for (const row of entryCountRows) {
+      stockEntriesCountByItem.set(row.item_id, row.count ?? 0);
     }
 
     let lowStockCount = 0;
@@ -241,6 +253,8 @@ export class ItemRepository extends BaseRepository<typeof items> {
       actualQuantity: string;
       stockValue: string | null;
       isLowStock: boolean;
+      /** Number of stock entries (purchases) that contribute to this item's quantity. Helps UI show e.g. "100 from 2 batches". */
+      stockEntriesCount: number;
     }> = [];
     for (const r of pageRows) {
       const q = byItem.get(r.id) ?? { purchased: 0, adjusted: 0, sold: 0 };
@@ -263,6 +277,7 @@ export class ItemRepository extends BaseRepository<typeof items> {
         actualQuantity: actual.toFixed(2),
         stockValue,
         isLowStock: isLow,
+        stockEntriesCount: stockEntriesCountByItem.get(r.id) ?? 0,
       });
     }
 
@@ -447,6 +462,139 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
       limit,
       orderBy: { column: stockEntries.created_at, direction: "desc" },
     });
+  }
+
+  /**
+   * Stock-wise list: each row is a stock entry (batch) with item and category details.
+   * Supports filters and pagination for the stock page to show "each stock" of items.
+   */
+  async listByBusinessWithItemDetails(
+    businessId: number,
+    opts: {
+      itemId?: number;
+      categoryId?: number;
+      search?: string;
+      limit?: number;
+      offset?: number;
+    } = {}
+  ) {
+    const { itemId, categoryId, search, limit = 50, offset = 0 } = opts;
+    const conditions = [
+      eq(stockEntries.business_id, businessId),
+      eq(items.is_deleted, false),
+      eq(items.type, "STOCK"),
+      ...(itemId != null ? [eq(stockEntries.item_id, itemId)] : []),
+      ...(categoryId != null ? [eq(items.category_id, categoryId)] : []),
+      ...(search != null && search.trim() !== "" ? [ilike(items.name, `%${search.trim()}%`)] : []),
+    ];
+    const where = conditions.length === 1 ? conditions[0] : and(...conditions);
+    const limitClamped = Math.min(Math.max(1, limit), 200);
+    const offsetClamped = Math.max(0, offset);
+
+    const [countResult, rows] = await Promise.all([
+      db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(stockEntries)
+        .innerJoin(
+          items,
+          and(eq(items.id, stockEntries.item_id), eq(items.business_id, businessId))
+        )
+        .where(where),
+      db
+        .select({
+          id: stockEntries.id,
+          businessId: stockEntries.business_id,
+          itemId: stockEntries.item_id,
+          itemName: items.name,
+          unit: items.unit,
+          categoryId: items.category_id,
+          categoryName: categories.name,
+          purchaseDate: stockEntries.purchase_date,
+          quantity: stockEntries.quantity,
+          sellingPrice: stockEntries.selling_price,
+          purchasePrice: stockEntries.purchase_price,
+          supplierId: stockEntries.supplier_id,
+          createdAt: stockEntries.created_at,
+          updatedAt: stockEntries.updated_at,
+        })
+        .from(stockEntries)
+        .innerJoin(
+          items,
+          and(eq(items.id, stockEntries.item_id), eq(items.business_id, businessId))
+        )
+        .leftJoin(categories, eq(items.category_id, categories.id))
+        .where(where)
+        .orderBy(desc(stockEntries.created_at))
+        .limit(limitClamped)
+        .offset(offsetClamped),
+    ]);
+
+    const total = countResult[0]?.count ?? 0;
+    const entryIds = rows.map((r) => r.id);
+    const adjustmentTotals =
+      entryIds.length > 0
+        ? await this.getAdjustmentTotalsByEntryIds(entryIds)
+        : new Map<number, string>();
+
+    return {
+      entries: rows.map((r) => {
+        const qtyPurchased = String(r.quantity);
+        const qtyAdjusted = adjustmentTotals.get(r.id) ?? "0";
+        const qtySold = "0"; // Sales are not yet allocated to batches
+        const actualQty = (
+          parseFloat(qtyPurchased) +
+          parseFloat(qtyAdjusted) -
+          parseFloat(qtySold)
+        ).toFixed(2);
+        return {
+          id: r.id,
+          businessId: r.businessId,
+          itemId: r.itemId,
+          itemName: r.itemName,
+          unit: r.unit,
+          categoryId: r.categoryId,
+          categoryName: r.categoryName,
+          purchaseDate: r.purchaseDate,
+          quantity: r.quantity,
+          sellingPrice: r.sellingPrice,
+          purchasePrice: r.purchasePrice,
+          supplierId: r.supplierId,
+          quantityPurchased: qtyPurchased,
+          quantityAdjusted: qtyAdjusted,
+          quantitySold: qtySold,
+          actualQuantity: actualQty,
+          createdAt: r.createdAt,
+          updatedAt: r.updatedAt,
+        };
+      }),
+      total,
+    };
+  }
+
+  /**
+   * Net adjustment quantity per stock entry (ledger: ADJUSTMENT + reference_type STOCK_ENTRY + reference_id = entry id).
+   */
+  async getAdjustmentTotalsByEntryIds(entryIds: number[]): Promise<Map<number, string>> {
+    if (entryIds.length === 0) return new Map();
+    const rows = await db
+      .select({
+        referenceId: stockLedger.reference_id,
+        total: sql<string>`coalesce(sum(${stockLedger.quantity})::decimal(15,2), 0)::text`,
+      })
+      .from(stockLedger)
+      .where(
+        and(
+          eq(stockLedger.movement_type, "ADJUSTMENT"),
+          eq(stockLedger.reference_type, "STOCK_ENTRY"),
+          inArray(stockLedger.reference_id, entryIds)
+        )
+      )
+      .groupBy(stockLedger.reference_id);
+    const map = new Map<number, string>();
+    for (const r of rows) {
+      if (r.referenceId != null) map.set(r.referenceId, r.total);
+    }
+    return map;
   }
 
   async getByIdAndBusiness(id: number, businessId: number) {

@@ -1,15 +1,15 @@
 import { Request, Response } from "express";
-import { ApiError } from "../../constants/index.js";
+import { ApiError, ErrorCode } from "../../constants/index.js";
 import {
   CurrentUserResponseDto,
   RequestOtpResponseDto,
   VerifySignupOtpResponseDto,
   VerifyLoginOtpResponseDto,
 } from "../../dtos/index.js";
+import { getCookie, REFRESH_TOKEN_COOKIE_NAME } from "../../utils/cookie.js";
 import { getUser, getUserId } from "../../utils/request.helpers.js";
 import { ResponseHelper } from "../../utils/response.helper.js";
 import {
-  RefreshTokenSchema,
   RequestSignupOtpSchema,
   VerifySignupOtpSchema,
   RequestLoginOtpSchema,
@@ -141,11 +141,24 @@ export class AuthController {
   /**
    * Refresh token rotation — validates old token against DB, issues new pair,
    * and invalidates the old token. Detects token reuse and revokes all tokens.
+   * Accepts refreshToken in body { refreshToken } or in cookie "refreshToken" (so frontend can POST with credentials and no body).
    */
   async refreshToken(req: Request, res: Response) {
-    const validated = RefreshTokenSchema.parse(req.body);
+    const fromBody =
+      req.body && typeof req.body.refreshToken === "string" ? req.body.refreshToken.trim() : null;
+    const fromCookie = getCookie(req, REFRESH_TOKEN_COOKIE_NAME)?.trim() ?? null;
+    const refreshToken = (fromBody ?? fromCookie)?.trim() || null;
+    if (!refreshToken) {
+      throw new ApiError(
+        400,
+        "Refresh token is required (body.refreshToken or cookie refreshToken)",
+        {
+          code: ErrorCode.BAD_REQUEST,
+        }
+      );
+    }
 
-    const result = await authService.rotateRefreshToken(validated.refreshToken);
+    const result = await authService.rotateRefreshToken(refreshToken);
 
     return ResponseHelper.success(res, { tokens: result.tokens }, "Token refreshed successfully");
   }

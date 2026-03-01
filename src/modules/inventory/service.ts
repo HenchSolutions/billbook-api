@@ -132,10 +132,21 @@ export class InventoryService {
     quantity: string,
     userId: number,
     reason?: string,
-    actorRole?: string
+    actorRole?: string,
+    stockEntryId?: number
   ) {
     const item = await itemRepository.getItemByIdAndBusiness(itemId, businessId);
     if (!item) throw new ApiError(404, "Item not found", { code: ErrorCode.NOT_FOUND });
+
+    if (stockEntryId != null) {
+      const entry = await stockEntryRepository.getByIdAndBusiness(stockEntryId, businessId);
+      if (!entry) throw new ApiError(404, "Stock entry not found", { code: ErrorCode.NOT_FOUND });
+      if (entry.item_id !== itemId) {
+        throw new ApiError(400, "Stock entry does not belong to this item", {
+          code: ErrorCode.BAD_REQUEST,
+        });
+      }
+    }
 
     const beforeQuantity = await itemRepository.getCurrentStock(itemId);
     const movement = await itemRepository.recordStockMovement({
@@ -143,7 +154,8 @@ export class InventoryService {
       itemId,
       movementType: "ADJUSTMENT",
       quantity,
-      referenceType: "ADJUSTMENT",
+      referenceType: stockEntryId != null ? "STOCK_ENTRY" : "ADJUSTMENT",
+      referenceId: stockEntryId,
       notes: reason,
       createdBy: userId,
     });
@@ -163,6 +175,7 @@ export class InventoryService {
         afterQuantity,
         reason: reason || "No reason provided",
         actorUserId: userId,
+        ...(stockEntryId != null && { stockEntryId }),
       },
       actorRole
     );
@@ -218,17 +231,58 @@ export class InventoryService {
   async getStockEntry(entryId: number, businessId: number) {
     const entry = await stockEntryRepository.getByIdAndBusiness(entryId, businessId);
     if (!entry) throw new ApiError(404, "Stock entry not found", { code: ErrorCode.NOT_FOUND });
-    return entry;
+    const [totals] = await Promise.all([
+      stockEntryRepository.getAdjustmentTotalsByEntryIds([entry.id]),
+    ]);
+    const quantityAdjusted = totals.get(entry.id) ?? "0";
+    const quantityPurchased = String(entry.quantity);
+    const quantitySold = "0";
+    const actualQuantity = (
+      parseFloat(quantityPurchased) +
+      parseFloat(quantityAdjusted) -
+      parseFloat(quantitySold)
+    ).toFixed(2);
+    return {
+      entry,
+      computed: { quantityPurchased, quantityAdjusted, quantitySold, actualQuantity },
+    };
   }
 
   async listStockEntriesByItem(itemId: number, businessId: number) {
     const item = await itemRepository.getItemByIdAndBusiness(itemId, businessId);
     if (!item) throw new ApiError(404, "Item not found", { code: ErrorCode.NOT_FOUND });
-    return stockEntryRepository.listByItem(itemId, businessId);
+    const entries = await stockEntryRepository.listByItem(itemId, businessId);
+    const entryIds = entries.map((e) => e.id);
+    const adjustmentTotals =
+      entryIds.length > 0
+        ? await stockEntryRepository.getAdjustmentTotalsByEntryIds(entryIds)
+        : new Map<number, string>();
+    return entries.map((e) => {
+      const quantityPurchased = String(e.quantity);
+      const quantityAdjusted = adjustmentTotals.get(e.id) ?? "0";
+      const quantitySold = "0";
+      const actualQuantity = (
+        parseFloat(quantityPurchased) +
+        parseFloat(quantityAdjusted) -
+        parseFloat(quantitySold)
+      ).toFixed(2);
+      return {
+        entry: e,
+        computed: { quantityPurchased, quantityAdjusted, quantitySold, actualQuantity },
+      };
+    });
   }
 
   async listStockEntriesByBusiness(businessId: number) {
     return stockEntryRepository.listByBusiness(businessId);
+  }
+
+  /** Stock-wise list: each row is a stock entry (batch) with item name, unit, category. Supports filters and pagination. */
+  async listStockEntriesWithItemDetails(
+    businessId: number,
+    opts: { itemId?: number; categoryId?: number; search?: string; limit?: number; offset?: number }
+  ) {
+    return stockEntryRepository.listByBusinessWithItemDetails(businessId, opts);
   }
 
   async createCategory(

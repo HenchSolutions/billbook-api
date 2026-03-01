@@ -4,7 +4,16 @@ import { ApiError, ErrorCode } from "../constants/index.js";
 import { db } from "../db/client.js";
 import { businessUsers } from "../db/schema/index.js";
 import { IJWTPayload } from "../interfaces/index.js";
+import { ACCESS_TOKEN_COOKIE_NAME, getCookie } from "../utils/cookie.js";
 import { verifyAccessToken } from "../utils/jwt.js";
+
+function getAccessTokenFromRequest(req: Request): string | null {
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith("Bearer ")) {
+    return authHeader.slice(7).trim() || null;
+  }
+  return getCookie(req, ACCESS_TOKEN_COOKIE_NAME);
+}
 
 // Augment Express Request type with user data
 declare global {
@@ -19,14 +28,13 @@ declare global {
 
 export const authenticateUser = (req: Request, res: Response, next: NextFunction) => {
   try {
-    const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith("Bearer ")) {
-      throw new ApiError(401, "Missing or invalid authorization header", {
+    const token = getAccessTokenFromRequest(req);
+    if (!token) {
+      throw new ApiError(401, "Missing or invalid authorization header or token cookie", {
         code: ErrorCode.UNAUTHORIZED,
       });
     }
 
-    const token = authHeader.slice(7);
     const payload = verifyAccessToken(token);
 
     req.user = payload;
@@ -45,6 +53,7 @@ export const authenticateUser = (req: Request, res: Response, next: NextFunction
     res.status(401).json({
       success: false,
       error: "Invalid or expired token",
+      code: ErrorCode.UNAUTHORIZED,
     });
   }
 };
@@ -74,9 +83,8 @@ export const authorizeRole = (...allowedRoles: string[]) => {
 
 export const optionalAuth = (req: Request, _res: Response, next: NextFunction) => {
   try {
-    const authHeader = req.headers.authorization;
-    if (authHeader && authHeader.startsWith("Bearer ")) {
-      const token = authHeader.slice(7);
+    const token = getAccessTokenFromRequest(req);
+    if (token) {
       const payload = verifyAccessToken(token);
       req.user = payload;
       req.userId = payload.userId;

@@ -57,8 +57,24 @@ export interface StockEntryResponseDto {
   sellingPrice: string | null;
   purchasePrice: string | null;
   supplierId: number | null;
+  /** Same as quantity (purchased for this batch). Present for parity with item-level stock list. */
+  quantityPurchased: string;
+  /** Net adjustment attributed to this batch (ADJUSTMENT movements with reference_type STOCK_ENTRY). */
+  quantityAdjusted: string;
+  /** Sold from this batch. Currently 0 — invoice sales are not yet allocated to batches. */
+  quantitySold: string;
+  /** quantityPurchased + quantityAdjusted - quantitySold (per-batch remaining when sales are batch-attributed). */
+  actualQuantity: string;
   createdAt: Date;
   updatedAt: Date;
+}
+
+/** Stock entry with item and category details for stock-wise list (each batch as a row). */
+export interface StockEntryWithItemDto extends StockEntryResponseDto {
+  itemName: string;
+  unit: string;
+  categoryId: number | null;
+  categoryName: string | null;
 }
 
 export interface StockListItemDto {
@@ -74,6 +90,8 @@ export interface StockListItemDto {
   actualQuantity: string;
   stockValue: string | null;
   isLowStock: boolean;
+  /** Number of stock entries (purchases) for this item. Use to show e.g. "100 from 2 batches"; use GET /items/:itemId/ledger or GET /items/:itemId/stock-entries for breakdown. Adjust via POST /items/:itemId/adjust-stock. */
+  stockEntriesCount: number;
 }
 
 export interface StockListResponseDto {
@@ -138,11 +156,31 @@ export function toCategoryResponseDto(cat: CategoryRow): CategoryResponseDto {
   };
 }
 
-export function toStockEntryResponseDto(row: StockEntryRow): StockEntryResponseDto {
+export type StockEntryComputed = {
+  quantityPurchased?: string;
+  quantityAdjusted?: string;
+  quantitySold?: string;
+  actualQuantity?: string;
+};
+
+export function toStockEntryResponseDto(
+  row: StockEntryRow,
+  computed?: StockEntryComputed
+): StockEntryResponseDto {
   const purchaseDate =
     typeof row.purchase_date === "string"
       ? row.purchase_date
       : (row.purchase_date as Date).toISOString().slice(0, 10);
+  const quantityPurchased = computed?.quantityPurchased ?? String(row.quantity);
+  const quantityAdjusted = computed?.quantityAdjusted ?? "0";
+  const quantitySold = computed?.quantitySold ?? "0";
+  const actualQuantity =
+    computed?.actualQuantity ??
+    (
+      parseFloat(quantityPurchased) +
+      parseFloat(quantityAdjusted) -
+      parseFloat(quantitySold)
+    ).toFixed(2);
   return {
     id: row.id,
     businessId: row.business_id,
@@ -152,6 +190,10 @@ export function toStockEntryResponseDto(row: StockEntryRow): StockEntryResponseD
     sellingPrice: row.selling_price,
     purchasePrice: row.purchase_price,
     supplierId: row.supplier_id,
+    quantityPurchased,
+    quantityAdjusted,
+    quantitySold,
+    actualQuantity,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

@@ -217,6 +217,7 @@ export const MarkInvoiceCommunicationSchema = z.object({
 // ========== STOCK ADJUSTMENT ==========
 // WHY: Stock adjustments are financially sensitive. Reason is REQUIRED for audit trail.
 // Quantity is bounded to prevent accidental fat-finger entries.
+// Optional stockEntryId: when item has multiple batches, attribute this adjustment to a specific batch (for audit/display only; total quantity is still item-level).
 export const StockAdjustmentSchema = z.object({
   quantity: moneyString("quantity")
     .refine((v) => parseFloat(v) !== 0, { message: "Adjustment quantity must not be zero" })
@@ -224,6 +225,8 @@ export const StockAdjustmentSchema = z.object({
       message: `Adjustment quantity must not exceed ±${MAX_STOCK_ADJUSTMENT_QUANTITY}`,
     }),
   reason: z.string().min(1, "Reason is required for stock adjustments"),
+  /** Optional. When provided, this adjustment is attributed to the given stock entry (batch) for audit and ledger display. Quantity is still deducted at item level. */
+  stockEntryId: z.number().int().positive().optional(),
 });
 
 // ========== CREDIT NOTE VALIDATION ==========
