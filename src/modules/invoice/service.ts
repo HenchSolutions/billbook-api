@@ -351,15 +351,21 @@ export class InvoiceService {
       }
     }
 
-    // Calculate line totals and taxes using decimal-safe money math
-    const lineItems: IInvoiceLineItem[] = [];
+    // Calculate line totals and taxes using decimal-safe money math (batch fetch items to avoid N+1)
+    const itemIds = [...new Set(items.map((i) => i.itemId))];
+    const itemRows = await itemRepository.getItemsByIdsAndBusiness(businessId, itemIds);
+    const itemMap = new Map(itemRows.map((r) => [r.id, r]));
+    for (const id of itemIds) {
+      if (!itemMap.has(id)) {
+        throw new ApiError(404, `Item ${id} not found`, { code: ErrorCode.NOT_FOUND });
+      }
+    }
 
+    const lineItems: IInvoiceLineItem[] = [];
     for (const item of items) {
-      const master = await itemRepository.findById(item.itemId);
-      if (!master || master.business_id !== businessId) {
-        throw new ApiError(404, `Item ${item.itemId} not found`, {
-          code: ErrorCode.NOT_FOUND,
-        });
+      const master = itemMap.get(item.itemId);
+      if (!master) {
+        throw new ApiError(404, `Item ${item.itemId} not found`, { code: ErrorCode.NOT_FOUND });
       }
 
       const itemDiscountPct = item.discountPercent ?? "0";
@@ -683,15 +689,29 @@ export class InvoiceService {
         stockRequirements.set(row.item_id, moneyAdd(existing, row.quantity));
       }
 
-      for (const [itemId, required] of stockRequirements) {
-        const availableResult = await tx
+      // Single aggregated query for all STOCK item availability (avoids N+1)
+      const requiredStockIds = [...stockRequirements.keys()];
+      const availableByItem = new Map<number, string>();
+      if (requiredStockIds.length > 0) {
+        const availabilityRows = await tx
           .select({
-            totalQuantity: sql`COALESCE(SUM(CAST(${stockLedger.quantity} AS numeric)), 0)`,
+            itemId: stockLedger.item_id,
+            totalQuantity: sql<string>`COALESCE(SUM(CAST(${stockLedger.quantity} AS numeric)), 0)`,
           })
           .from(stockLedger)
-          .where(and(eq(stockLedger.item_id, itemId), eq(stockLedger.business_id, businessId)));
-
-        const available = toMoneyString(availableResult[0]?.totalQuantity ?? 0);
+          .where(
+            and(
+              eq(stockLedger.business_id, businessId),
+              inArray(stockLedger.item_id, requiredStockIds)
+            )
+          )
+          .groupBy(stockLedger.item_id);
+        for (const row of availabilityRows) {
+          availableByItem.set(row.itemId, toMoneyString(row.totalQuantity ?? 0));
+        }
+      }
+      for (const [itemId, required] of stockRequirements) {
+        const available = availableByItem.get(itemId) ?? "0";
         if (moneyCompare(available, required) < 0) {
           const master = itemMap.get(itemId);
           throw new ApiError(409, "Insufficient stock to finalize invoice", {
@@ -766,10 +786,10 @@ export class InvoiceService {
       actorRole
     );
 
-    // Low-stock alerts for STOCK items that dropped below threshold
-    for (const itemId of txResult.stockItemIds) {
-      await checkLowStockAlert(businessId, itemId);
-    }
+    // Low-stock alerts for STOCK items that dropped below threshold (parallel)
+    await Promise.all(
+      txResult.stockItemIds.map((itemId) => checkLowStockAlert(businessId, itemId))
+    );
 
     return finalized;
   }

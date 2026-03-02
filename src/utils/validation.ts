@@ -69,10 +69,11 @@ export const RequestLoginOtpSchema = z.object({
 export const VerifyLoginOtpSchema = z.object({
   email: z.string().email("Invalid email address").toLowerCase(),
   otp: z.string().regex(/^\d{6}$/, "OTP must be 6 digits"),
+  organizationCode: z.string().min(1, "Organization code is required"),
 });
 
 export const RefreshTokenSchema = z.object({
-  refreshToken: z.string().min(1, "Refresh token is required"),
+  refreshToken: z.string().min(1, "Refresh token is required").max(2048, "Refresh token too long"),
 });
 
 // ========== BUSINESS VALIDATION ==========

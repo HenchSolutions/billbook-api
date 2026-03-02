@@ -1,5 +1,5 @@
 import { Request, Response } from "express";
-import { ApiError, ErrorCode } from "../../constants/index.js";
+import { ApiError } from "../../constants/index.js";
 import {
   CurrentUserResponseDto,
   RequestOtpResponseDto,
@@ -14,6 +14,7 @@ import {
   VerifySignupOtpSchema,
   RequestLoginOtpSchema,
   VerifyLoginOtpSchema,
+  RefreshTokenSchema,
 } from "../../utils/validation.js";
 import { authService } from "./service.js";
 
@@ -100,16 +101,10 @@ export class AuthController {
   async verifyLoginOtp(req: Request, res: Response) {
     const validated = VerifyLoginOtpSchema.parse(req.body);
 
-    // Extract organizationCode from body or derive it
-    const organizationCode = (req.body.organizationCode as string) || "";
-    if (!organizationCode) {
-      throw new Error("Organization code is required");
-    }
-
     const result = await authService.verifyLoginOtp(
       validated.email,
       validated.otp,
-      organizationCode
+      validated.organizationCode
     );
 
     const response: VerifyLoginOtpResponseDto = {
@@ -147,16 +142,8 @@ export class AuthController {
     const fromBody =
       req.body && typeof req.body.refreshToken === "string" ? req.body.refreshToken.trim() : null;
     const fromCookie = getCookie(req, REFRESH_TOKEN_COOKIE_NAME)?.trim() ?? null;
-    const refreshToken = (fromBody ?? fromCookie)?.trim() || null;
-    if (!refreshToken) {
-      throw new ApiError(
-        400,
-        "Refresh token is required (body.refreshToken or cookie refreshToken)",
-        {
-          code: ErrorCode.BAD_REQUEST,
-        }
-      );
-    }
+    const raw = fromBody ?? fromCookie ?? "";
+    const { refreshToken } = RefreshTokenSchema.parse({ refreshToken: raw || undefined });
 
     const result = await authService.rotateRefreshToken(refreshToken);
 

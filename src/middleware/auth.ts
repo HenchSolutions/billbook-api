@@ -135,7 +135,8 @@ export const enforceBusinessScope = async (req: Request, res: Response, next: Ne
     req.user.role = membership[0].role as "OWNER" | "STAFF";
 
     next();
-  } catch {
+  } catch (err) {
+    console.error("enforceBusinessScope:", err);
     res.status(500).json({
       success: false,
       error: "Failed to verify business access",

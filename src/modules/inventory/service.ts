@@ -309,18 +309,20 @@ export class InventoryService {
 
     // SERVICE items: store rate/selling price only (no inventory); STOCK items: also record PURCHASE in stock_ledger.
     const purchaseDate = data.purchaseDate ?? new Date().toISOString().slice(0, 10);
-    const entry = await stockEntryRepository.createStockEntry(
-      {
-        businessId,
-        itemId: data.itemId,
-        purchaseDate,
-        quantity: data.quantity,
-        sellingPrice: data.sellingPrice,
-        purchasePrice: data.purchasePrice,
-        supplierId: data.supplierId ?? null,
-      },
-      undefined,
-      { skipLedger: item.type === "SERVICE" }
+    const entry = await stockEntryRepository.transaction(async (tx) =>
+      stockEntryRepository.createStockEntry(
+        {
+          businessId,
+          itemId: data.itemId,
+          purchaseDate,
+          quantity: data.quantity,
+          sellingPrice: data.sellingPrice,
+          purchasePrice: data.purchasePrice,
+          supplierId: data.supplierId ?? null,
+        },
+        tx,
+        { skipLedger: item.type === "SERVICE" }
+      )
     );
 
     await auditService.logAction(
