@@ -151,6 +151,7 @@ export class ItemRepository extends BaseRepository<typeof items> {
         .select({
           id: items.id,
           name: items.name,
+          type: items.type,
           unit: items.unit,
           category_id: items.category_id,
           min_stock_threshold: items.min_stock_threshold,
@@ -264,47 +265,53 @@ export class ItemRepository extends BaseRepository<typeof items> {
     const itemsWithQty: Array<{
       id: number;
       name: string;
+      type: string;
       unit: string;
       categoryId: number | null;
       categoryName: string | null;
       minStockThreshold: string | null;
-      quantityPurchased: string;
-      quantityAdjusted: string;
-      quantitySold: string;
-      actualQuantity: string;
+      quantityPurchased: string | null;
+      quantityAdjusted: string | null;
+      quantitySold: string | null;
+      actualQuantity: string | null;
       stockValue: string | null;
       purchasedValue: string | null;
-      isLowStock: boolean;
+      isLowStock: boolean | null;
       stockEntriesCount: number;
+      defaultRate: string | null;
     }> = [];
     for (const r of pageRows) {
+      const itemType = r.type ?? "STOCK";
+      const isService = itemType === "SERVICE";
       const q = byItem.get(r.id) ?? { purchased: 0, adjusted: 0, sold: 0 };
       const actual = q.purchased + q.adjusted + q.sold;
       const price = priceByItem.get(r.id) ?? null;
       const purchasePrice = purchasePriceByItem.get(r.id) ?? null;
       const stockValue =
-        price != null && actual > 0 ? (actual * parseFloat(price)).toFixed(2) : null;
+        !isService && price != null && actual > 0 ? (actual * parseFloat(price)).toFixed(2) : null;
       const purchasedValue =
-        purchasePrice != null && actual > 0
+        !isService && purchasePrice != null && actual > 0
           ? (actual * parseFloat(purchasePrice)).toFixed(2)
           : null;
       const threshold = r.min_stock_threshold != null ? parseFloat(r.min_stock_threshold) : null;
-      const isLow = threshold != null && actual < threshold;
+      const isLow = isService ? null : threshold != null && actual < threshold;
       itemsWithQty.push({
         id: r.id,
         name: r.name,
+        type: itemType,
         unit: r.unit,
         categoryId: r.category_id,
         categoryName: r.categoryName,
         minStockThreshold: r.min_stock_threshold,
-        quantityPurchased: q.purchased.toFixed(2),
-        quantityAdjusted: q.adjusted.toFixed(2),
-        quantitySold: Math.abs(q.sold).toFixed(2),
-        actualQuantity: actual.toFixed(2),
+        quantityPurchased: isService ? null : q.purchased.toFixed(2),
+        quantityAdjusted: isService ? null : q.adjusted.toFixed(2),
+        quantitySold: isService ? null : Math.abs(q.sold).toFixed(2),
+        actualQuantity: isService ? null : actual.toFixed(2),
         stockValue,
         purchasedValue,
         isLowStock: isLow,
         stockEntriesCount: stockEntriesCountByItem.get(r.id) ?? 0,
+        defaultRate: isService ? (price ?? null) : null,
       });
     }
 
@@ -546,6 +553,7 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
           businessId: stockEntries.business_id,
           itemId: stockEntries.item_id,
           itemName: items.name,
+          itemType: items.type,
           unit: items.unit,
           categoryId: items.category_id,
           categoryName: categories.name,
@@ -578,6 +586,8 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
 
     return {
       entries: rows.map((r) => {
+        const itemType = r.itemType ?? "STOCK";
+        const isService = itemType === "SERVICE";
         const qtyPurchased = String(r.quantity);
         const qtyAdjusted = adjustmentTotals.get(r.id) ?? "0";
         const qtySold = "0"; // Sales are not yet allocated to batches
@@ -591,6 +601,7 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
           businessId: r.businessId,
           itemId: r.itemId,
           itemName: r.itemName,
+          itemType,
           unit: r.unit,
           categoryId: r.categoryId,
           categoryName: r.categoryName,
@@ -599,10 +610,10 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
           sellingPrice: r.sellingPrice,
           purchasePrice: r.purchasePrice,
           supplierId: r.supplierId,
-          quantityPurchased: qtyPurchased,
-          quantityAdjusted: qtyAdjusted,
-          quantitySold: qtySold,
-          actualQuantity: actualQty,
+          quantityPurchased: isService ? null : qtyPurchased,
+          quantityAdjusted: isService ? null : qtyAdjusted,
+          quantitySold: isService ? null : qtySold,
+          actualQuantity: isService ? null : actualQty,
           createdAt: r.createdAt,
           updatedAt: r.updatedAt,
         };

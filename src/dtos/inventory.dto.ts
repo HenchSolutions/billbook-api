@@ -70,30 +70,45 @@ export interface StockEntryResponseDto {
 }
 
 /** Stock entry with item and category details for stock-wise list (each batch as a row). */
-export interface StockEntryWithItemDto extends StockEntryResponseDto {
+export interface StockEntryWithItemDto extends Omit<
+  StockEntryResponseDto,
+  "quantityPurchased" | "quantityAdjusted" | "quantitySold" | "actualQuantity"
+> {
   itemName: string;
+  /** STOCK = batch/inventory; SERVICE = rate entry. */
+  itemType: "STOCK" | "SERVICE";
   unit: string;
   categoryId: number | null;
   categoryName: string | null;
+  /** Null for SERVICE (no inventory). */
+  quantityPurchased: string | null;
+  quantityAdjusted: string | null;
+  quantitySold: string | null;
+  actualQuantity: string | null;
 }
 
 export interface StockListItemDto {
   itemId: number;
   itemName: string;
+  /** STOCK = inventory item; SERVICE = rate/price entry (no quantity). */
+  itemType: "STOCK" | "SERVICE";
   unit: string;
   categoryId: number | null;
   categoryName: string | null;
   minStockThreshold: string | null;
-  quantityPurchased: string;
-  quantityAdjusted: string;
-  quantitySold: string;
-  actualQuantity: string;
-  /** Value at selling price (balance × latest selling price). */
+  /** Null for SERVICE (no inventory). */
+  quantityPurchased: string | null;
+  quantityAdjusted: string | null;
+  quantitySold: string | null;
+  actualQuantity: string | null;
+  /** Value at selling price. Null for SERVICE. */
   stockValue: string | null;
-  /** Value at purchase price (balance × latest purchase price). */
   purchasedValue: string | null;
-  isLowStock: boolean;
+  /** Null for SERVICE. */
+  isLowStock: boolean | null;
   stockEntriesCount: number;
+  /** Selling price per unit for SERVICE (e.g. rate per hr). Null for STOCK. */
+  defaultRate: string | null;
 }
 
 /** Stock Value summary: totals over all matching STOCK items. */

@@ -107,6 +107,7 @@ export class InventoryController {
     const stock: StockListItemDto[] = result.items.map((r) => ({
       itemId: r.id,
       itemName: r.name,
+      itemType: r.type === "SERVICE" ? "SERVICE" : "STOCK",
       unit: r.unit,
       categoryId: r.categoryId,
       categoryName: r.categoryName,
@@ -119,6 +120,7 @@ export class InventoryController {
       purchasedValue: r.purchasedValue,
       isLowStock: r.isLowStock,
       stockEntriesCount: r.stockEntriesCount,
+      defaultRate: r.defaultRate,
     }));
     return ResponseHelper.success(
       res,
@@ -222,6 +224,7 @@ export class InventoryController {
       businessId: e.businessId,
       itemId: e.itemId,
       itemName: e.itemName,
+      itemType: e.itemType === "SERVICE" ? "SERVICE" : "STOCK",
       unit: e.unit,
       categoryId: e.categoryId,
       categoryName: e.categoryName,

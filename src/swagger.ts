@@ -624,28 +624,39 @@ const swaggerDefinition = {
       StockEntry: {
         type: "object" as const,
         description:
-          "A purchase/batch of a STOCK item. Quantity is immutable; use adjust-stock for corrections. Includes quantityPurchased, quantityAdjusted, quantitySold, actualQuantity (quantitySold is 0 until sales are allocated to batches).",
+          "STOCK = purchase/batch (quantity immutable; use adjust-stock for corrections). SERVICE = rate entry (quantity + sellingPrice define rate; no inventory). For SERVICE, quantityPurchased/quantityAdjusted/quantitySold/actualQuantity are null.",
         properties: {
           id: { type: "integer" as const },
           businessId: { type: "integer" as const },
           itemId: { type: "integer" as const },
+          itemName: { type: "string" as const, description: "Item name (list responses)." },
+          itemType: {
+            type: "string" as const,
+            enum: ["STOCK", "SERVICE"],
+            description: "STOCK = batch; SERVICE = rate entry (list responses).",
+          },
           purchaseDate: { type: "string" as const, format: "date", example: "2025-02-28" },
           quantity: { type: "string" as const },
           quantityPurchased: {
             type: "string" as const,
-            description: "Same as quantity for this batch.",
+            nullable: true,
+            description: "Same as quantity for STOCK batch. Null for SERVICE.",
           },
           quantityAdjusted: {
             type: "string" as const,
-            description: "Net adjustment attributed to this batch.",
+            nullable: true,
+            description: "Net adjustment for STOCK batch. Null for SERVICE.",
           },
           quantitySold: {
             type: "string" as const,
-            description: "Sold from this batch; 0 until invoice sales are batch-allocated.",
+            nullable: true,
+            description: "Sold from batch (STOCK). Null for SERVICE.",
           },
           actualQuantity: {
             type: "string" as const,
-            description: "quantityPurchased + quantityAdjusted - quantitySold.",
+            nullable: true,
+            description:
+              "quantityPurchased + quantityAdjusted - quantitySold (STOCK). Null for SERVICE.",
           },
           sellingPrice: { type: "string" as const, nullable: true },
           purchasePrice: { type: "string" as const, nullable: true },
@@ -2131,7 +2142,7 @@ const swaggerDefinition = {
         responses: {
           "200": {
             description:
-              "stock: [{ itemId, itemName, unit, categoryId, categoryName, minStockThreshold, quantityPurchased, quantityAdjusted, quantitySold, actualQuantity, stockValue, purchasedValue, isLowStock, stockEntriesCount }], count, total, summary: { stockValue: { totalItems, totalQuantity, totalAmount, totalPurchasedValue }, lowStock: { totalItems, totalQuantity } }. Per-item stockValue = balance × selling price; purchasedValue = balance × purchase price. Summary over all matching items.",
+              "stock: [{ itemId, itemName, itemType (STOCK|SERVICE), unit, categoryId, categoryName, minStockThreshold, quantityPurchased/quantityAdjusted/quantitySold/actualQuantity (null for SERVICE), stockValue, purchasedValue, isLowStock (null for SERVICE), stockEntriesCount, defaultRate (selling price per unit for SERVICE, null for STOCK) }], count, total, summary. SERVICE items have no inventory; defaultRate shows rate (e.g. per hr).",
           },
         },
       },
@@ -2199,7 +2210,7 @@ const swaggerDefinition = {
         responses: {
           "200": {
             description:
-              "entries: StockEntry[] (each includes quantityPurchased, quantityAdjusted, quantitySold, actualQuantity; list also includes itemName, unit, categoryId, categoryName), count, total",
+              "entries: StockEntry[] with itemName, itemType (STOCK|SERVICE), unit, categoryId, categoryName. For SERVICE entries quantityPurchased/quantityAdjusted/quantitySold/actualQuantity are null; quantity + sellingPrice define the rate.",
           },
         },
       },
