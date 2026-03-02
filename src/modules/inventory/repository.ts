@@ -9,7 +9,7 @@ export class ItemRepository extends BaseRepository<typeof items> {
   }
 
   protected defaultScope() {
-    return eq(items.is_deleted, false);
+    return eq(items.is_active, true);
   }
 
   async createItem(
@@ -51,13 +51,26 @@ export class ItemRepository extends BaseRepository<typeof items> {
         other_tax_name: data.otherTaxName ?? null,
         other_tax_rate: data.otherTaxRate ?? "0",
         min_stock_threshold: data.minStockThreshold ?? null,
-        is_deleted: false,
+        is_active: true,
       },
       tx
     );
   }
 
-  async getItemByIdAndBusiness(id: number, businessId: number) {
+  /** Get item by id and business. By default only active (is_active = true). Set includeInactive: true to fetch for update/GET single. */
+  async getItemByIdAndBusiness(
+    id: number,
+    businessId: number,
+    opts?: { includeInactive?: boolean }
+  ) {
+    if (opts?.includeInactive) {
+      const rows = await db
+        .select()
+        .from(items)
+        .where(and(eq(items.id, id), eq(items.business_id, businessId)))
+        .limit(1);
+      return rows[0];
+    }
     return this.findOne([eq(items.id, id), eq(items.business_id, businessId)]);
   }
 
@@ -70,15 +83,21 @@ export class ItemRepository extends BaseRepository<typeof items> {
     });
   }
 
-  /** List items with optional category filter and name search. Paginated; uses indexes for efficiency. */
+  /** List items with optional category filter and name search. activeOnly: false shows inactive items (item list). Paginated. */
   async getItemsByBusiness(
     businessId: number,
-    opts: { categoryId?: number; search?: string; limit?: number; offset?: number } = {}
+    opts: {
+      categoryId?: number;
+      search?: string;
+      limit?: number;
+      offset?: number;
+      activeOnly?: boolean;
+    } = {}
   ) {
-    const { categoryId, search, limit = 50, offset = 0 } = opts;
+    const { categoryId, search, limit = 50, offset = 0, activeOnly = true } = opts;
     const conditions = [
       eq(items.business_id, businessId),
-      eq(items.is_deleted, false),
+      ...(activeOnly ? [eq(items.is_active, true)] : []),
       ...(categoryId != null ? [eq(items.category_id, categoryId)] : []),
       ...(search != null && search.trim() !== "" ? [ilike(items.name, `%${search.trim()}%`)] : []),
     ];
@@ -111,12 +130,14 @@ export class ItemRepository extends BaseRepository<typeof items> {
     };
   }
 
+  /** Set active state. Inactive items are hidden from stock, invoices, etc.; only visible in item list. */
+  async setItemActiveState(id: number, isActive: boolean, tx?: DrizzleTx) {
+    return this.update(id, { is_active: isActive, updated_at: new Date() }, tx);
+  }
+
+  /** @deprecated Use update with isActive or setItemActiveState. Kept for API compatibility (DELETE = deactivate). */
   async deleteItem(id: number, tx?: DrizzleTx) {
-    return this.update(
-      id,
-      { is_deleted: true, deleted_at: new Date(), updated_at: new Date() },
-      tx
-    );
+    return this.setItemActiveState(id, false, tx);
   }
 
   async getCurrentStock(itemId: number): Promise<number> {
@@ -142,7 +163,7 @@ export class ItemRepository extends BaseRepository<typeof items> {
     const { categoryId, search, limit = 50, offset = 0 } = opts;
     const conditions = [
       eq(items.business_id, businessId),
-      eq(items.is_deleted, false),
+      eq(items.is_active, true),
       ...(categoryId != null ? [eq(items.category_id, categoryId)] : []),
       ...(search != null && search.trim() !== "" ? [ilike(items.name, `%${search.trim()}%`)] : []),
     ];
@@ -350,7 +371,7 @@ export class ItemRepository extends BaseRepository<typeof items> {
     const { categoryId, search } = opts;
     const conditions = [
       eq(items.business_id, businessId),
-      eq(items.is_deleted, false),
+      eq(items.is_active, true),
       eq(items.type, "STOCK"),
       ...(categoryId != null ? [eq(items.category_id, categoryId)] : []),
       ...(search != null && search.trim() !== "" ? [ilike(items.name, `%${search.trim()}%`)] : []),
@@ -538,7 +559,7 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
     const { itemId, categoryId, search, limit = 50, offset = 0 } = opts;
     const conditions = [
       eq(stockEntries.business_id, businessId),
-      eq(items.is_deleted, false),
+      eq(items.is_active, true),
       ...(itemId != null ? [eq(stockEntries.item_id, itemId)] : []),
       ...(categoryId != null ? [eq(items.category_id, categoryId)] : []),
       ...(search != null && search.trim() !== "" ? [ilike(items.name, `%${search.trim()}%`)] : []),

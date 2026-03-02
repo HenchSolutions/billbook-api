@@ -139,6 +139,8 @@ export const ItemSchema = z.object({
     .refine((v) => parseFloat(v) >= 0, { message: "Min stock threshold must be >= 0" })
     .optional()
     .nullable(),
+  /** Active/inactive state. Inactive items appear only in item list; excluded from stock, invoices, etc. (PUT only; create defaults to true.) */
+  isActive: z.boolean().optional(),
 });
 
 // ========== CATEGORY VALIDATION ==========

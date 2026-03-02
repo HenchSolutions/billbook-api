@@ -27,7 +27,8 @@ export interface ItemResponseDto {
   otherTaxName: string | null;
   otherTaxRate: string | null;
   minStockThreshold: string | null;
-  deletedAt: Date | null;
+  /** Inactive items appear only in item list; excluded from stock, invoices, dropdowns. */
+  isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -173,7 +174,7 @@ export function toItemResponseDto(item: ItemRow, categoryName?: string | null): 
     otherTaxName: item.other_tax_name,
     otherTaxRate: item.other_tax_rate,
     minStockThreshold: item.min_stock_threshold,
-    deletedAt: item.deleted_at,
+    isActive: item.is_active,
     createdAt: item.created_at,
     updatedAt: item.updated_at,
   };

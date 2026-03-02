@@ -79,7 +79,7 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
         totalItems: sql<number>`COUNT(DISTINCT ${items.id})`,
       })
       .from(items)
-      .where(and(eq(items.business_id, businessId), eq(items.is_deleted, false)));
+      .where(and(eq(items.business_id, businessId), eq(items.is_active, true)));
 
     const partyMetrics = await db
       .select({

@@ -48,11 +48,14 @@ export class InventoryController {
     const search = typeof req.query.search === "string" ? req.query.search : undefined;
     const limit = req.query.limit != null ? parseInt(String(req.query.limit)) : undefined;
     const offset = req.query.offset != null ? parseInt(String(req.query.offset)) : undefined;
+    const includeInactive =
+      req.query.includeInactive === "true" || req.query.includeInactive === "1";
     const { items: rows, total } = await inventoryService.listItems(businessId, {
       categoryId,
       search,
       limit,
       offset,
+      includeInactive,
     });
     const items = rows.map((row) =>
       toItemResponseDto(

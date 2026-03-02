@@ -521,6 +521,11 @@ const swaggerDefinition = {
             description:
               "Minimum quantity before a LOW_STOCK alert is created. Null = no alert. STOCK items only.",
           },
+          isActive: {
+            type: "boolean" as const,
+            description:
+              "PUT only. Active = appears in stock/invoices; inactive = item list only. Omit to leave unchanged.",
+          },
         },
       },
       Item: {
@@ -554,9 +559,13 @@ const swaggerDefinition = {
             nullable: true,
             description: "Minimum quantity before a low-stock alert is created.",
           },
+          isActive: {
+            type: "boolean" as const,
+            description:
+              "Active items appear in stock, invoices, dropdowns. Inactive only in item list. Set via PUT.",
+          },
           createdAt: { type: "string" as const, format: "date-time" },
           updatedAt: { type: "string" as const, format: "date-time" },
-          deletedAt: { type: "string" as const, format: "date-time", nullable: true },
         },
       },
       Alert: {
@@ -1790,10 +1799,17 @@ const swaggerDefinition = {
             schema: { type: "integer" },
             description: "Skip N items",
           },
+          {
+            name: "includeInactive",
+            in: "query" as const,
+            schema: { type: "string", enum: ["true", "1"] },
+            description:
+              "Pass true or 1 to include inactive items (they appear only here, not in stock/invoices).",
+          },
         ],
         responses: {
           "200": {
-            description: "List of items",
+            description: "List of items (use includeInactive=true to see inactive items)",
             content: {
               "application/json": {
                 schema: {
@@ -2079,17 +2095,21 @@ const swaggerDefinition = {
         requestBody: {
           required: true,
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/CreateItem" } },
+            "application/json": {
+              schema: { $ref: "#/components/schemas/CreateItem" },
+              description: "Partial item fields. Send isActive: true|false to activate/deactivate.",
+            },
           },
         },
         responses: {
-          "200": { description: "Item updated" },
+          "200": { description: "Item updated (including isActive for activate/deactivate)" },
           "404": { $ref: "#/components/responses/NotFound" },
         },
       },
       delete: {
-        summary: "Delete item (soft delete)",
-        description: "Requires OWNER role",
+        summary: "Deactivate item",
+        description:
+          "Requires OWNER role. Sets item inactive (same as PUT with isActive: false). Inactive items stay in item list only; use PUT with isActive: true to reactivate.",
         tags: ["Items"],
         security: [{ BearerAuth: [] }],
         parameters: [

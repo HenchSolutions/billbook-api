@@ -56,7 +56,9 @@ export class InventoryService {
   }
 
   async getItem(itemId: number, businessId: number) {
-    const item = await itemRepository.getItemByIdAndBusiness(itemId, businessId);
+    const item = await itemRepository.getItemByIdAndBusiness(itemId, businessId, {
+      includeInactive: true,
+    });
     if (!item) throw new ApiError(404, "Item not found", { code: ErrorCode.NOT_FOUND });
 
     let categoryName: string | null = null;
@@ -70,9 +72,18 @@ export class InventoryService {
 
   async listItems(
     businessId: number,
-    opts?: { categoryId?: number; search?: string; limit?: number; offset?: number }
+    opts?: {
+      categoryId?: number;
+      search?: string;
+      limit?: number;
+      offset?: number;
+      includeInactive?: boolean;
+    }
   ) {
-    return itemRepository.getItemsByBusiness(businessId, opts);
+    return itemRepository.getItemsByBusiness(businessId, {
+      ...opts,
+      activeOnly: opts?.includeInactive !== true,
+    });
   }
 
   async updateItem(
@@ -82,8 +93,13 @@ export class InventoryService {
     userId: number,
     actorRole?: string
   ) {
-    const item = await itemRepository.getItemByIdAndBusiness(itemId, businessId);
+    const item = await itemRepository.getItemByIdAndBusiness(itemId, businessId, {
+      includeInactive: true,
+    });
     if (!item) throw new ApiError(404, "Item not found", { code: ErrorCode.NOT_FOUND });
+
+    const isActiveDefined = updates.isActive !== undefined;
+    const isActive = isActiveDefined ? updates.isActive : item.is_active;
 
     const updated = await itemRepository.update(itemId, {
       name: updates.name ?? item.name,
@@ -104,6 +120,7 @@ export class InventoryService {
         updates.minStockThreshold !== undefined
           ? updates.minStockThreshold
           : item.min_stock_threshold,
+      ...(isActiveDefined ? { is_active: isActive } : {}),
       updated_at: new Date(),
     });
     if (!updated) throw new ApiError(404, "Item not found", { code: ErrorCode.NOT_FOUND });
@@ -113,21 +130,24 @@ export class InventoryService {
     return updated;
   }
 
+  /** Deactivate item (same as PUT with isActive: false). Inactive items stay in item list only. */
   async deleteItem(itemId: number, businessId: number, userId: number, actorRole?: string) {
-    const item = await itemRepository.getItemByIdAndBusiness(itemId, businessId);
+    const item = await itemRepository.getItemByIdAndBusiness(itemId, businessId, {
+      includeInactive: true,
+    });
     if (!item) throw new ApiError(404, "Item not found", { code: ErrorCode.NOT_FOUND });
-    const deleted = await itemRepository.deleteItem(itemId);
-    if (!deleted) throw new ApiError(404, "Item not found", { code: ErrorCode.NOT_FOUND });
+    const updated = await itemRepository.setItemActiveState(itemId, false);
+    if (!updated) throw new ApiError(404, "Item not found", { code: ErrorCode.NOT_FOUND });
     await auditService.logAction(
       businessId,
       userId,
-      "DELETE",
+      "DEACTIVATE",
       "ITEM",
       itemId,
       undefined,
       actorRole
     );
-    return deleted;
+    return updated;
   }
 
   async getStockList(

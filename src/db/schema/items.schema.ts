@@ -39,8 +39,8 @@ export const items = pgTable(
     other_tax_rate: decimal("other_tax_rate", { precision: 5, scale: 2 }).default("0"),
     /** Minimum quantity before a LOW_STOCK alert is created. Null = no alert. STOCK items only. */
     min_stock_threshold: decimal("min_stock_threshold", { precision: 15, scale: 2 }),
-    is_deleted: boolean("is_deleted").default(false).notNull(),
-    deleted_at: timestamp("deleted_at"),
+    /** Inactive items appear only in item list; excluded from stock, invoices, dropdowns. */
+    is_active: boolean("is_active").default(true).notNull(),
     created_at: timestamp("created_at").defaultNow().notNull(),
     updated_at: timestamp("updated_at").defaultNow().notNull(),
   },
@@ -49,7 +49,7 @@ export const items = pgTable(
     typeIdx: index("idx_items_type").on(table.type),
     hsnIdx: index("idx_items_hsn_code").on(table.hsn_code),
     categoryIdx: index("idx_items_category_id").on(table.category_id),
-    businessDeletedIdx: index("idx_items_business_deleted").on(table.business_id, table.is_deleted),
+    businessActiveIdx: index("idx_items_business_active").on(table.business_id, table.is_active),
     /** Composite for list-by-category and name ordering; supports efficient search/filter. */
     businessNameIdx: index("idx_items_business_name").on(table.business_id, table.name),
   })
