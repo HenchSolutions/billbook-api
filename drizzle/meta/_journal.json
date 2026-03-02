@@ -57,6 +57,13 @@
       "when": 1772475409917,
       "tag": "0007_neat_mojo",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1772477243996,
+      "tag": "0008_friendly_vengeance",
+      "breakpoints": true
     }
   ]
 }

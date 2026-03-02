@@ -62,6 +62,43 @@ router.post(
   asyncHandler((req, res) => authController.verifyLoginOtp(req, res))
 );
 
+// ========== FORGOT PASSWORD ==========
+
+/**
+ * POST /auth/password/request-otp
+ * Request OTP for password reset (no user enumeration).
+ * @body { email, organizationCode }
+ * @returns { success, message, email, expiresIn }
+ */
+router.post(
+  "/password/request-otp",
+  authRateLimit,
+  asyncHandler((req, res) => authController.requestPasswordResetOtp(req, res))
+);
+
+/**
+ * POST /auth/password/verify-otp
+ * Verify OTP for password reset.
+ * @body { email, organizationCode, otp }
+ * @returns { resetToken, expiresIn }
+ */
+router.post(
+  "/password/verify-otp",
+  authRateLimit,
+  asyncHandler((req, res) => authController.verifyPasswordResetOtp(req, res))
+);
+
+/**
+ * POST /auth/password/reset
+ * Set new password using resetToken (no auto-login).
+ * @body { resetToken, newPassword }
+ */
+router.post(
+  "/password/reset",
+  authRateLimit,
+  asyncHandler((req, res) => authController.resetPassword(req, res))
+);
+
 /**
  * POST /auth/refresh-token
  * @body { refreshToken }

@@ -72,6 +72,27 @@ export const VerifyLoginOtpSchema = z.object({
   organizationCode: z.string().min(1, "Organization code is required"),
 });
 
+export const RequestPasswordResetOtpSchema = z.object({
+  email: z.string().email("Invalid email address").toLowerCase(),
+  organizationCode: z.string().min(1, "Organization code is required"),
+});
+
+export const VerifyPasswordResetOtpSchema = z.object({
+  email: z.string().email("Invalid email address").toLowerCase(),
+  organizationCode: z.string().min(1, "Organization code is required"),
+  otp: z.string().regex(/^\d{6}$/, "OTP must be 6 digits"),
+});
+
+export const ResetPasswordSchema = z.object({
+  resetToken: z.string().min(1, "Reset token is required").max(2048, "Reset token too long"),
+  newPassword: z
+    .string()
+    .min(8, "Password must be at least 8 characters")
+    .regex(/[A-Z]/, "Password must contain uppercase letter")
+    .regex(/[a-z]/, "Password must contain lowercase letter")
+    .regex(/[0-9]/, "Password must contain digit"),
+});
+
 export const RefreshTokenSchema = z.object({
   refreshToken: z.string().min(1, "Refresh token is required").max(2048, "Refresh token too long"),
 });

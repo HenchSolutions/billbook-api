@@ -10,6 +10,7 @@ export * from "./invoices.schema.js";
 export * from "./otp.schema.js";
 export * from "./parties.schema.js";
 export * from "./party-ledger.schema.js";
+export * from "./password-reset.schema.js";
 export * from "./items.schema.js";
 export * from "./stock.schema.js";
 export * from "./subscriptions.schema.js";

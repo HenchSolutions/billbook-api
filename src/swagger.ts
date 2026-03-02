@@ -140,6 +140,62 @@ const swaggerDefinition = {
           },
         },
       },
+      RequestPasswordResetOtpRequest: {
+        type: "object" as const,
+        required: ["email", "organizationCode"],
+        properties: {
+          email: { type: "string" as const, format: "email", example: "user@example.com" },
+          organizationCode: {
+            type: "string" as const,
+            minLength: 1,
+            example: "ABC123",
+          },
+        },
+      },
+      VerifyPasswordResetOtpRequest: {
+        type: "object" as const,
+        required: ["email", "organizationCode", "otp"],
+        properties: {
+          email: { type: "string" as const, format: "email", example: "user@example.com" },
+          organizationCode: {
+            type: "string" as const,
+            minLength: 1,
+            example: "ABC123",
+          },
+          otp: { type: "string" as const, pattern: "^\\d{6}$", example: "123456" },
+        },
+      },
+      ResetPasswordRequest: {
+        type: "object" as const,
+        required: ["resetToken", "newPassword"],
+        properties: {
+          resetToken: { type: "string" as const },
+          newPassword: {
+            type: "string" as const,
+            minLength: 8,
+            example: "SecurePass1",
+            description: "Min 8 chars, must include uppercase, lowercase, and digit",
+          },
+        },
+      },
+      VerifyPasswordResetOtpResponse: {
+        type: "object" as const,
+        properties: {
+          success: { type: "boolean" as const, example: true },
+          resetToken: { type: "string" as const },
+          expiresIn: {
+            type: "integer" as const,
+            example: 600000,
+            description: "Reset token expiry in milliseconds",
+          },
+        },
+      },
+      ResetPasswordResponse: {
+        type: "object" as const,
+        properties: {
+          success: { type: "boolean" as const, example: true },
+        },
+      },
       OtpRequestResponse: {
         type: "object" as const,
         properties: {
@@ -1595,6 +1651,84 @@ const swaggerDefinition = {
           "401": { description: "Invalid credentials" },
           "403": { description: "User does not have access to this organization" },
           "404": { description: "Organization not found" },
+          "429": { $ref: "#/components/responses/TooManyRequests" },
+        },
+      },
+    },
+    "/api/auth/password/request-otp": {
+      post: {
+        summary: "Request password reset OTP",
+        description:
+          "Requests a 6-digit OTP for password reset. Response is generic to avoid user enumeration.",
+        tags: ["Auth"],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/RequestPasswordResetOtpRequest" },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "OTP requested (generic response)",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/OtpRequestResponse" } },
+            },
+          },
+          "400": { $ref: "#/components/responses/ValidationError" },
+          "429": { $ref: "#/components/responses/TooManyRequests" },
+        },
+      },
+    },
+    "/api/auth/password/verify-otp": {
+      post: {
+        summary: "Verify password reset OTP",
+        description: "Verifies OTP and returns a short-lived resetToken (no auto-login).",
+        tags: ["Auth"],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/VerifyPasswordResetOtpRequest" },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description: "OTP verified; resetToken issued",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/VerifyPasswordResetOtpResponse" },
+              },
+            },
+          },
+          "400": { description: "Invalid or expired OTP" },
+          "429": { $ref: "#/components/responses/TooManyRequests" },
+        },
+      },
+    },
+    "/api/auth/password/reset": {
+      post: {
+        summary: "Reset password",
+        description: "Sets new password using resetToken (no auto-login).",
+        tags: ["Auth"],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/ResetPasswordRequest" } },
+          },
+        },
+        responses: {
+          "200": {
+            description: "Password reset successfully",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/ResetPasswordResponse" },
+              },
+            },
+          },
+          "400": { description: "Invalid or expired reset token" },
           "429": { $ref: "#/components/responses/TooManyRequests" },
         },
       },

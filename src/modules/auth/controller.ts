@@ -15,6 +15,9 @@ import {
   RequestLoginOtpSchema,
   VerifyLoginOtpSchema,
   RefreshTokenSchema,
+  RequestPasswordResetOtpSchema,
+  VerifyPasswordResetOtpSchema,
+  ResetPasswordSchema,
 } from "../../utils/validation.js";
 import { authService } from "./service.js";
 
@@ -116,6 +119,61 @@ export class AuthController {
     };
 
     return ResponseHelper.success(res, response, "Login successful");
+  }
+
+  /**
+   * Forgot password - request OTP
+   * POST /auth/password/request-otp
+   */
+  async requestPasswordResetOtp(req: Request, res: Response) {
+    const validated = RequestPasswordResetOtpSchema.parse(req.body);
+    const result = await authService.requestPasswordResetOtp(
+      validated.email,
+      validated.organizationCode
+    );
+    // Never auto-login here.
+    return ResponseHelper.success(
+      res,
+      {
+        success: true,
+        message: "If the account exists, an OTP has been sent.",
+        email: result.email,
+        expiresIn: result.expiresIn,
+      },
+      "Password reset OTP requested"
+    );
+  }
+
+  /**
+   * Forgot password - verify OTP (returns resetToken)
+   * POST /auth/password/verify-otp
+   */
+  async verifyPasswordResetOtp(req: Request, res: Response) {
+    const validated = VerifyPasswordResetOtpSchema.parse(req.body);
+    const result = await authService.verifyPasswordResetOtp(
+      validated.email,
+      validated.organizationCode,
+      validated.otp
+    );
+    return ResponseHelper.success(
+      res,
+      {
+        success: true,
+        resetToken: result.resetToken,
+        expiresIn: result.expiresIn,
+      },
+      "Password reset OTP verified"
+    );
+  }
+
+  /**
+   * Forgot password - set new password (requires resetToken)
+   * POST /auth/password/reset
+   */
+  async resetPassword(req: Request, res: Response) {
+    const validated = ResetPasswordSchema.parse(req.body);
+    await authService.resetPassword(validated.resetToken, validated.newPassword);
+    return ResponseHelper.success(res, { success: true }, "Password reset successfully");
   }
 
   /**

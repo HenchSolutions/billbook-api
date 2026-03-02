@@ -7,7 +7,7 @@ export const otpTokens = pgTable(
     id: serial("id").primaryKey(),
     email: varchar("email", { length: 255 }).notNull(),
     otp: varchar("otp", { length: 6 }).notNull(),
-    purpose: varchar("purpose", { length: 20 }).notNull(), // 'SIGNUP' or 'LOGIN'
+    purpose: varchar("purpose", { length: 20 }).notNull(), // 'SIGNUP' | 'LOGIN' | 'RESET_PASSWORD'
     user_id: integer("user_id").references(() => users.id, { onDelete: "cascade" }),
     expires_at: timestamp("expires_at").notNull(),
     created_at: timestamp("created_at").defaultNow().notNull(),

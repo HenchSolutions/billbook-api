@@ -1,3 +1,4 @@
+import { randomBytes } from "crypto";
 import { ApiError, ErrorCode } from "../../constants/index.js";
 import { IJWTPayload, ITokenPair } from "../../interfaces/index.js";
 import { emailService } from "../../utils/email.js";
@@ -390,6 +391,132 @@ export class AuthService {
         organizationCode: business.organization_code,
       },
     };
+  }
+
+  /**
+   * Forgot password - request OTP.
+   * Never leaks whether the account/org exists.
+   */
+  async requestPasswordResetOtp(
+    email: string,
+    organizationCode: string,
+    expiresInMinutes: number = 10
+  ): Promise<{ email: string; expiresIn: number }> {
+    const expiresAt = otpService.getOtpExpiry(expiresInMinutes);
+
+    // Always return the same shape; do not reveal existence.
+    const result = { email, expiresIn: expiresInMinutes * 60 * 1000 };
+
+    const business = await authRepository.getBusinessByOrgCode(organizationCode);
+    if (!business) return result;
+
+    const user = await authRepository.getUserByEmail(email);
+    if (!user || !user.is_active) return result;
+
+    const businessUser = await authRepository.getBusinessUser(business.id, user.id);
+    if (!businessUser) return result;
+
+    const otp = otpService.generateOtp();
+
+    try {
+      await emailService.sendPasswordResetOtpEmail({
+        email,
+        otp,
+        firstName: user.first_name || undefined,
+        expiresInMinutes,
+      });
+    } catch {
+      throw new ApiError(
+        400,
+        "We couldn't send the password reset code to this email. Please check the address and try again.",
+        { code: ErrorCode.BAD_REQUEST }
+      );
+    }
+
+    // Replace any previous reset OTP
+    await authRepository.clearOtp(email, "RESET_PASSWORD");
+    await authRepository.storeOtp(email, otp, "RESET_PASSWORD", expiresAt, user.id);
+
+    return result;
+  }
+
+  /**
+   * Forgot password - verify OTP and issue a short-lived reset token.
+   */
+  async verifyPasswordResetOtp(
+    email: string,
+    organizationCode: string,
+    otp: string,
+    resetTokenExpiryMinutes: number = 10
+  ): Promise<{ resetToken: string; expiresIn: number }> {
+    const otpRecord = await authRepository.getValidOtp(email, "RESET_PASSWORD");
+    if (!otpRecord) {
+      throw new ApiError(400, "OTP not found or expired", { code: ErrorCode.INVALID_OTP });
+    }
+
+    if (otpService.isExpired(otpRecord.expires_at)) {
+      await authRepository.clearOtp(email, "RESET_PASSWORD");
+      throw new ApiError(400, "OTP has expired", { code: ErrorCode.INVALID_OTP });
+    }
+
+    if (otpRecord.otp !== otp) {
+      throw new ApiError(400, "Invalid OTP", { code: ErrorCode.INVALID_OTP });
+    }
+
+    const business = await authRepository.getBusinessByOrgCode(organizationCode);
+    const user = await authRepository.getUserByEmail(email);
+    if (!business || !user || !user.is_active) {
+      await authRepository.clearOtp(email, "RESET_PASSWORD");
+      throw new ApiError(400, "Invalid OTP", { code: ErrorCode.INVALID_OTP });
+    }
+
+    const businessUser = await authRepository.getBusinessUser(business.id, user.id);
+    if (!businessUser) {
+      await authRepository.clearOtp(email, "RESET_PASSWORD");
+      throw new ApiError(400, "Invalid OTP", { code: ErrorCode.INVALID_OTP });
+    }
+
+    await authRepository.clearOtp(email, "RESET_PASSWORD");
+
+    const resetToken = randomBytes(32).toString("hex");
+    const tokenHash = hashToken(resetToken);
+    const expiresAt = otpService.getOtpExpiry(resetTokenExpiryMinutes);
+
+    await authRepository.clearPasswordResetTokensForUser(user.id);
+    await authRepository.storePasswordResetTokenHash(user.id, tokenHash, expiresAt);
+
+    return { resetToken, expiresIn: resetTokenExpiryMinutes * 60 * 1000 };
+  }
+
+  /**
+   * Forgot password - reset password using resetToken.
+   * No auto-login; clears refresh token hash to force re-login.
+   */
+  async resetPassword(resetToken: string, newPassword: string): Promise<void> {
+    const tokenHash = hashToken(resetToken);
+    const tokenRow = await authRepository.getValidPasswordResetTokenByHash(tokenHash);
+    if (!tokenRow) {
+      throw new ApiError(400, "Invalid or expired reset token", { code: ErrorCode.BAD_REQUEST });
+    }
+    if (tokenRow.used_at) {
+      throw new ApiError(400, "Reset token has already been used", { code: ErrorCode.BAD_REQUEST });
+    }
+    if (new Date() > tokenRow.expires_at) {
+      throw new ApiError(400, "Reset token has expired", { code: ErrorCode.BAD_REQUEST });
+    }
+
+    const user = await authRepository.getUserById(tokenRow.user_id);
+    if (!user || !user.is_active) {
+      throw new ApiError(403, "User not found or inactive", { code: ErrorCode.FORBIDDEN });
+    }
+
+    const passwordHash = await hashPassword(newPassword);
+    await authRepository.updateUserPasswordHash(user.id, passwordHash);
+
+    // Force logout everywhere
+    await authRepository.clearRefreshTokenHash(user.id);
+
+    await authRepository.markPasswordResetTokenUsed(tokenRow.id);
   }
 }
 

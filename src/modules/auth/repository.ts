@@ -1,6 +1,12 @@
-import { eq, and } from "drizzle-orm";
+import { eq, and, desc } from "drizzle-orm";
 import { db } from "../../db/client.js";
-import { users, businesses, businessUsers, otpTokens } from "../../db/schema/index.js";
+import {
+  users,
+  businesses,
+  businessUsers,
+  otpTokens,
+  passwordResetTokens,
+} from "../../db/schema/index.js";
 import { CodeGenerator } from "../../utils/code-generator.js";
 
 interface CreateUserData {
@@ -75,6 +81,13 @@ export class AuthRepository {
       .where(eq(users.id, userId));
   }
 
+  async updateUserPasswordHash(userId: number, passwordHash: string) {
+    await db
+      .update(users)
+      .set({ password_hash: passwordHash, updated_at: new Date() })
+      .where(eq(users.id, userId));
+  }
+
   /**
    * Creates a user, business, and business-user mapping atomically.
    * All DB writes go through this single transactional method.
@@ -125,7 +138,7 @@ export class AuthRepository {
   async storeOtp(
     email: string,
     otp: string,
-    purpose: "SIGNUP" | "LOGIN",
+    purpose: "SIGNUP" | "LOGIN" | "RESET_PASSWORD",
     expiresAt: Date,
     userId?: number
   ) {
@@ -141,12 +154,12 @@ export class AuthRepository {
   /**
    * Get the latest valid OTP for an email
    */
-  async getValidOtp(email: string, purpose: "SIGNUP" | "LOGIN") {
+  async getValidOtp(email: string, purpose: "SIGNUP" | "LOGIN" | "RESET_PASSWORD") {
     const result = await db
       .select()
       .from(otpTokens)
       .where(and(eq(otpTokens.email, email.toLowerCase()), eq(otpTokens.purpose, purpose)))
-      .orderBy((t) => t.created_at)
+      .orderBy(desc(otpTokens.created_at))
       .limit(1);
 
     return result[0] ?? null;
@@ -155,10 +168,40 @@ export class AuthRepository {
   /**
    * Clear OTP after verification
    */
-  async clearOtp(email: string, purpose: "SIGNUP" | "LOGIN") {
+  async clearOtp(email: string, purpose: "SIGNUP" | "LOGIN" | "RESET_PASSWORD") {
     await db
       .delete(otpTokens)
       .where(and(eq(otpTokens.email, email.toLowerCase()), eq(otpTokens.purpose, purpose)));
+  }
+
+  /** Ensure only one active password-reset token per user. */
+  async clearPasswordResetTokensForUser(userId: number) {
+    await db.delete(passwordResetTokens).where(eq(passwordResetTokens.user_id, userId));
+  }
+
+  async storePasswordResetTokenHash(userId: number, tokenHash: string, expiresAt: Date) {
+    await db.insert(passwordResetTokens).values({
+      user_id: userId,
+      token_hash: tokenHash,
+      expires_at: expiresAt,
+      used_at: null,
+    });
+  }
+
+  async getValidPasswordResetTokenByHash(tokenHash: string) {
+    const rows = await db
+      .select()
+      .from(passwordResetTokens)
+      .where(eq(passwordResetTokens.token_hash, tokenHash))
+      .limit(1);
+    return rows[0] ?? null;
+  }
+
+  async markPasswordResetTokenUsed(id: number) {
+    await db
+      .update(passwordResetTokens)
+      .set({ used_at: new Date() })
+      .where(eq(passwordResetTokens.id, id));
   }
 
   /**

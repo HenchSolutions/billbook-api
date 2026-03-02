@@ -140,6 +140,64 @@ export class EmailService {
   }
 
   /**
+   * Send OTP email for password reset (forgot password).
+   */
+  async sendPasswordResetOtpEmail(options: SendOtpEmailOptions): Promise<void> {
+    const { email, otp, firstName, expiresInMinutes = 10 } = options;
+
+    const subject = "Your Billbook Password Reset Code";
+    const htmlContent = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="UTF-8">
+        <style>
+          body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; color: #333; }
+          .container { max-width: 600px; margin: 0 auto; padding: 20px; }
+          .header { background-color: #f8f9fa; padding: 20px; border-radius: 8px 8px 0 0; text-align: center; }
+          .content { background-color: #fff; padding: 30px; border: 1px solid #e9ecef; border-radius: 0 0 8px 8px; }
+          .otp-box { background-color: #f8f9fa; padding: 20px; border-radius: 8px; text-align: center; margin: 20px 0; }
+          .otp-code { font-size: 32px; font-weight: bold; letter-spacing: 8px; color: #2c3e50; }
+          .footer { margin-top: 20px; font-size: 12px; color: #6c757d; border-top: 1px solid #e9ecef; padding-top: 20px; }
+          h1 { color: #2c3e50; margin-top: 0; }
+        </style>
+      </head>
+      <body>
+        <div class="container">
+          <div class="header">
+            <h1>Billbook</h1>
+          </div>
+          <div class="content">
+            <p>Hello ${firstName ? firstName : "User"},</p>
+
+            <p>Your password reset code is:</p>
+
+            <div class="otp-box">
+              <div class="otp-code">${otp}</div>
+            </div>
+
+            <p>This code will expire in <strong>${expiresInMinutes} minutes</strong>.</p>
+
+            <p>If you didn't request a password reset, you can ignore this email.</p>
+
+            <div class="footer">
+              <p>© ${new Date().getFullYear()} Billbook. All rights reserved.</p>
+              <p>This is an automated email. Please do not reply.</p>
+            </div>
+          </div>
+        </div>
+      </body>
+      </html>
+    `;
+
+    await this.sendEmail({
+      to: email,
+      subject,
+      html: htmlContent,
+    });
+  }
+
+  /**
    * Send welcome email after successful signup
    */
   async sendWelcomeEmail(options: SendWelcomeEmailOptions): Promise<void> {
