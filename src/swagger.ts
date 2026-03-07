@@ -1155,6 +1155,11 @@ const swaggerDefinition = {
             nullable: true,
             description: "User who performed the action",
           },
+          actorName: {
+            type: "string" as const,
+            nullable: true,
+            description: "Resolved actor display name (full name/email)",
+          },
           actorRole: {
             type: "string" as const,
             nullable: true,
@@ -1164,6 +1169,11 @@ const swaggerDefinition = {
           action: { type: "string" as const },
           resourceType: { type: "string" as const },
           resourceId: { type: "integer" as const, nullable: true },
+          resourceName: {
+            type: "string" as const,
+            nullable: true,
+            description: "Resolved resource label (e.g., item name, invoice number)",
+          },
           changes: { type: "object" as const, nullable: true },
           createdAt: { type: "string" as const, format: "date-time" },
         },

@@ -1,5 +1,6 @@
 import type { AuditLogListResponseDto } from "../../dtos/index.js";
 import { toAuditLogResponseDto } from "../../dtos/index.js";
+import { enrichAuditLogsWithReadableData } from "./enricher.js";
 import { auditRepository } from "./repository.js";
 
 export class AuditService {
@@ -36,8 +37,11 @@ export class AuditService {
     const offset = (page - 1) * pageSize;
     const { logs, total } = await auditRepository.getAuditLogs(businessId, limit, offset);
 
+    const auditLogs = logs.map(toAuditLogResponseDto);
+    const enrichedLogs = await enrichAuditLogsWithReadableData(businessId, auditLogs);
+
     return {
-      logs: logs.map(toAuditLogResponseDto),
+      logs: enrichedLogs,
       page,
       pageSize,
       count: total,
@@ -52,13 +56,21 @@ export class AuditService {
   ): Promise<AuditLogListResponseDto> {
     const limit = pageSize;
     const offset = (page - 1) * pageSize;
-    const logs = await auditRepository.getAuditLogsByAction(businessId, action, limit, offset);
+    const { logs, total } = await auditRepository.getAuditLogsByAction(
+      businessId,
+      action,
+      limit,
+      offset
+    );
+
+    const auditLogs = logs.map(toAuditLogResponseDto);
+    const enrichedLogs = await enrichAuditLogsWithReadableData(businessId, auditLogs);
 
     return {
-      logs: logs.map(toAuditLogResponseDto),
+      logs: enrichedLogs,
       page,
       pageSize,
-      count: logs.length,
+      count: total,
     };
   }
 
@@ -69,8 +81,11 @@ export class AuditService {
   ): Promise<AuditLogListResponseDto> {
     const logs = await auditRepository.getAuditLogsByResource(businessId, resourceType, resourceId);
 
+    const auditLogs = logs.map(toAuditLogResponseDto);
+    const enrichedLogs = await enrichAuditLogsWithReadableData(businessId, auditLogs);
+
     return {
-      logs: logs.map(toAuditLogResponseDto),
+      logs: enrichedLogs,
       page: 1,
       pageSize: logs.length,
       count: logs.length,
