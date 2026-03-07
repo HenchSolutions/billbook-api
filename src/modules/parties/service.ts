@@ -1,7 +1,6 @@
-import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { ApiError, ErrorCode } from "../../constants/index.js";
-import { parties, payments } from "../../db/schema/index.js";
+import { payments } from "../../db/schema/index.js";
 import {
   moneyCompare,
   moneyIsZero,
@@ -16,6 +15,45 @@ import { partyLedgerService } from "./ledger.service.js";
 import { partyRepository } from "./repository.js";
 
 export class PartyService {
+  private buildPartyAuditChanges(
+    party: {
+      name: string;
+      type: string;
+      gstin: string | null;
+      email: string | null;
+      phone: string | null;
+      address: string | null;
+      city: string | null;
+      state: string | null;
+      postal_code: string | null;
+      opening_balance: string | null;
+      is_active: boolean;
+    },
+    updates: Partial<z.infer<typeof PartySchema>>,
+    oldOpening: string,
+    newOpening: string
+  ): Record<string, unknown> {
+    const changes: Record<string, unknown> = {};
+
+    if (updates.name !== undefined && updates.name !== party.name) changes.name = updates.name;
+    if (updates.type !== undefined && updates.type !== party.type) changes.type = updates.type;
+    if (updates.gstin !== undefined && updates.gstin !== party.gstin) changes.gstin = updates.gstin;
+    if (updates.email !== undefined && updates.email !== party.email) changes.email = updates.email;
+    if (updates.phone !== undefined && updates.phone !== party.phone) changes.phone = updates.phone;
+    if (updates.address !== undefined && updates.address !== party.address)
+      changes.address = updates.address;
+    if (updates.city !== undefined && updates.city !== party.city) changes.city = updates.city;
+    if (updates.state !== undefined && updates.state !== party.state) changes.state = updates.state;
+    if (updates.postalCode !== undefined && updates.postalCode !== party.postal_code)
+      changes.postalCode = updates.postalCode;
+    if (updates.openingBalance !== undefined && newOpening !== oldOpening)
+      changes.openingBalance = newOpening;
+    if (updates.isActive !== undefined && updates.isActive !== party.is_active)
+      changes.isActive = updates.isActive;
+
+    return changes;
+  }
+
   async createParty(
     businessId: number,
     userId: number,
@@ -75,16 +113,15 @@ export class PartyService {
   }
 
   async getParty(partyId: number, businessId: number) {
-    const party = await partyRepository.findOne([
-      eq(parties.id, partyId),
-      eq(parties.business_id, businessId),
-    ]);
+    const party = await partyRepository.getPartyByIdAndBusiness(partyId, businessId, {
+      includeInactive: true,
+    });
     if (!party) throw new ApiError(404, "Party not found", { code: ErrorCode.NOT_FOUND });
     return party;
   }
 
-  async listParties(businessId: number, type?: string) {
-    return partyRepository.getPartiesByBusiness(businessId, type);
+  async listParties(businessId: number, type?: string, includeInactive: boolean = false) {
+    return partyRepository.getPartiesByBusiness(businessId, type, 100, 0, { includeInactive });
   }
 
   async updateParty(
@@ -94,16 +131,20 @@ export class PartyService {
     userId: number,
     actorRole?: string
   ) {
-    const party = await partyRepository.findOne([
-      eq(parties.id, partyId),
-      eq(parties.business_id, businessId),
-    ]);
+    const party = await partyRepository.getPartyByIdAndBusiness(partyId, businessId, {
+      includeInactive: true,
+    });
     if (!party) throw new ApiError(404, "Party not found", { code: ErrorCode.NOT_FOUND });
+
+    const isActiveDefined = updates.isActive !== undefined;
+    const isActive = isActiveDefined ? updates.isActive : party.is_active;
 
     const oldOpening = toMoneyString(party.opening_balance);
     const newOpening =
       updates.openingBalance !== undefined ? toMoneyString(updates.openingBalance) : oldOpening;
     const openingDelta = moneySubtract(newOpening, oldOpening);
+
+    const auditChanges = this.buildPartyAuditChanges(party, updates, oldOpening, newOpening);
 
     const updated = await partyRepository.transaction(async (tx) => {
       const saved = await partyRepository.update(
@@ -119,6 +160,7 @@ export class PartyService {
           state: updates.state ?? party.state,
           postal_code: updates.postalCode ?? party.postal_code,
           opening_balance: newOpening,
+          ...(isActiveDefined ? { is_active: isActive } : {}),
           updated_at: new Date(),
         },
         tx
@@ -150,39 +192,26 @@ export class PartyService {
     });
     if (!updated) throw new ApiError(404, "Party not found", { code: ErrorCode.NOT_FOUND });
 
-    await auditService.logAction(
-      businessId,
-      userId,
-      "UPDATE",
-      "PARTY",
-      partyId,
-      {
-        changes: updates,
-      },
-      actorRole
-    );
+    if (Object.keys(auditChanges).length > 0) {
+      const action =
+        Object.keys(auditChanges).length === 1 && "isActive" in auditChanges
+          ? auditChanges.isActive === false
+            ? "DEACTIVATE"
+            : "ACTIVATE"
+          : "UPDATE";
+
+      await auditService.logAction(
+        businessId,
+        userId,
+        action,
+        "PARTY",
+        partyId,
+        auditChanges,
+        actorRole
+      );
+    }
 
     return updated;
-  }
-
-  async deleteParty(partyId: number, businessId: number, userId: number, actorRole?: string) {
-    const party = await partyRepository.findOne([
-      eq(parties.id, partyId),
-      eq(parties.business_id, businessId),
-    ]);
-    if (!party) throw new ApiError(404, "Party not found", { code: ErrorCode.NOT_FOUND });
-    const deleted = await partyRepository.deleteParty(partyId);
-    if (!deleted) throw new ApiError(404, "Party not found", { code: ErrorCode.NOT_FOUND });
-    await auditService.logAction(
-      businessId,
-      userId,
-      "DELETE",
-      "PARTY",
-      partyId,
-      undefined,
-      actorRole
-    );
-    return deleted;
   }
 
   /**

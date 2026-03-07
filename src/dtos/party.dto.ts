@@ -18,7 +18,7 @@ export interface PartyResponseDto {
   state: string | null;
   postalCode: string | null;
   openingBalance: string | null;
-  deletedAt: Date | null;
+  isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -44,7 +44,7 @@ export function toPartyResponseDto(party: PartyRow): PartyResponseDto {
     state: party.state,
     postalCode: party.postal_code,
     openingBalance: party.opening_balance,
-    deletedAt: party.deleted_at,
+    isActive: party.is_active,
     createdAt: party.created_at,
     updatedAt: party.updated_at,
   };

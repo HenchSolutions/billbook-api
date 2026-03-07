@@ -30,8 +30,8 @@ export const parties = pgTable(
     state: varchar("state", { length: 100 }),
     postal_code: varchar("postal_code", { length: 10 }),
     opening_balance: decimal("opening_balance", { precision: 15, scale: 2 }).default("0"),
-    is_deleted: boolean("is_deleted").default(false).notNull(),
-    deleted_at: timestamp("deleted_at"),
+    /** Active parties are available in normal lists and transactional pickers. */
+    is_active: boolean("is_active").default(true).notNull(),
     created_at: timestamp("created_at").defaultNow().notNull(),
     updated_at: timestamp("updated_at").defaultNow().notNull(),
   },
@@ -39,10 +39,7 @@ export const parties = pgTable(
     businessIdx: index("idx_parties_business_id").on(table.business_id),
     typeIdx: index("idx_parties_type").on(table.type),
     gstinIdx: index("idx_parties_gstin").on(table.gstin),
-    businessDeletedIdx: index("idx_parties_business_deleted").on(
-      table.business_id,
-      table.is_deleted
-    ),
+    businessActiveIdx: index("idx_parties_business_active").on(table.business_id, table.is_active),
   })
 );
 

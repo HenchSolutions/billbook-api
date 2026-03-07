@@ -206,6 +206,7 @@ export const PartySchema = z.object({
   state: z.string().optional(),
   postalCode: z.string().optional(),
   openingBalance: positiveMoneyString("openingBalance").default("0"),
+  isActive: z.boolean().optional(),
 });
 
 // ========== INVOICE VALIDATION ==========
