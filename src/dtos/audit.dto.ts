@@ -9,10 +9,12 @@ export interface AuditLogResponseDto {
   id: number;
   businessId: number;
   actorUserId: number | null;
+  actorName?: string | null;
   actorRole: string | null;
   action: string;
   resourceType: string;
   resourceId: number | null;
+  resourceName?: string | null;
   changes: unknown | null;
   createdAt: Date;
 }
