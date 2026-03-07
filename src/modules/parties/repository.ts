@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { db } from "../../db/client.js";
 import { parties } from "../../db/schema/index.js";
 import { BaseRepository, type DrizzleTx } from "../../utils/base-repository.js";
@@ -9,7 +9,7 @@ export class PartyRepository extends BaseRepository<typeof parties> {
   }
 
   protected defaultScope() {
-    return eq(parties.is_deleted, false);
+    return eq(parties.is_active, true);
   }
 
   async createParty(
@@ -41,13 +41,25 @@ export class PartyRepository extends BaseRepository<typeof parties> {
         state: data.state,
         postal_code: data.postalCode,
         opening_balance: data.openingBalance || "0",
-        is_deleted: false,
+        is_active: true,
       },
       tx
     );
   }
 
-  async getPartyByIdAndBusiness(id: number, businessId: number) {
+  async getPartyByIdAndBusiness(
+    id: number,
+    businessId: number,
+    opts?: { includeInactive?: boolean }
+  ) {
+    if (opts?.includeInactive) {
+      const result = await this.db
+        .select()
+        .from(parties)
+        .where(and(eq(parties.id, id), eq(parties.business_id, businessId)))
+        .limit(1);
+      return result[0];
+    }
     return this.findOne([eq(parties.id, id), eq(parties.business_id, businessId)]);
   }
 
@@ -55,18 +67,34 @@ export class PartyRepository extends BaseRepository<typeof parties> {
     businessId: number,
     type?: string,
     limit: number = 100,
-    offset: number = 0
+    offset: number = 0,
+    opts?: { includeInactive?: boolean }
   ) {
     const where = type
       ? [eq(parties.business_id, businessId), eq(parties.type, type)]
       : [eq(parties.business_id, businessId)];
+
+    if (opts?.includeInactive) {
+      return this.db
+        .select()
+        .from(parties)
+        .where(and(...where))
+        .orderBy(asc(parties.name))
+        .limit(limit)
+        .offset(offset);
+    }
+
     return this.findMany({ where, limit, offset, orderBy: { column: parties.name } });
   }
 
-  async deleteParty(id: number, tx?: DrizzleTx) {
+  /** Set active state. Inactive parties are hidden from normal lists and lookups. */
+  async setPartyActiveState(id: number, isActive: boolean, tx?: DrizzleTx) {
     return this.update(
       id,
-      { is_deleted: true, deleted_at: new Date(), updated_at: new Date() },
+      {
+        is_active: isActive,
+        updated_at: new Date(),
+      },
       tx
     );
   }

@@ -804,6 +804,10 @@ const swaggerDefinition = {
             default: "0",
             pattern: "^\\d+(\\.\\d{1,2})?$",
           },
+          isActive: {
+            type: "boolean" as const,
+            description: "PUT only. false = inactive, true = active.",
+          },
         },
       },
       Party: {
@@ -821,9 +825,12 @@ const swaggerDefinition = {
           state: { type: "string" as const, nullable: true },
           postalCode: { type: "string" as const, nullable: true },
           openingBalance: { type: "string" as const, nullable: true },
+          isActive: {
+            type: "boolean" as const,
+            description: "Active parties are visible in default party lists.",
+          },
           createdAt: { type: "string" as const, format: "date-time" },
           updatedAt: { type: "string" as const, format: "date-time" },
-          deletedAt: { type: "string" as const, format: "date-time", nullable: true },
         },
       },
       PartyLedgerEntry: {
@@ -2486,6 +2493,19 @@ const swaggerDefinition = {
         summary: "List all parties",
         tags: ["Parties"],
         security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "type",
+            in: "query" as const,
+            schema: { type: "string" as const, enum: ["CUSTOMER", "SUPPLIER"] },
+          },
+          {
+            name: "includeInactive",
+            in: "query" as const,
+            schema: { type: "boolean" as const },
+            description: "Pass true to include inactive parties.",
+          },
+        ],
         responses: {
           "200": {
             description: "List of parties",
@@ -2546,25 +2566,6 @@ const swaggerDefinition = {
         },
         responses: {
           "200": { description: "Party updated" },
-          "404": { $ref: "#/components/responses/NotFound" },
-        },
-      },
-      delete: {
-        summary: "Delete party (soft delete)",
-        description: "Requires OWNER role",
-        tags: ["Parties"],
-        security: [{ BearerAuth: [] }],
-        parameters: [
-          {
-            name: "partyId",
-            in: "path" as const,
-            required: true,
-            schema: { type: "integer" as const },
-          },
-        ],
-        responses: {
-          "200": { description: "Party deleted" },
-          "403": { $ref: "#/components/responses/Forbidden" },
           "404": { $ref: "#/components/responses/NotFound" },
         },
       },

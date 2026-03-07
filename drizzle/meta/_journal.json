@@ -64,6 +64,13 @@
       "when": 1772477243996,
       "tag": "0008_friendly_vengeance",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1772904525729,
+      "tag": "0009_tan_sauron",
+      "breakpoints": true
     }
   ]
 }

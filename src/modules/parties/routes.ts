@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { authenticateUser, authorizeRole, enforceBusinessScope } from "../../middleware/auth.js";
+import { authenticateUser, enforceBusinessScope } from "../../middleware/auth.js";
 import { asyncHandler } from "../../middleware/error.js";
 import { idempotencyGuard } from "../../middleware/idempotency.js";
 import { partyController } from "./controller.js";
@@ -21,7 +21,7 @@ router.post(
 
 /**
  * GET /parties
- * @query { type?: CUSTOMER|SUPPLIER }
+ * @query { type?: CUSTOMER|SUPPLIER, includeInactive?: boolean }
  * @returns { parties: [], count }
  */
 router.get(
@@ -46,16 +46,6 @@ router.get(
 router.put(
   "/:partyId",
   asyncHandler((req, res) => partyController.updateParty(req, res))
-);
-
-/**
- * DELETE /parties/:partyId
- * @returns { id, isDeleted: true }
- */
-router.delete(
-  "/:partyId",
-  authorizeRole("OWNER"),
-  asyncHandler((req, res) => partyController.deleteParty(req, res))
 );
 
 /**

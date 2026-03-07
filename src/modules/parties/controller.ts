@@ -35,7 +35,13 @@ export class PartyController {
 
   async listParties(req: Request, res: Response) {
     const { type } = req.query;
-    const parties = await partyService.listParties(getBusinessId(req), type as string | undefined);
+    const includeInactive =
+      req.query.includeInactive === "true" || req.query.includeInactive === "1";
+    const parties = await partyService.listParties(
+      getBusinessId(req),
+      type as string | undefined,
+      includeInactive
+    );
     return ResponseHelper.success(
       res,
       { parties: parties.map(toPartyResponseDto), count: parties.length },
@@ -54,17 +60,6 @@ export class PartyController {
       getUser(req).role
     );
     return ResponseHelper.success(res, toPartyResponseDto(updated), "Party updated successfully");
-  }
-
-  async deleteParty(req: Request, res: Response) {
-    const { partyId } = req.params;
-    const deleted = await partyService.deleteParty(
-      parseInt(partyId),
-      getBusinessId(req),
-      getUserId(req),
-      getUser(req).role
-    );
-    return ResponseHelper.success(res, toPartyResponseDto(deleted), "Party deleted successfully");
   }
 
   async getPartyLedger(req: Request, res: Response) {

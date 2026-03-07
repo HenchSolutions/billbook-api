@@ -86,7 +86,7 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
         totalParties: sql<number>`COUNT(DISTINCT ${parties.id})`,
       })
       .from(parties)
-      .where(and(eq(parties.business_id, businessId), eq(parties.is_deleted, false)));
+      .where(and(eq(parties.business_id, businessId), eq(parties.is_active, true)));
 
     return {
       invoices: invoiceMetrics[0],

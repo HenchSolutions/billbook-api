@@ -220,7 +220,7 @@ export class PartyLedgerService {
         and(
           eq(parties.id, partyId),
           eq(parties.business_id, businessId),
-          eq(parties.is_deleted, false)
+          eq(parties.is_active, true)
         )
       )
       .limit(1);
@@ -403,7 +403,7 @@ export class PartyLedgerService {
           eq(partyLedgerEntries.business_id, parties.business_id)
         )
       )
-      .where(and(eq(parties.business_id, businessId), eq(parties.is_deleted, false)))
+      .where(and(eq(parties.business_id, businessId), eq(parties.is_active, true)))
       .groupBy(parties.id, parties.name, parties.type);
 
     // Latest running balance per party (DISTINCT ON)
