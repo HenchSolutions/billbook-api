@@ -82,6 +82,10 @@ router.get(
   "/stock-entries/:entryId",
   asyncHandler((req, res) => inventoryController.getStockEntry(req, res))
 );
+router.put(
+  "/stock-entries/:entryId",
+  asyncHandler((req, res) => inventoryController.updateStockEntry(req, res))
+);
 
 /** GET /items/:itemId */
 router.get(

@@ -14,6 +14,7 @@ import {
   ItemSchema,
   StockAdjustmentSchema,
   StockEntrySchema,
+  UpdateStockEntrySchema,
   UnitSchema,
   UpdateUnitSchema,
 } from "../../utils/validation.js";
@@ -124,6 +125,9 @@ export class InventoryController {
       isLowStock: r.isLowStock,
       stockEntriesCount: r.stockEntriesCount,
       defaultRate: r.defaultRate,
+      supplierId: r.supplierId,
+      supplierName: r.supplierName,
+      supplierIsActive: r.supplierIsActive,
     }));
     return ResponseHelper.success(
       res,
@@ -191,6 +195,23 @@ export class InventoryController {
     );
   }
 
+  async updateStockEntry(req: Request, res: Response) {
+    const { entryId } = req.params;
+    const validated = UpdateStockEntrySchema.parse(req.body);
+    const updated = await inventoryService.updateStockEntry(
+      parseInt(entryId),
+      getBusinessId(req),
+      validated,
+      getUserId(req),
+      getUser(req).role
+    );
+    return ResponseHelper.success(
+      res,
+      toStockEntryResponseDto(updated),
+      "Stock entry updated successfully"
+    );
+  }
+
   async listStockEntriesByItem(req: Request, res: Response) {
     const { itemId } = req.params;
     const list = await inventoryService.listStockEntriesByItem(
@@ -236,6 +257,8 @@ export class InventoryController {
       sellingPrice: e.sellingPrice,
       purchasePrice: e.purchasePrice,
       supplierId: e.supplierId,
+      supplierName: e.supplierName,
+      supplierIsActive: e.supplierIsActive,
       quantityPurchased: e.quantityPurchased,
       quantityAdjusted: e.quantityAdjusted,
       quantitySold: e.quantitySold,

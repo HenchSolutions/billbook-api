@@ -4,6 +4,7 @@ import {
   CategorySchema,
   ItemSchema,
   StockEntrySchema,
+  UpdateStockEntrySchema,
   UnitSchema,
   UpdateUnitSchema,
 } from "../../utils/validation.js";
@@ -327,6 +328,24 @@ export class InventoryService {
     const item = await itemRepository.getItemByIdAndBusiness(data.itemId, businessId);
     if (!item) throw new ApiError(404, "Item not found", { code: ErrorCode.NOT_FOUND });
 
+    if (item.type === "SERVICE" && data.quantity != null && data.quantity !== "1") {
+      throw new ApiError(400, "quantity must be 1 for SERVICE items", {
+        code: ErrorCode.BAD_REQUEST,
+      });
+    }
+
+    let quantity: string;
+    if (item.type === "SERVICE") {
+      quantity = "1";
+    } else {
+      if (data.quantity == null) {
+        throw new ApiError(400, "quantity is required for STOCK items", {
+          code: ErrorCode.BAD_REQUEST,
+        });
+      }
+      quantity = data.quantity;
+    }
+
     // SERVICE items: store rate/selling price only (no inventory); STOCK items: also record PURCHASE in stock_ledger.
     const purchaseDate = data.purchaseDate ?? new Date().toISOString().slice(0, 10);
     const entry = await stockEntryRepository.transaction(async (tx) =>
@@ -335,7 +354,7 @@ export class InventoryService {
           businessId,
           itemId: data.itemId,
           purchaseDate,
-          quantity: data.quantity,
+          quantity,
           sellingPrice: data.sellingPrice,
           purchasePrice: data.purchasePrice,
           supplierId: data.supplierId ?? null,
@@ -351,7 +370,7 @@ export class InventoryService {
       "CREATE",
       "STOCK_ENTRY",
       entry.id,
-      { itemId: data.itemId, quantity: data.quantity, purchaseDate },
+      { itemId: data.itemId, quantity, purchaseDate },
       actorRole
     );
 
@@ -376,6 +395,45 @@ export class InventoryService {
       entry,
       computed: { quantityPurchased, quantityAdjusted, quantitySold, actualQuantity },
     };
+  }
+
+  async updateStockEntry(
+    entryId: number,
+    businessId: number,
+    updates: z.infer<typeof UpdateStockEntrySchema>,
+    userId: number,
+    actorRole?: string
+  ) {
+    const existing = await stockEntryRepository.getByIdAndBusiness(entryId, businessId);
+    if (!existing) throw new ApiError(404, "Stock entry not found", { code: ErrorCode.NOT_FOUND });
+
+    const existingPurchaseDate = existing.purchase_date;
+
+    const updated = await stockEntryRepository.updateByIdAndBusiness(entryId, businessId, {
+      purchaseDate:
+        updates.purchaseDate !== undefined ? updates.purchaseDate : existingPurchaseDate,
+      sellingPrice:
+        updates.sellingPrice !== undefined ? updates.sellingPrice : existing.selling_price,
+      purchasePrice:
+        updates.purchasePrice !== undefined ? updates.purchasePrice : existing.purchase_price,
+      supplierId: updates.supplierId !== undefined ? updates.supplierId : existing.supplier_id,
+    });
+    if (!updated) throw new ApiError(404, "Stock entry not found", { code: ErrorCode.NOT_FOUND });
+
+    await auditService.logAction(
+      businessId,
+      userId,
+      "UPDATE",
+      "STOCK_ENTRY",
+      entryId,
+      {
+        itemId: existing.item_id,
+        changes: updates,
+      },
+      actorRole
+    );
+
+    return updated;
   }
 
   async listStockEntriesByItem(itemId: number, businessId: number) {

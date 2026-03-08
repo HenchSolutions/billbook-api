@@ -732,7 +732,7 @@ const swaggerDefinition = {
       },
       CreateStockEntry: {
         type: "object" as const,
-        required: ["itemId", "quantity"],
+        required: ["itemId"],
         properties: {
           itemId: { type: "integer" as const },
           purchaseDate: {
@@ -741,7 +741,23 @@ const swaggerDefinition = {
             example: "2025-02-28",
             description: "Optional. Omitted for SERVICE items; defaults to today.",
           },
-          quantity: { type: "string" as const, pattern: "^\\d+(\\.\\d{1,2})?$" },
+          quantity: {
+            type: "string" as const,
+            pattern: "^\\d+(\\.\\d{1,2})?$",
+            description:
+              'Required for STOCK items. For SERVICE items, quantity is always 1 (omit or pass "1").',
+          },
+          sellingPrice: { type: "string" as const, nullable: true },
+          purchasePrice: { type: "string" as const, nullable: true },
+          supplierId: { type: "integer" as const, nullable: true },
+        },
+      },
+      UpdateStockEntry: {
+        type: "object" as const,
+        description:
+          "Update editable stock entry details. Quantity is immutable after creation; use adjust-stock for quantity corrections.",
+        properties: {
+          purchaseDate: { type: "string" as const, format: "date", example: "2025-02-28" },
           sellingPrice: { type: "string" as const, nullable: true },
           purchasePrice: { type: "string" as const, nullable: true },
           supplierId: { type: "integer" as const, nullable: true },
@@ -2313,7 +2329,7 @@ const swaggerDefinition = {
         responses: {
           "200": {
             description:
-              "stock: [{ itemId, itemName, itemType (STOCK|SERVICE), unit, categoryId, categoryName, minStockThreshold, quantityPurchased/quantityAdjusted/quantitySold/actualQuantity (null for SERVICE), stockValue, purchasedValue, isLowStock (null for SERVICE), stockEntriesCount, defaultRate (selling price per unit for SERVICE, null for STOCK) }], count, total, summary. SERVICE items have no inventory; defaultRate shows rate (e.g. per hr).",
+              "stock: [{ itemId, itemName, itemType (STOCK|SERVICE), unit, categoryId, categoryName, minStockThreshold, quantityPurchased/quantityAdjusted/quantitySold/actualQuantity (null for SERVICE), stockValue, purchasedValue, isLowStock (null for SERVICE), stockEntriesCount, defaultRate (selling price per unit for SERVICE, null for STOCK), supplierId, supplierName, supplierIsActive }], count, total, summary. SERVICE items have no inventory; defaultRate shows rate (e.g. per hr). supplierIsActive is null when no supplier is linked.",
           },
         },
       },
@@ -2381,7 +2397,7 @@ const swaggerDefinition = {
         responses: {
           "200": {
             description:
-              "entries: StockEntry[] with itemName, itemType (STOCK|SERVICE), unit, categoryId, categoryName. For SERVICE entries quantityPurchased/quantityAdjusted/quantitySold/actualQuantity are null; quantity + sellingPrice define the rate.",
+              "entries: StockEntry[] with itemName, itemType (STOCK|SERVICE), unit, categoryId, categoryName, supplierName, supplierIsActive. For SERVICE entries quantityPurchased/quantityAdjusted/quantitySold/actualQuantity are null; quantity + sellingPrice define the rate.",
           },
         },
       },
@@ -2401,6 +2417,32 @@ const swaggerDefinition = {
               "application/json": { schema: { $ref: "#/components/schemas/StockEntry" } },
             },
           },
+          "404": { $ref: "#/components/responses/NotFound" },
+        },
+      },
+      put: {
+        summary: "Update stock entry details",
+        description:
+          "Update purchaseDate, sellingPrice, purchasePrice, or supplierId for an existing stock entry. Quantity cannot be edited.",
+        tags: ["Items"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          { name: "entryId", in: "path" as const, required: true, schema: { type: "integer" } },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/UpdateStockEntry" } },
+          },
+        },
+        responses: {
+          "200": {
+            description: "Stock entry updated",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/StockEntry" } },
+            },
+          },
+          "400": { $ref: "#/components/responses/ValidationError" },
           "404": { $ref: "#/components/responses/NotFound" },
         },
       },
