@@ -178,12 +178,15 @@ export class ItemRepository extends BaseRepository<typeof items> {
     const limitClamped = Math.min(Math.max(1, limit), 200);
     const offsetClamped = Math.max(0, offset);
 
-    const [countResult, allMatchingIds, pageRows] = await Promise.all([
+    const [countResult, allMatchingItems, pageRows] = await Promise.all([
       db
         .select({ count: sql<number>`count(*)::int` })
         .from(items)
         .where(where),
-      db.select({ id: items.id }).from(items).where(where),
+      db
+        .select({ id: items.id, min_stock_threshold: items.min_stock_threshold })
+        .from(items)
+        .where(where),
       db
         .select({
           id: items.id,
@@ -202,7 +205,7 @@ export class ItemRepository extends BaseRepository<typeof items> {
         .offset(offsetClamped),
     ]);
     const total = countResult[0]?.count ?? 0;
-    const allIds = allMatchingIds.map((r) => r.id);
+    const allIds = allMatchingItems.map((r) => r.id);
     if (allIds.length === 0) {
       return {
         items: [],
@@ -219,7 +222,7 @@ export class ItemRepository extends BaseRepository<typeof items> {
       };
     }
 
-    const [ledgerRows, latestPricesRows, allItemThresholds, entryCountRows] = await Promise.all([
+    const [ledgerRows, latestPricesRows, entryCountRows] = await Promise.all([
       db
         .select({
           item_id: stockLedger.item_id,
@@ -230,7 +233,7 @@ export class ItemRepository extends BaseRepository<typeof items> {
         .where(and(eq(stockLedger.business_id, businessId), inArray(stockLedger.item_id, allIds)))
         .groupBy(stockLedger.item_id, stockLedger.movement_type),
       db
-        .select({
+        .selectDistinctOn([stockEntries.item_id], {
           item_id: stockEntries.item_id,
           selling_price: stockEntries.selling_price,
           purchase_price: stockEntries.purchase_price,
@@ -245,10 +248,6 @@ export class ItemRepository extends BaseRepository<typeof items> {
         )
         .where(and(eq(stockEntries.business_id, businessId), inArray(stockEntries.item_id, allIds)))
         .orderBy(stockEntries.item_id, desc(stockEntries.created_at)),
-      db
-        .select({ id: items.id, min_stock_threshold: items.min_stock_threshold })
-        .from(items)
-        .where(inArray(items.id, allIds)),
       db
         .select({
           item_id: stockEntries.item_id,
@@ -274,16 +273,14 @@ export class ItemRepository extends BaseRepository<typeof items> {
     const supplierNameByItem = new Map<number, string | null>();
     const supplierIsActiveByItem = new Map<number, boolean | null>();
     for (const row of latestPricesRows) {
-      if (!priceByItem.has(row.item_id)) {
-        priceByItem.set(row.item_id, row.selling_price);
-        purchasePriceByItem.set(row.item_id, row.purchase_price ?? null);
-        supplierIdByItem.set(row.item_id, row.supplier_id ?? null);
-        supplierNameByItem.set(row.item_id, row.supplier_name ?? null);
-        supplierIsActiveByItem.set(row.item_id, row.supplier_is_active ?? null);
-      }
+      priceByItem.set(row.item_id, row.selling_price);
+      purchasePriceByItem.set(row.item_id, row.purchase_price ?? null);
+      supplierIdByItem.set(row.item_id, row.supplier_id ?? null);
+      supplierNameByItem.set(row.item_id, row.supplier_name ?? null);
+      supplierIsActiveByItem.set(row.item_id, row.supplier_is_active ?? null);
     }
     const thresholdByItem = new Map<number, string | null>();
-    for (const r of allItemThresholds) {
+    for (const r of allMatchingItems) {
       thresholdByItem.set(r.id, r.min_stock_threshold);
     }
     const stockEntriesCountByItem = new Map<number, number>();
@@ -389,79 +386,6 @@ export class ItemRepository extends BaseRepository<typeof items> {
     };
   }
 
-  /** Low stock count and total stock value for filtered STOCK items (same filters as getStockListWithSummary). */
-  async getStockSummaryOnly(
-    businessId: number,
-    opts: { categoryId?: number; search?: string } = {}
-  ) {
-    const { categoryId, search } = opts;
-    const conditions = [
-      eq(items.business_id, businessId),
-      eq(items.is_active, true),
-      eq(items.type, "STOCK"),
-      ...(categoryId != null ? [eq(items.category_id, categoryId)] : []),
-      ...(search != null && search.trim() !== "" ? [ilike(items.name, `%${search.trim()}%`)] : []),
-    ];
-    const where = conditions.length === 1 ? conditions[0] : and(...conditions);
-    const allIds = await db.select({ id: items.id }).from(items).where(where);
-    const itemIds = allIds.map((r) => r.id);
-    if (itemIds.length === 0) {
-      return { lowStockCount: 0, totalStockValue: "0.00" };
-    }
-
-    const [ledgerRows, latestPricesRows] = await Promise.all([
-      db
-        .select({
-          item_id: stockLedger.item_id,
-          movement_type: stockLedger.movement_type,
-          sum_qty: sql<string>`SUM(CAST(${stockLedger.quantity} AS numeric))`.as("sum_qty"),
-        })
-        .from(stockLedger)
-        .where(and(eq(stockLedger.business_id, businessId), inArray(stockLedger.item_id, itemIds)))
-        .groupBy(stockLedger.item_id, stockLedger.movement_type),
-      db
-        .select({
-          item_id: stockEntries.item_id,
-          selling_price: stockEntries.selling_price,
-        })
-        .from(stockEntries)
-        .where(
-          and(eq(stockEntries.business_id, businessId), inArray(stockEntries.item_id, itemIds))
-        )
-        .orderBy(stockEntries.item_id, desc(stockEntries.created_at)),
-    ]);
-
-    const byItem = new Map<number, { purchased: number; adjusted: number; sold: number }>();
-    for (const row of ledgerRows) {
-      const v = byItem.get(row.item_id) ?? { purchased: 0, adjusted: 0, sold: 0 };
-      if (!byItem.has(row.item_id)) byItem.set(row.item_id, v);
-      const sum = Number(row.sum_qty ?? 0);
-      if (row.movement_type === "PURCHASE") v.purchased += sum;
-      else if (row.movement_type === "ADJUSTMENT") v.adjusted += sum;
-      else if (row.movement_type === "SALE") v.sold += sum;
-    }
-    const priceByItem = new Map<number, string | null>();
-    for (const row of latestPricesRows) {
-      if (!priceByItem.has(row.item_id)) priceByItem.set(row.item_id, row.selling_price);
-    }
-
-    let lowStockCount = 0;
-    let totalStockValueNum = 0;
-    const itemRows = await db
-      .select({ id: items.id, min_stock_threshold: items.min_stock_threshold })
-      .from(items)
-      .where(inArray(items.id, itemIds));
-    for (const r of itemRows) {
-      const q = byItem.get(r.id) ?? { purchased: 0, adjusted: 0, sold: 0 };
-      const actual = q.purchased + q.adjusted + q.sold;
-      const price = priceByItem.get(r.id) ?? null;
-      if (price != null && actual > 0) totalStockValueNum += actual * parseFloat(price);
-      const threshold = r.min_stock_threshold != null ? parseFloat(r.min_stock_threshold) : null;
-      if (threshold != null && actual < threshold) lowStockCount++;
-    }
-    return { lowStockCount, totalStockValue: totalStockValueNum.toFixed(2) };
-  }
-
   async recordStockMovement(
     data: {
       businessId: number;
@@ -557,14 +481,6 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
       where: and(eq(stockEntries.item_id, itemId), eq(stockEntries.business_id, businessId)),
       limit,
       orderBy: { column: stockEntries.purchase_date, direction: "desc" },
-    });
-  }
-
-  async listByBusiness(businessId: number, limit = 200) {
-    return this.findMany({
-      where: eq(stockEntries.business_id, businessId),
-      limit,
-      orderBy: { column: stockEntries.created_at, direction: "desc" },
     });
   }
 

@@ -461,10 +461,6 @@ export class InventoryService {
     });
   }
 
-  async listStockEntriesByBusiness(businessId: number) {
-    return stockEntryRepository.listByBusiness(businessId);
-  }
-
   /** Stock-wise list: each row is a stock entry (batch) with item name, unit, category. Supports filters and pagination. */
   async listStockEntriesWithItemDetails(
     businessId: number,
