@@ -186,13 +186,36 @@ export const StockEntrySchema = z.object({
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be YYYY-MM-DD")
     .optional(),
-  quantity: positiveMoneyString("quantity").refine((v) => parseFloat(v) > 0, {
-    message: "Quantity must be greater than zero",
-  }),
+  quantity: positiveMoneyString("quantity")
+    .refine((v) => parseFloat(v) > 0, {
+      message: "Quantity must be greater than zero",
+    })
+    .optional(),
   sellingPrice: positiveMoneyString("sellingPrice").optional(),
   purchasePrice: positiveMoneyString("purchasePrice").optional(),
   supplierId: z.number().int().positive().optional().nullable(),
 });
+
+export const UpdateStockEntrySchema = z
+  .object({
+    purchaseDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be YYYY-MM-DD")
+      .optional(),
+    sellingPrice: positiveMoneyString("sellingPrice").optional().nullable(),
+    purchasePrice: positiveMoneyString("purchasePrice").optional().nullable(),
+    supplierId: z.number().int().positive().optional().nullable(),
+  })
+  .refine(
+    (data) =>
+      data.purchaseDate !== undefined ||
+      data.sellingPrice !== undefined ||
+      data.purchasePrice !== undefined ||
+      data.supplierId !== undefined,
+    {
+      message: "At least one field must be provided",
+    }
+  );
 
 // ========== PARTY/CUSTOMER VALIDATION ==========
 export const PartySchema = z.object({

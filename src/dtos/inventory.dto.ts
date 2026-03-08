@@ -81,6 +81,8 @@ export interface StockEntryWithItemDto extends Omit<
   unit: string;
   categoryId: number | null;
   categoryName: string | null;
+  supplierName: string | null;
+  supplierIsActive: boolean | null;
   /** Null for SERVICE (no inventory). */
   quantityPurchased: string | null;
   quantityAdjusted: string | null;
@@ -110,6 +112,9 @@ export interface StockListItemDto {
   stockEntriesCount: number;
   /** Selling price per unit for SERVICE (e.g. rate per hr). Null for STOCK. */
   defaultRate: string | null;
+  supplierId: number | null;
+  supplierName: string | null;
+  supplierIsActive: boolean | null;
 }
 
 /** Stock Value summary: totals over all matching STOCK items. */

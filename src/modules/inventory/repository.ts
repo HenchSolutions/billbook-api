@@ -1,6 +1,13 @@
 import { eq, and, or, sql, ilike, inArray, desc } from "drizzle-orm";
 import { db } from "../../db/client.js";
-import { categories, items, stockEntries, stockLedger, units } from "../../db/schema/index.js";
+import {
+  categories,
+  items,
+  parties,
+  stockEntries,
+  stockLedger,
+  units,
+} from "../../db/schema/index.js";
 import { BaseRepository, type DrizzleTx } from "../../utils/base-repository.js";
 
 export class ItemRepository extends BaseRepository<typeof items> {
@@ -227,8 +234,15 @@ export class ItemRepository extends BaseRepository<typeof items> {
           item_id: stockEntries.item_id,
           selling_price: stockEntries.selling_price,
           purchase_price: stockEntries.purchase_price,
+          supplier_id: stockEntries.supplier_id,
+          supplier_name: parties.name,
+          supplier_is_active: parties.is_active,
         })
         .from(stockEntries)
+        .leftJoin(
+          parties,
+          and(eq(parties.id, stockEntries.supplier_id), eq(parties.business_id, businessId))
+        )
         .where(and(eq(stockEntries.business_id, businessId), inArray(stockEntries.item_id, allIds)))
         .orderBy(stockEntries.item_id, desc(stockEntries.created_at)),
       db
@@ -256,10 +270,16 @@ export class ItemRepository extends BaseRepository<typeof items> {
     }
     const priceByItem = new Map<number, string | null>();
     const purchasePriceByItem = new Map<number, string | null>();
+    const supplierIdByItem = new Map<number, number | null>();
+    const supplierNameByItem = new Map<number, string | null>();
+    const supplierIsActiveByItem = new Map<number, boolean | null>();
     for (const row of latestPricesRows) {
       if (!priceByItem.has(row.item_id)) {
         priceByItem.set(row.item_id, row.selling_price);
         purchasePriceByItem.set(row.item_id, row.purchase_price ?? null);
+        supplierIdByItem.set(row.item_id, row.supplier_id ?? null);
+        supplierNameByItem.set(row.item_id, row.supplier_name ?? null);
+        supplierIsActiveByItem.set(row.item_id, row.supplier_is_active ?? null);
       }
     }
     const thresholdByItem = new Map<number, string | null>();
@@ -309,6 +329,9 @@ export class ItemRepository extends BaseRepository<typeof items> {
       isLowStock: boolean | null;
       stockEntriesCount: number;
       defaultRate: string | null;
+      supplierId: number | null;
+      supplierName: string | null;
+      supplierIsActive: boolean | null;
     }> = [];
     for (const r of pageRows) {
       const itemType = r.type ?? "STOCK";
@@ -342,6 +365,9 @@ export class ItemRepository extends BaseRepository<typeof items> {
         isLowStock: isLow,
         stockEntriesCount: stockEntriesCountByItem.get(r.id) ?? 0,
         defaultRate: isService ? (price ?? null) : null,
+        supplierId: supplierIdByItem.get(r.id) ?? null,
+        supplierName: supplierNameByItem.get(r.id) ?? null,
+        supplierIsActive: supplierIsActiveByItem.get(r.id) ?? null,
       });
     }
 
@@ -592,6 +618,8 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
           sellingPrice: stockEntries.selling_price,
           purchasePrice: stockEntries.purchase_price,
           supplierId: stockEntries.supplier_id,
+          supplierName: parties.name,
+          supplierIsActive: parties.is_active,
           createdAt: stockEntries.created_at,
           updatedAt: stockEntries.updated_at,
         })
@@ -601,6 +629,10 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
           and(eq(items.id, stockEntries.item_id), eq(items.business_id, businessId))
         )
         .leftJoin(categories, eq(items.category_id, categories.id))
+        .leftJoin(
+          parties,
+          and(eq(parties.id, stockEntries.supplier_id), eq(parties.business_id, businessId))
+        )
         .where(where)
         .orderBy(desc(stockEntries.created_at))
         .limit(limitClamped)
@@ -640,6 +672,8 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
           sellingPrice: r.sellingPrice,
           purchasePrice: r.purchasePrice,
           supplierId: r.supplierId,
+          supplierName: r.supplierName,
+          supplierIsActive: r.supplierIsActive ?? null,
           quantityPurchased: isService ? null : qtyPurchased,
           quantityAdjusted: isService ? null : qtyAdjusted,
           quantitySold: isService ? null : qtySold,
@@ -680,6 +714,33 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
 
   async getByIdAndBusiness(id: number, businessId: number) {
     return this.findOne([eq(stockEntries.id, id), eq(stockEntries.business_id, businessId)]);
+  }
+
+  async updateByIdAndBusiness(
+    id: number,
+    businessId: number,
+    updates: {
+      purchaseDate: string;
+      sellingPrice: string | null;
+      purchasePrice: string | null;
+      supplierId: number | null;
+    },
+    tx?: DrizzleTx
+  ) {
+    const exec = this.executor(tx);
+    const result = await exec
+      .update(stockEntries)
+      .set({
+        purchase_date: updates.purchaseDate,
+        selling_price: updates.sellingPrice,
+        purchase_price: updates.purchasePrice,
+        supplier_id: updates.supplierId,
+        updated_at: new Date(),
+      })
+      .where(and(eq(stockEntries.id, id), eq(stockEntries.business_id, businessId)))
+      .returning();
+
+    return result[0] ?? null;
   }
 }
 
