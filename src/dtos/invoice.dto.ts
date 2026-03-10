@@ -1,5 +1,5 @@
 import { InferSelectModel } from "drizzle-orm";
-import { invoices, invoiceItems, payments } from "../db/schema/index.js";
+import { invoices, invoiceItems, parties, payments } from "../db/schema/index.js";
 import { moneyCompare, moneyIsZero, moneySubtract, toMoneyString } from "../utils/money.js";
 
 // Invoice Response DTOs
@@ -7,6 +7,7 @@ import { moneyCompare, moneyIsZero, moneySubtract, toMoneyString } from "../util
 type InvoiceRow = InferSelectModel<typeof invoices>;
 type InvoiceItemRow = InferSelectModel<typeof invoiceItems>;
 type PaymentRow = InferSelectModel<typeof payments>;
+type PartyRow = InferSelectModel<typeof parties>;
 type InvoiceItemWithRelations = InvoiceItemRow & {
   item?: {
     name: string;
@@ -14,7 +15,10 @@ type InvoiceItemWithRelations = InvoiceItemRow & {
     sac_code: string | null;
   };
 };
-type InvoiceWithRelations = InvoiceRow & {
+type InvoiceRowWithParty = InvoiceRow & {
+  party?: PartyRow;
+};
+type InvoiceWithRelations = InvoiceRowWithParty & {
   items?: InvoiceItemWithRelations[];
   payments?: PaymentRow[];
 };
@@ -57,6 +61,10 @@ export interface InvoiceResponseDto {
   financialYear: string | null;
   invoiceType: string;
   partyId: number;
+  partyName: string | null;
+  partyType: string | null;
+  partyPhone: string | null;
+  partyGstin: string | null;
   invoiceDate: Date;
   dueDate: Date | null;
   status: string;
@@ -132,7 +140,7 @@ export function toPaymentResponseDto(payment: PaymentRow): PaymentResponseDto {
   };
 }
 
-export function toInvoiceResponseDto(invoice: InvoiceRow): InvoiceResponseDto {
+export function toInvoiceResponseDto(invoice: InvoiceRowWithParty): InvoiceResponseDto {
   const totalAmount = toMoneyString(invoice.total_amount);
   const paidAmount = toMoneyString(invoice.paid_amount);
   const rawDueAmount = moneySubtract(totalAmount, paidAmount);
@@ -164,6 +172,10 @@ export function toInvoiceResponseDto(invoice: InvoiceRow): InvoiceResponseDto {
     financialYear: invoice.financial_year,
     invoiceType: invoice.invoice_type,
     partyId: invoice.party_id,
+    partyName: invoice.party?.name ?? null,
+    partyType: invoice.party?.type ?? null,
+    partyPhone: invoice.party?.phone ?? null,
+    partyGstin: invoice.party?.gstin ?? null,
     invoiceDate: invoice.invoice_date,
     dueDate: invoice.due_date,
     status: invoice.status,

@@ -17,6 +17,7 @@ export class InvoiceRepository extends BaseRepository<typeof invoices> {
     const result = await db.query.invoices.findFirst({
       where: and(eq(invoices.id, id), eq(invoices.is_deleted, false)),
       with: {
+        party: true,
         items: {
           with: {
             item: true,
@@ -68,13 +69,15 @@ export class InvoiceRepository extends BaseRepository<typeof invoices> {
     const whereClause = and(...conditions);
 
     const [rows, totalResult] = await Promise.all([
-      db
-        .select()
-        .from(invoices)
-        .where(whereClause)
-        .orderBy(desc(invoices.invoice_date))
-        .limit(filters?.limit ?? 100)
-        .offset(filters?.offset ?? 0),
+      db.query.invoices.findMany({
+        where: whereClause,
+        with: {
+          party: true,
+        },
+        orderBy: desc(invoices.invoice_date),
+        limit: filters?.limit ?? 100,
+        offset: filters?.offset ?? 0,
+      }),
       db.select({ total: count() }).from(invoices).where(whereClause),
     ]);
 
