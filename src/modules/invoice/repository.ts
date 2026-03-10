@@ -1,4 +1,5 @@
 import { eq, and, desc, sql, gte, lte, count } from "drizzle-orm";
+import { INVOICE_STATUS_CANCELLED, INVOICE_STATUS_FINAL } from "../../constants/index.js";
 import { db } from "../../db/client.js";
 import { invoices, payments } from "../../db/schema/index.js";
 import { BaseRepository, type DrizzleTx } from "../../utils/base-repository.js";
@@ -16,7 +17,12 @@ export class InvoiceRepository extends BaseRepository<typeof invoices> {
     const result = await db.query.invoices.findFirst({
       where: and(eq(invoices.id, id), eq(invoices.is_deleted, false)),
       with: {
-        items: true,
+        items: {
+          with: {
+            item: true,
+            stockEntry: true,
+          },
+        },
         payments: true,
       },
     });
@@ -28,6 +34,8 @@ export class InvoiceRepository extends BaseRepository<typeof invoices> {
     businessId: number,
     filters?: {
       status?: string;
+      invoiceType?: string;
+      partyId?: number;
       startDate?: Date;
       endDate?: Date;
       limit?: number;
@@ -41,8 +49,19 @@ export class InvoiceRepository extends BaseRepository<typeof invoices> {
       conditions.push(eq(invoices.status, filters.status));
     }
 
-    if (filters?.startDate && filters?.endDate) {
+    if (filters?.invoiceType) {
+      conditions.push(eq(invoices.invoice_type, filters.invoiceType));
+    }
+
+    if (filters?.partyId != null) {
+      conditions.push(eq(invoices.party_id, filters.partyId));
+    }
+
+    if (filters?.startDate) {
       conditions.push(gte(invoices.invoice_date, filters.startDate));
+    }
+
+    if (filters?.endDate) {
       conditions.push(lte(invoices.invoice_date, filters.endDate));
     }
 
@@ -67,7 +86,7 @@ export class InvoiceRepository extends BaseRepository<typeof invoices> {
     const result = await exec
       .update(invoices)
       .set({
-        status: "FINAL",
+        status: INVOICE_STATUS_FINAL,
         finalized_at: new Date(),
         storage_path: null,
         updated_at: new Date(),
@@ -158,7 +177,7 @@ export class InvoiceRepository extends BaseRepository<typeof invoices> {
     return this.update(
       id,
       {
-        status: "CANCELLED",
+        status: INVOICE_STATUS_CANCELLED,
         is_deleted: true,
         deleted_at: new Date(),
         storage_path: null,

@@ -1,6 +1,11 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { InferSelectModel } from "drizzle-orm";
 import { ApiError, ErrorCode } from "../../constants/index.js";
+import {
+  INVOICE_STATUS_DRAFT,
+  INVOICE_TYPE_SALE_INVOICE,
+  type InvoiceType,
+} from "../../constants/index.js";
 import { db } from "../../db/client.js";
 import {
   businessSettings,
@@ -8,6 +13,7 @@ import {
   invoiceItems,
   items,
   payments,
+  stockEntries,
   stockLedger,
 } from "../../db/schema/index.js";
 import {
@@ -36,7 +42,6 @@ import { getSignedUrl, uploadFile } from "../../utils/storage.js";
 import { checkLowStockAlert } from "../alerts/service.js";
 import { auditService } from "../audit/service.js";
 import { businessRepository } from "../business/repository.js";
-import { itemRepository } from "../inventory/repository.js";
 import { partyLedgerService } from "../parties/ledger.service.js";
 import { partyRepository } from "../parties/repository.js";
 import { subscriptionService } from "../subscription/service.js";
@@ -67,6 +72,18 @@ function toUpdatedAtMs(value: unknown): number {
   return Date.now();
 }
 type StockItemRow = { id: number; name: string; type: string };
+type StockEntryWithItemRow = {
+  entryId: number;
+  itemId: number;
+  itemName: string;
+  itemType: string;
+  itemHsnCode: string | null;
+  itemSacCode: string | null;
+  itemCgstRate: string | null;
+  itemSgstRate: string | null;
+  itemIgstRate: string | null;
+  sellingPrice: string | null;
+};
 
 export class InvoiceService {
   /**
@@ -251,11 +268,13 @@ export class InvoiceService {
   async createInvoice(
     businessId: number,
     partyId: number,
+    invoiceType: InvoiceType,
     invoiceDate: string,
     dueDate: string | undefined,
-    items: ICreateInvoiceItem[],
+    invoiceItemsInput: ICreateInvoiceItem[],
     discountAmount: string | undefined,
     discountPercent: string | undefined,
+    roundOffAmount: string | undefined,
     notes: string | undefined,
     createdBy: number,
     actorRole?: string
@@ -351,25 +370,64 @@ export class InvoiceService {
       }
     }
 
-    // Calculate line totals and taxes using decimal-safe money math (batch fetch items to avoid N+1)
-    const itemIds = [...new Set(items.map((i) => i.itemId))];
-    const itemRows = await itemRepository.getItemsByIdsAndBusiness(businessId, itemIds);
-    const itemMap = new Map(itemRows.map((r) => [r.id, r]));
-    for (const id of itemIds) {
-      if (!itemMap.has(id)) {
-        throw new ApiError(404, `Item ${id} not found`, { code: ErrorCode.NOT_FOUND });
+    const stockEntryIds = [...new Set(invoiceItemsInput.map((i) => i.stockEntryId))];
+    const stockEntryRows: StockEntryWithItemRow[] = stockEntryIds.length
+      ? ((await db
+          .select({
+            entryId: stockEntries.id,
+            itemId: items.id,
+            itemName: items.name,
+            itemType: items.type,
+            itemHsnCode: items.hsn_code,
+            itemSacCode: items.sac_code,
+            itemCgstRate: items.cgst_rate,
+            itemSgstRate: items.sgst_rate,
+            itemIgstRate: items.igst_rate,
+            sellingPrice: stockEntries.selling_price,
+          })
+          .from(stockEntries)
+          .innerJoin(items, eq(items.id, stockEntries.item_id))
+          .where(
+            and(
+              eq(stockEntries.business_id, businessId),
+              eq(items.business_id, businessId),
+              eq(items.is_active, true),
+              inArray(stockEntries.id, stockEntryIds)
+            )
+          )) as StockEntryWithItemRow[])
+      : [];
+    const stockEntryMap = new Map(stockEntryRows.map((r) => [r.entryId, r]));
+    for (const id of stockEntryIds) {
+      if (!stockEntryMap.has(id)) {
+        throw new ApiError(404, `Stock entry ${id} not found`, { code: ErrorCode.NOT_FOUND });
       }
     }
 
     const lineItems: IInvoiceLineItem[] = [];
-    for (const item of items) {
-      const master = itemMap.get(item.itemId);
+    for (const item of invoiceItemsInput) {
+      const stockEntry = stockEntryMap.get(item.stockEntryId);
+      const master = stockEntry
+        ? {
+            id: stockEntry.itemId,
+            name: stockEntry.itemName,
+            type: stockEntry.itemType,
+            hsn_code: stockEntry.itemHsnCode,
+            sac_code: stockEntry.itemSacCode,
+            cgst_rate: stockEntry.itemCgstRate,
+            sgst_rate: stockEntry.itemSgstRate,
+            igst_rate: stockEntry.itemIgstRate,
+          }
+        : null;
       if (!master) {
-        throw new ApiError(404, `Item ${item.itemId} not found`, { code: ErrorCode.NOT_FOUND });
+        throw new ApiError(404, `Stock entry ${item.stockEntryId} not found`, {
+          code: ErrorCode.NOT_FOUND,
+        });
       }
 
+      const lineUnitPrice = item.unitPrice ?? stockEntry?.sellingPrice ?? "0.00";
+
       const itemDiscountPct = item.discountPercent ?? "0";
-      const grossAmount = moneyMultiply(item.unitPrice, item.quantity);
+      const grossAmount = moneyMultiply(lineUnitPrice, item.quantity);
       const discountFraction = moneySubtract("100.00", toMoneyString(itemDiscountPct));
       const lineTotal = moneyPercent(grossAmount, discountFraction);
       const itemDiscountAmount = moneySubtract(grossAmount, lineTotal);
@@ -383,8 +441,9 @@ export class InvoiceService {
           hsn_code: master.hsn_code,
           sac_code: master.sac_code,
         },
+        stockEntryId: item.stockEntryId,
         quantity: item.quantity,
-        unitPrice: item.unitPrice,
+        unitPrice: lineUnitPrice,
         discountPercent: itemDiscountPct,
         discountAmount: itemDiscountAmount,
         lineTotal,
@@ -405,8 +464,9 @@ export class InvoiceService {
     const totalSgst = moneySum(lineItems.map((li) => li.tax.sgstAmount));
     const totalIgst = moneySum(lineItems.map((li) => li.tax.igstAmount));
     const totalTax = moneyAdd(moneyAdd(totalCgst, totalSgst), totalIgst);
+    const appliedRoundOff = roundOffAmount ?? "0";
 
-    const totalAmount = moneyAdd(finalSubTotal, totalTax);
+    const totalAmount = moneyAdd(moneyAdd(finalSubTotal, totalTax), appliedRoundOff);
 
     // Use transaction for atomicity
     const invoice = await invoiceRepository.transaction(async (tx) => {
@@ -419,10 +479,12 @@ export class InvoiceService {
           invoice_date: new Date(invoiceDate),
           due_date: effectiveDueDate ? new Date(effectiveDueDate) : null,
           financial_year: financialYear,
-          status: "DRAFT",
+          invoice_type: invoiceType,
+          status: INVOICE_STATUS_DRAFT,
           sub_total: finalSubTotal,
           discount_amount: invDiscountAmt,
           discount_percent: invDiscountPct,
+          round_off_amount: appliedRoundOff,
           cgst_amount: totalCgst,
           sgst_amount: totalSgst,
           igst_amount: totalIgst,
@@ -436,11 +498,11 @@ export class InvoiceService {
 
       const inv = invoiceResult[0];
 
-      // Create invoice items in batch
-      for (const li of lineItems) {
-        await tx.insert(invoiceItems).values({
+      await tx.insert(invoiceItems).values(
+        lineItems.map((li) => ({
           invoice_id: inv.id,
           item_id: li.item.id,
+          stock_entry_id: li.stockEntryId,
           quantity: li.quantity,
           unit_price: li.unitPrice,
           discount_percent: li.discountPercent,
@@ -452,8 +514,8 @@ export class InvoiceService {
           cgst_amount: li.tax.cgstAmount,
           sgst_amount: li.tax.sgstAmount,
           igst_amount: li.tax.igstAmount,
-        });
-      }
+        }))
+      );
 
       return inv;
     });
@@ -549,6 +611,8 @@ export class InvoiceService {
   async listInvoices(businessId: number, filters: IInvoiceListFilters = {}) {
     const result = await invoiceRepository.getInvoicesByBusiness(businessId, {
       status: filters.status,
+      invoiceType: filters.invoiceType,
+      partyId: filters.partyId,
       startDate: filters.startDate ? new Date(filters.startDate) : undefined,
       endDate: filters.endDate ? new Date(filters.endDate) : undefined,
       limit: filters.limit || 50,
@@ -562,11 +626,13 @@ export class InvoiceService {
     businessId: number,
     updates: {
       partyId?: number;
+      invoiceType?: InvoiceType;
       invoiceDate?: string;
-      dueDate?: string;
+      dueDate?: string | null;
       notes?: string;
       discountAmount?: string;
       discountPercent?: string;
+      roundOffAmount?: string;
     },
     userId: number,
     actorRole?: string
@@ -588,32 +654,113 @@ export class InvoiceService {
 
     const updateData: Record<string, unknown> = { updated_at: new Date(), storage_path: null };
     if (updates.partyId !== undefined) updateData.party_id = updates.partyId;
+    if (updates.invoiceType !== undefined) updateData.invoice_type = updates.invoiceType;
     if (updates.invoiceDate !== undefined) updateData.invoice_date = new Date(updates.invoiceDate);
-    if (updates.dueDate !== undefined) updateData.due_date = new Date(updates.dueDate);
+    if (updates.dueDate !== undefined)
+      updateData.due_date = updates.dueDate ? new Date(updates.dueDate) : null;
     if (updates.notes !== undefined) updateData.notes = updates.notes;
     if (updates.discountAmount !== undefined) updateData.discount_amount = updates.discountAmount;
     if (updates.discountPercent !== undefined)
       updateData.discount_percent = updates.discountPercent;
+    if (updates.roundOffAmount !== undefined) updateData.round_off_amount = updates.roundOffAmount;
 
-    // Recalculate totals when discount changes — uses decimal-safe money math
-    if (updates.discountAmount !== undefined || updates.discountPercent !== undefined) {
-      // Get items to compute original pre-discount sub_total
+    // Recalculate totals when party/discount/round-off changes.
+    if (
+      updates.partyId !== undefined ||
+      updates.discountAmount !== undefined ||
+      updates.discountPercent !== undefined ||
+      updates.roundOffAmount !== undefined
+    ) {
       const invoiceDetail = await invoiceRepository.getInvoiceWithItems(invoiceId);
       if (invoiceDetail?.items) {
+        const business = await businessRepository.findById(businessId);
+        if (!business) {
+          throw new ApiError(404, "Business not found", { code: ErrorCode.NOT_FOUND });
+        }
+
+        const targetPartyId = updates.partyId ?? invoice.party_id;
+        const party = await partyRepository.findById(targetPartyId);
+        if (!party || party.business_id !== businessId) {
+          throw new ApiError(404, "Party not found", { code: ErrorCode.NOT_FOUND });
+        }
+
+        const itemIds = Array.from(new Set(invoiceDetail.items.map((row) => row.item_id)));
+        const itemRows = itemIds.length
+          ? await db
+              .select({
+                id: items.id,
+                cgst_rate: items.cgst_rate,
+                sgst_rate: items.sgst_rate,
+                igst_rate: items.igst_rate,
+              })
+              .from(items)
+              .where(and(eq(items.business_id, businessId), inArray(items.id, itemIds)))
+          : [];
+        const itemMap = new Map(itemRows.map((row) => [row.id, row]));
+
+        let totalCgst = "0.00";
+        let totalSgst = "0.00";
+        let totalIgst = "0.00";
+
+        if (updates.partyId !== undefined) {
+          await invoiceRepository.transaction(async (tx) => {
+            for (const line of invoiceDetail.items) {
+              const itemMaster = itemMap.get(line.item_id);
+              if (!itemMaster) continue;
+              const tax = this.calculateTax(
+                toMoneyString(line.line_total),
+                { state: business.state },
+                { state: party.state },
+                {
+                  cgst_rate: itemMaster.cgst_rate,
+                  sgst_rate: itemMaster.sgst_rate,
+                  igst_rate: itemMaster.igst_rate,
+                }
+              );
+
+              totalCgst = moneyAdd(totalCgst, tax.cgstAmount);
+              totalSgst = moneyAdd(totalSgst, tax.sgstAmount);
+              totalIgst = moneyAdd(totalIgst, tax.igstAmount);
+
+              await tx
+                .update(invoiceItems)
+                .set({
+                  cgst_rate: tax.cgstRate,
+                  sgst_rate: tax.sgstRate,
+                  igst_rate: tax.igstRate,
+                  cgst_amount: tax.cgstAmount,
+                  sgst_amount: tax.sgstAmount,
+                  igst_amount: tax.igstAmount,
+                })
+                .where(eq(invoiceItems.id, line.id));
+            }
+          });
+        } else {
+          for (const line of invoiceDetail.items) {
+            totalCgst = moneyAdd(totalCgst, toMoneyString(line.cgst_amount));
+            totalSgst = moneyAdd(totalSgst, toMoneyString(line.sgst_amount));
+            totalIgst = moneyAdd(totalIgst, toMoneyString(line.igst_amount));
+          }
+        }
+
+        const totalTax = moneyAdd(moneyAdd(totalCgst, totalSgst), totalIgst);
         const rawSubTotal = moneySum(invoiceDetail.items.map((item) => item.line_total));
         const newDiscountPercent = updates.discountPercent ?? invoice.discount_percent ?? "0";
         const newDiscountAmount = updates.discountAmount ?? invoice.discount_amount ?? "0";
+        const roundOff = updates.roundOffAmount ?? invoice.round_off_amount ?? "0";
 
         const afterPercentDiscount = moneySubtract(
           rawSubTotal,
           moneyPercent(rawSubTotal, newDiscountPercent)
         );
         const finalSubTotal = moneySubtract(afterPercentDiscount, newDiscountAmount);
-
-        const totalTax = toMoneyString(invoice.total_tax);
-        const totalAmount = moneyAdd(finalSubTotal, totalTax);
+        const totalAmount = moneyAdd(moneyAdd(finalSubTotal, totalTax), roundOff);
 
         updateData.sub_total = finalSubTotal;
+        updateData.cgst_amount = totalCgst;
+        updateData.sgst_amount = totalSgst;
+        updateData.igst_amount = totalIgst;
+        updateData.total_tax = totalTax;
         updateData.total_amount = totalAmount;
       }
     }
@@ -654,6 +801,29 @@ export class InvoiceService {
       });
     }
 
+    if (invoice.invoice_type !== INVOICE_TYPE_SALE_INVOICE) {
+      const finalized = await invoiceRepository.finalizeInvoice(invoiceId);
+      if (!finalized) {
+        throw new ApiError(404, "Invoice not found", { code: ErrorCode.NOT_FOUND });
+      }
+
+      await auditService.logAction(
+        businessId,
+        userId,
+        "FINALIZE",
+        "INVOICE",
+        invoiceId,
+        {
+          invoiceNumber: invoice.invoice_number,
+          invoiceType: invoice.invoice_type,
+          totalAmount: invoice.total_amount,
+        },
+        actorRole
+      );
+
+      return finalized;
+    }
+
     // Use transaction: finalize + stock deduction must be atomic
     const txResult = await invoiceRepository.transaction(async (tx) => {
       const invoiceItemRows: InvoiceItemRow[] = await tx
@@ -672,7 +842,7 @@ export class InvoiceService {
         : [];
       const itemMap = new Map<number, StockItemRow>(itemRows.map((row) => [row.id, row]));
 
-      const stockRequirements = new Map<number, string>();
+      const stockRequirements = new Map<number, { required: string; itemId: number }>();
       for (const row of invoiceItemRows) {
         const master = itemMap.get(row.item_id);
         if (!master) {
@@ -685,40 +855,54 @@ export class InvoiceService {
           continue;
         }
 
-        const existing = stockRequirements.get(row.item_id) ?? "0.00";
-        stockRequirements.set(row.item_id, moneyAdd(existing, row.quantity));
+        if (!row.stock_entry_id) {
+          throw new ApiError(400, "Stock entry is required for STOCK invoice lines", {
+            code: ErrorCode.BAD_REQUEST,
+            itemId: row.item_id,
+          });
+        }
+
+        const existing = stockRequirements.get(row.stock_entry_id);
+        stockRequirements.set(row.stock_entry_id, {
+          itemId: row.item_id,
+          required: moneyAdd(existing?.required ?? "0.00", row.quantity),
+        });
       }
 
-      // Single aggregated query for all STOCK item availability (avoids N+1)
-      const requiredStockIds = [...stockRequirements.keys()];
-      const availableByItem = new Map<number, string>();
-      if (requiredStockIds.length > 0) {
+      // Single aggregated query for stock-entry-level availability
+      const requiredStockEntryIds = [...stockRequirements.keys()];
+      const availableByEntry = new Map<number, string>();
+      if (requiredStockEntryIds.length > 0) {
         const availabilityRows = await tx
           .select({
-            itemId: stockLedger.item_id,
+            stockEntryId: stockLedger.reference_id,
             totalQuantity: sql<string>`COALESCE(SUM(CAST(${stockLedger.quantity} AS numeric)), 0)`,
           })
           .from(stockLedger)
           .where(
             and(
               eq(stockLedger.business_id, businessId),
-              inArray(stockLedger.item_id, requiredStockIds)
+              eq(stockLedger.reference_type, "STOCK_ENTRY"),
+              inArray(stockLedger.reference_id, requiredStockEntryIds)
             )
           )
-          .groupBy(stockLedger.item_id);
+          .groupBy(stockLedger.reference_id);
         for (const row of availabilityRows) {
-          availableByItem.set(row.itemId, toMoneyString(row.totalQuantity ?? 0));
+          if (row.stockEntryId != null) {
+            availableByEntry.set(row.stockEntryId, toMoneyString(row.totalQuantity ?? 0));
+          }
         }
       }
-      for (const [itemId, required] of stockRequirements) {
-        const available = availableByItem.get(itemId) ?? "0";
-        if (moneyCompare(available, required) < 0) {
-          const master = itemMap.get(itemId);
+      for (const [stockEntryId, requirement] of stockRequirements) {
+        const available = availableByEntry.get(stockEntryId) ?? "0";
+        if (moneyCompare(available, requirement.required) < 0) {
+          const master = itemMap.get(requirement.itemId);
           throw new ApiError(409, "Insufficient stock to finalize invoice", {
             code: ErrorCode.CONFLICT,
-            itemId,
+            itemId: requirement.itemId,
             itemName: master?.name,
-            required,
+            stockEntryId,
+            required: requirement.required,
             available,
           });
         }
@@ -759,8 +943,9 @@ export class InvoiceService {
           item_id: row.item_id,
           movement_type: "SALE",
           quantity: moneyNegate(row.quantity),
-          reference_id: invoiceId,
-          reference_type: "INVOICE",
+          reference_id: row.stock_entry_id ?? invoiceId,
+          reference_type: row.stock_entry_id ? "STOCK_ENTRY" : "INVOICE",
+          notes: `Sale invoice ${invoice.invoice_number}`,
         });
         stockItemIds.push(row.item_id);
       }
@@ -808,6 +993,12 @@ export class InvoiceService {
 
     if (invoice.status === "CANCELLED") {
       throw new ApiError(409, "Cannot record payment on cancelled invoice", {
+        code: ErrorCode.CONFLICT,
+      });
+    }
+
+    if (invoice.status !== "FINAL") {
+      throw new ApiError(409, "Payments can only be recorded on finalized invoices", {
         code: ErrorCode.CONFLICT,
       });
     }

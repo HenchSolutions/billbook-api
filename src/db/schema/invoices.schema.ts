@@ -11,9 +11,11 @@ import {
   unique,
   varchar,
 } from "drizzle-orm/pg-core";
+import { INVOICE_STATUS_DRAFT, INVOICE_TYPE_SALE_INVOICE } from "../../constants/index.js";
 import { businesses } from "./business.schema.js";
 import { items } from "./items.schema.js";
 import { parties } from "./parties.schema.js";
+import { stockEntries } from "./stock.schema.js";
 import { users } from "./users.schema.js";
 
 export const invoices = pgTable(
@@ -32,10 +34,14 @@ export const invoices = pgTable(
     // Financial year derived from business.financialYearStart + invoiceDate.
     // Format: "2025-2026". Ensures invoice numbering is unique per (business_id, financial_year).
     financial_year: varchar("financial_year", { length: 9 }),
-    status: varchar("status", { length: 20 }).default("DRAFT").notNull(),
+    invoice_type: varchar("invoice_type", { length: 30 })
+      .default(INVOICE_TYPE_SALE_INVOICE)
+      .notNull(),
+    status: varchar("status", { length: 20 }).default(INVOICE_STATUS_DRAFT).notNull(),
     sub_total: decimal("sub_total", { precision: 15, scale: 2 }).notNull(),
     discount_amount: decimal("discount_amount", { precision: 15, scale: 2 }).default("0"),
     discount_percent: decimal("discount_percent", { precision: 5, scale: 2 }).default("0"),
+    round_off_amount: decimal("round_off_amount", { precision: 15, scale: 2 }).default("0"),
     cgst_amount: decimal("cgst_amount", { precision: 15, scale: 2 }).default("0"),
     sgst_amount: decimal("sgst_amount", { precision: 15, scale: 2 }).default("0"),
     igst_amount: decimal("igst_amount", { precision: 15, scale: 2 }).default("0"),
@@ -62,6 +68,7 @@ export const invoices = pgTable(
       table.invoice_number
     ),
     statusIdx: index("idx_invoices_status").on(table.status),
+    typeIdx: index("idx_invoices_type").on(table.invoice_type),
     dateIdx: index("idx_invoices_invoice_date").on(table.invoice_date),
     businessDeletedIdx: index("idx_invoices_business_deleted").on(
       table.business_id,
@@ -99,6 +106,7 @@ export const invoiceItems = pgTable(
     item_id: integer("item_id")
       .notNull()
       .references(() => items.id),
+    stock_entry_id: integer("stock_entry_id").references(() => stockEntries.id),
     quantity: decimal("quantity", { precision: 15, scale: 2 }).notNull(),
     unit_price: decimal("unit_price", { precision: 15, scale: 2 }).notNull(),
     discount_percent: decimal("discount_percent", { precision: 5, scale: 2 }).default("0"),
@@ -115,6 +123,7 @@ export const invoiceItems = pgTable(
   (table) => ({
     invoiceIdx: index("idx_invoice_items_invoice_id").on(table.invoice_id),
     itemIdx: index("idx_invoice_items_item_id").on(table.item_id),
+    stockEntryIdx: index("idx_invoice_items_stock_entry_id").on(table.stock_entry_id),
   })
 );
 
@@ -126,6 +135,10 @@ export const invoiceItemsRelations = relations(invoiceItems, ({ one }) => ({
   item: one(items, {
     fields: [invoiceItems.item_id],
     references: [items.id],
+  }),
+  stockEntry: one(stockEntries, {
+    fields: [invoiceItems.stock_entry_id],
+    references: [stockEntries.id],
   }),
 }));
 

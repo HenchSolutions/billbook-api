@@ -9,15 +9,11 @@ import {
   timestamp,
   varchar,
 } from "drizzle-orm/pg-core";
+import { PARTY_LEDGER_ENTRY_TYPES } from "../../constants/index.js";
 import { businesses } from "./business.schema.js";
 import { parties } from "./parties.schema.js";
 
-export const partyLedgerEntryTypeEnum = pgEnum("party_ledger_entry_type", [
-  "OPENING_BALANCE",
-  "INVOICE",
-  "PAYMENT",
-  "CREDIT_NOTE",
-]);
+export const partyLedgerEntryTypeEnum = pgEnum("party_ledger_entry_type", PARTY_LEDGER_ENTRY_TYPES);
 
 export const partyLedgerEntries = pgTable(
   "party_ledger_entries",

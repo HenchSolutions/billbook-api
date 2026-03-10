@@ -75,7 +75,17 @@ export interface StockEntryWithItemDto extends Omit<
   StockEntryResponseDto,
   "quantityPurchased" | "quantityAdjusted" | "quantitySold" | "actualQuantity"
 > {
+  item: ItemResponseDto;
   itemName: string;
+  hsnCode: string | null;
+  sacCode: string | null;
+  isTaxable: boolean;
+  taxType: string | null;
+  cgstRate: string | null;
+  sgstRate: string | null;
+  igstRate: string | null;
+  otherTaxName: string | null;
+  otherTaxRate: string | null;
   /** STOCK = batch/inventory; SERVICE = rate entry. */
   itemType: "STOCK" | "SERVICE";
   unit: string;
@@ -91,8 +101,18 @@ export interface StockEntryWithItemDto extends Omit<
 }
 
 export interface StockListItemDto {
+  item: ItemResponseDto;
   itemId: number;
   itemName: string;
+  hsnCode: string | null;
+  sacCode: string | null;
+  isTaxable: boolean;
+  taxType: string | null;
+  cgstRate: string | null;
+  sgstRate: string | null;
+  igstRate: string | null;
+  otherTaxName: string | null;
+  otherTaxRate: string | null;
   /** STOCK = inventory item; SERVICE = rate/price entry (no quantity). */
   itemType: "STOCK" | "SERVICE";
   unit: string;

@@ -7,14 +7,25 @@ import { moneyCompare, moneyIsZero, moneySubtract, toMoneyString } from "../util
 type InvoiceRow = InferSelectModel<typeof invoices>;
 type InvoiceItemRow = InferSelectModel<typeof invoiceItems>;
 type PaymentRow = InferSelectModel<typeof payments>;
+type InvoiceItemWithRelations = InvoiceItemRow & {
+  item?: {
+    name: string;
+    hsn_code: string | null;
+    sac_code: string | null;
+  };
+};
 type InvoiceWithRelations = InvoiceRow & {
-  items?: InvoiceItemRow[];
+  items?: InvoiceItemWithRelations[];
   payments?: PaymentRow[];
 };
 
 export interface InvoiceItemResponseDto {
   id: number;
   itemId: number;
+  stockEntryId: number | null;
+  itemName: string | null;
+  hsnCode: string | null;
+  sacCode: string | null;
   quantity: string;
   unitPrice: string;
   discountPercent: string | null;
@@ -44,6 +55,7 @@ export interface InvoiceResponseDto {
   businessId: number;
   invoiceNumber: string;
   financialYear: string | null;
+  invoiceType: string;
   partyId: number;
   invoiceDate: Date;
   dueDate: Date | null;
@@ -51,6 +63,7 @@ export interface InvoiceResponseDto {
   subTotal: string;
   discountAmount: string | null;
   discountPercent: string | null;
+  roundOffAmount: string | null;
   cgstAmount: string | null;
   sgstAmount: string | null;
   igstAmount: string | null;
@@ -84,10 +97,14 @@ export interface InvoiceListResponseDto {
 
 // Mapper functions
 
-export function toInvoiceItemResponseDto(item: InvoiceItemRow): InvoiceItemResponseDto {
+export function toInvoiceItemResponseDto(item: InvoiceItemWithRelations): InvoiceItemResponseDto {
   return {
     id: item.id,
     itemId: item.item_id,
+    stockEntryId: item.stock_entry_id,
+    itemName: item.item?.name ?? null,
+    hsnCode: item.item?.hsn_code ?? null,
+    sacCode: item.item?.sac_code ?? null,
     quantity: item.quantity,
     unitPrice: item.unit_price,
     discountPercent: item.discount_percent,
@@ -145,6 +162,7 @@ export function toInvoiceResponseDto(invoice: InvoiceRow): InvoiceResponseDto {
     businessId: invoice.business_id,
     invoiceNumber: invoice.invoice_number,
     financialYear: invoice.financial_year,
+    invoiceType: invoice.invoice_type,
     partyId: invoice.party_id,
     invoiceDate: invoice.invoice_date,
     dueDate: invoice.due_date,
@@ -152,6 +170,7 @@ export function toInvoiceResponseDto(invoice: InvoiceRow): InvoiceResponseDto {
     subTotal: invoice.sub_total,
     discountAmount: invoice.discount_amount,
     discountPercent: invoice.discount_percent,
+    roundOffAmount: invoice.round_off_amount,
     cgstAmount: invoice.cgst_amount,
     sgstAmount: invoice.sgst_amount,
     igstAmount: invoice.igst_amount,
