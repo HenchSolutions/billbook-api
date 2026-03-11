@@ -1,4 +1,16 @@
 import { z } from "zod";
+import {
+  BUSINESS_TAX_TYPES,
+  INVOICE_COMMUNICATION_CHANNELS,
+  INVOICE_STATUSES,
+  INVOICE_TYPE_SALE_INVOICE,
+  INVOICE_TYPES,
+  ITEM_TAX_TYPES,
+  ITEM_TYPES,
+  PARTY_TYPES,
+  PAYMENT_METHODS,
+  REPORT_FORMATS,
+} from "../constants/index.js";
 
 // ─── Money validation ───
 // WHY: All monetary values must be STRING at API boundaries.
@@ -133,13 +145,13 @@ export const BusinessProfileSchema = z.object({
   signatureUrl: z.string().url("Invalid signature URL").optional().nullable(),
   logoUrl: z.string().url("Invalid logo URL").optional().nullable(),
   email: z.string().email().optional().nullable(),
-  taxType: z.enum(["GST", "NON_GST"]).default("GST"),
+  taxType: z.enum(BUSINESS_TAX_TYPES).default("GST"),
 });
 
 // ========== ITEM MASTER VALIDATION ==========
 export const ItemSchema = z.object({
   name: z.string().min(1, "Item name is required"),
-  type: z.enum(["STOCK", "SERVICE"]),
+  type: z.enum(ITEM_TYPES),
   hsnCode: z.string().max(8).optional().nullable(),
   sacCode: z.string().max(6).optional().nullable(),
   categoryId: z.number().int().positive().optional().nullable(),
@@ -147,7 +159,7 @@ export const ItemSchema = z.object({
   unit: z.string().max(50).default("nos"),
   description: z.string().optional().nullable(),
   isTaxable: z.boolean().default(true),
-  taxType: z.enum(["GST", "OTHER"]).default("GST"),
+  taxType: z.enum(ITEM_TAX_TYPES).default("GST"),
   cgstRate: rateString("cgstRate").default("0"),
   sgstRate: rateString("sgstRate").default("0"),
   igstRate: rateString("igstRate").default("0"),
@@ -173,7 +185,7 @@ export const CategorySchema = z.object({
 export const UnitSchema = z.object({
   value: z.string().min(1, "Unit value is required").max(50).trim(),
   label: z.string().min(1, "Unit label is required").max(100).trim(),
-  type: z.enum(["STOCK", "SERVICE"]),
+  type: z.enum(ITEM_TYPES),
 });
 export const UpdateUnitSchema = UnitSchema.partial();
 
@@ -220,7 +232,7 @@ export const UpdateStockEntrySchema = z
 // ========== PARTY/CUSTOMER VALIDATION ==========
 export const PartySchema = z.object({
   name: z.string().min(1, "Party name is required"),
-  type: z.enum(["CUSTOMER", "SUPPLIER"]).default("CUSTOMER"),
+  type: z.enum(PARTY_TYPES).default("CUSTOMER"),
   gstin: z.string().optional().nullable(),
   email: z.string().email().optional(),
   phone: z.string().optional(),
@@ -236,14 +248,17 @@ export const PartySchema = z.object({
 // WHY: quantity, unitPrice, discountPercent are all strings — no transforms to Number.
 // Downstream code uses the money utility for all arithmetic.
 export const InvoiceItemSchema = z.object({
-  itemId: z.number().int().positive(),
+  stockEntryId: z.number().int().positive(),
   quantity: positiveMoneyString("quantity"),
-  unitPrice: positiveMoneyString("unitPrice"),
+  unitPrice: positiveMoneyString("unitPrice").optional(),
   discountPercent: rateString("discountPercent").optional().default("0"),
 });
 
+export const InvoiceTypeSchema = z.enum(INVOICE_TYPES);
+
 export const CreateInvoiceSchema = z.object({
   partyId: z.number().int().positive(),
+  invoiceType: InvoiceTypeSchema.default(INVOICE_TYPE_SALE_INVOICE),
   invoiceDate: z
     .string()
     .datetime()
@@ -256,6 +271,7 @@ export const CreateInvoiceSchema = z.object({
   items: z.array(InvoiceItemSchema).min(1, "At least one item required"),
   discountAmount: positiveMoneyString("discountAmount").optional().default("0"),
   discountPercent: rateString("discountPercent").optional().default("0"),
+  roundOffAmount: moneyString("roundOffAmount").optional().default("0"),
   notes: z.string().optional(),
 });
 
@@ -263,14 +279,14 @@ export const RecordPaymentSchema = z.object({
   amount: positiveMoneyString("amount").refine((v) => parseFloat(v) > 0, {
     message: "Payment amount must be greater than zero",
   }),
-  paymentMethod: z.enum(["CASH", "CHEQUE", "UPI", "BANK_TRANSFER", "CARD"]),
+  paymentMethod: z.enum(PAYMENT_METHODS),
   referenceNumber: z.string().optional(),
   notes: z.string().optional(),
 });
 
 // ========== INVOICE COMMUNICATIONS ==========
 export const MarkInvoiceCommunicationSchema = z.object({
-  channel: z.enum(["EMAIL", "WHATSAPP", "SMS", "MANUAL"]).default("MANUAL"),
+  channel: z.enum(INVOICE_COMMUNICATION_CHANNELS).default("MANUAL"),
   metadata: z.unknown().optional(),
 });
 
@@ -309,6 +325,7 @@ export const CreateSubscriptionSchema = z.object({
 // ========== INVOICE UPDATE VALIDATION ==========
 export const UpdateInvoiceSchema = z.object({
   partyId: z.number().int().positive().optional(),
+  invoiceType: InvoiceTypeSchema.optional(),
   invoiceDate: z
     .string()
     .datetime()
@@ -318,11 +335,38 @@ export const UpdateInvoiceSchema = z.object({
     .string()
     .datetime()
     .or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/))
+    .nullable()
     .optional(),
   notes: z.string().optional(),
   discountAmount: positiveMoneyString("discountAmount").optional(),
   discountPercent: rateString("discountPercent").optional(),
+  roundOffAmount: moneyString("roundOffAmount").optional(),
 });
+
+export const ListInvoicesQuerySchema = z
+  .object({
+    page: z.string().regex(/^\d+$/).transform(Number).default("1"),
+    pageSize: z.string().regex(/^\d+$/).transform(Number).default("20"),
+    status: z.enum(INVOICE_STATUSES).optional(),
+    invoiceType: InvoiceTypeSchema.optional(),
+    partyId: z.string().regex(/^\d+$/).transform(Number).optional(),
+    startDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional(),
+    endDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional(),
+  })
+  .refine((data) => !(data.startDate && !data.endDate), {
+    message: "endDate is required when startDate is provided",
+    path: ["endDate"],
+  })
+  .refine((data) => !(!data.startDate && data.endDate), {
+    message: "startDate is required when endDate is provided",
+    path: ["startDate"],
+  });
 
 // ========== AUDIT VALIDATION ==========
 export const AuditActionSchema = z.object({
@@ -371,7 +415,7 @@ export const PartyStatementQuerySchema = z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/, "endDate must be YYYY-MM-DD")
       .optional(),
-    format: z.enum(["json", "pdf"]).optional().default("json"),
+    format: z.enum(REPORT_FORMATS).optional().default("json"),
   })
   .superRefine((data, ctx) => {
     // Only enforce max range / ordering when BOTH are provided.

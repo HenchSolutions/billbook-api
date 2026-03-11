@@ -1,5 +1,5 @@
 import { InferSelectModel } from "drizzle-orm";
-import { invoices, invoiceItems, payments } from "../db/schema/index.js";
+import { invoices, invoiceItems, parties, payments } from "../db/schema/index.js";
 import { moneyCompare, moneyIsZero, moneySubtract, toMoneyString } from "../utils/money.js";
 
 // Invoice Response DTOs
@@ -7,14 +7,29 @@ import { moneyCompare, moneyIsZero, moneySubtract, toMoneyString } from "../util
 type InvoiceRow = InferSelectModel<typeof invoices>;
 type InvoiceItemRow = InferSelectModel<typeof invoiceItems>;
 type PaymentRow = InferSelectModel<typeof payments>;
-type InvoiceWithRelations = InvoiceRow & {
-  items?: InvoiceItemRow[];
+type PartyRow = InferSelectModel<typeof parties>;
+type InvoiceItemWithRelations = InvoiceItemRow & {
+  item?: {
+    name: string;
+    hsn_code: string | null;
+    sac_code: string | null;
+  };
+};
+type InvoiceRowWithParty = InvoiceRow & {
+  party?: PartyRow;
+};
+type InvoiceWithRelations = InvoiceRowWithParty & {
+  items?: InvoiceItemWithRelations[];
   payments?: PaymentRow[];
 };
 
 export interface InvoiceItemResponseDto {
   id: number;
   itemId: number;
+  stockEntryId: number | null;
+  itemName: string | null;
+  hsnCode: string | null;
+  sacCode: string | null;
   quantity: string;
   unitPrice: string;
   discountPercent: string | null;
@@ -44,13 +59,19 @@ export interface InvoiceResponseDto {
   businessId: number;
   invoiceNumber: string;
   financialYear: string | null;
+  invoiceType: string;
   partyId: number;
+  partyName: string | null;
+  partyType: string | null;
+  partyPhone: string | null;
+  partyGstin: string | null;
   invoiceDate: Date;
   dueDate: Date | null;
   status: string;
   subTotal: string;
   discountAmount: string | null;
   discountPercent: string | null;
+  roundOffAmount: string | null;
   cgstAmount: string | null;
   sgstAmount: string | null;
   igstAmount: string | null;
@@ -84,10 +105,14 @@ export interface InvoiceListResponseDto {
 
 // Mapper functions
 
-export function toInvoiceItemResponseDto(item: InvoiceItemRow): InvoiceItemResponseDto {
+export function toInvoiceItemResponseDto(item: InvoiceItemWithRelations): InvoiceItemResponseDto {
   return {
     id: item.id,
     itemId: item.item_id,
+    stockEntryId: item.stock_entry_id,
+    itemName: item.item?.name ?? null,
+    hsnCode: item.item?.hsn_code ?? null,
+    sacCode: item.item?.sac_code ?? null,
     quantity: item.quantity,
     unitPrice: item.unit_price,
     discountPercent: item.discount_percent,
@@ -115,7 +140,7 @@ export function toPaymentResponseDto(payment: PaymentRow): PaymentResponseDto {
   };
 }
 
-export function toInvoiceResponseDto(invoice: InvoiceRow): InvoiceResponseDto {
+export function toInvoiceResponseDto(invoice: InvoiceRowWithParty): InvoiceResponseDto {
   const totalAmount = toMoneyString(invoice.total_amount);
   const paidAmount = toMoneyString(invoice.paid_amount);
   const rawDueAmount = moneySubtract(totalAmount, paidAmount);
@@ -145,13 +170,19 @@ export function toInvoiceResponseDto(invoice: InvoiceRow): InvoiceResponseDto {
     businessId: invoice.business_id,
     invoiceNumber: invoice.invoice_number,
     financialYear: invoice.financial_year,
+    invoiceType: invoice.invoice_type,
     partyId: invoice.party_id,
+    partyName: invoice.party?.name ?? null,
+    partyType: invoice.party?.type ?? null,
+    partyPhone: invoice.party?.phone ?? null,
+    partyGstin: invoice.party?.gstin ?? null,
     invoiceDate: invoice.invoice_date,
     dueDate: invoice.due_date,
     status: invoice.status,
     subTotal: invoice.sub_total,
     discountAmount: invoice.discount_amount,
     discountPercent: invoice.discount_percent,
+    roundOffAmount: invoice.round_off_amount,
     cgstAmount: invoice.cgst_amount,
     sgstAmount: invoice.sgst_amount,
     igstAmount: invoice.igst_amount,

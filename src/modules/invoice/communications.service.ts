@@ -1,11 +1,15 @@
 import { and, desc, eq, sql } from "drizzle-orm";
-import { ApiError, ErrorCode } from "../../constants/index.js";
+import {
+  ApiError,
+  ErrorCode,
+  INVOICE_COMMUNICATION_ACTION_REMINDER,
+  INVOICE_COMMUNICATION_ACTION_SENT,
+  type InvoiceCommunicationAction,
+  type InvoiceCommunicationChannel,
+} from "../../constants/index.js";
 import { db } from "../../db/client.js";
 import { invoiceCommunications, invoices } from "../../db/schema/index.js";
 import { auditService } from "../audit/service.js";
-
-export type InvoiceCommunicationChannel = "EMAIL" | "WHATSAPP" | "SMS" | "MANUAL";
-export type InvoiceCommunicationAction = "SENT" | "REMINDER";
 
 function getPgErrorCode(err: unknown): string | undefined {
   if (!err || typeof err !== "object") return undefined;
@@ -148,8 +152,8 @@ export class InvoiceCommunicationsService {
         )
       );
 
-    const sentToday = todayRows.some((r) => r.action === "SENT");
-    const reminderToday = todayRows.some((r) => r.action === "REMINDER");
+    const sentToday = todayRows.some((r) => r.action === INVOICE_COMMUNICATION_ACTION_SENT);
+    const reminderToday = todayRows.some((r) => r.action === INVOICE_COMMUNICATION_ACTION_REMINDER);
 
     const latestRows = await db
       .select()
@@ -163,8 +167,10 @@ export class InvoiceCommunicationsService {
       .orderBy(desc(invoiceCommunications.created_at))
       .limit(50);
 
-    const latestSent = latestRows.find((r) => r.action === "SENT") ?? null;
-    const latestReminder = latestRows.find((r) => r.action === "REMINDER") ?? null;
+    const latestSent =
+      latestRows.find((r) => r.action === INVOICE_COMMUNICATION_ACTION_SENT) ?? null;
+    const latestReminder =
+      latestRows.find((r) => r.action === INVOICE_COMMUNICATION_ACTION_REMINDER) ?? null;
 
     return {
       invoiceId,

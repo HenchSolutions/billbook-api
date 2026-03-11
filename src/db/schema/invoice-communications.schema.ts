@@ -10,20 +10,22 @@ import {
   timestamp,
   unique,
 } from "drizzle-orm/pg-core";
+import {
+  INVOICE_COMMUNICATION_ACTIONS,
+  INVOICE_COMMUNICATION_CHANNELS,
+} from "../../constants/index.js";
 import { businesses } from "./business.schema.js";
 import { invoices } from "./invoices.schema.js";
 
-export const invoiceCommunicationChannelEnum = pgEnum("invoice_communication_channel", [
-  "EMAIL",
-  "WHATSAPP",
-  "SMS",
-  "MANUAL",
-]);
+export const invoiceCommunicationChannelEnum = pgEnum(
+  "invoice_communication_channel",
+  INVOICE_COMMUNICATION_CHANNELS
+);
 
-export const invoiceCommunicationActionEnum = pgEnum("invoice_communication_action", [
-  "SENT",
-  "REMINDER",
-]);
+export const invoiceCommunicationActionEnum = pgEnum(
+  "invoice_communication_action",
+  INVOICE_COMMUNICATION_ACTIONS
+);
 
 export const invoiceCommunications = pgTable(
   "invoice_communications",
