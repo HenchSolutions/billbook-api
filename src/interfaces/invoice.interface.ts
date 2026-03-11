@@ -1,8 +1,8 @@
 export interface ICreateInvoiceItem {
-  itemId: number;
+  stockEntryId: number;
   /** String decimal — no transforms applied. All math via money utility. */
   quantity: string;
-  unitPrice: string;
+  unitPrice?: string;
   /** String decimal "0"-"100" — discount percentage per line item. */
   discountPercent: string;
 }
@@ -18,6 +18,7 @@ export interface ITaxBreakdown {
 
 export interface IInvoiceLineItem {
   item: { id: number; name: string; hsn_code: string | null; sac_code: string | null };
+  stockEntryId: number;
   quantity: string;
   unitPrice: string;
   discountPercent: string;
@@ -28,6 +29,8 @@ export interface IInvoiceLineItem {
 
 export interface IInvoiceListFilters {
   status?: string;
+  invoiceType?: string;
+  partyId?: number;
   startDate?: string;
   endDate?: string;
   limit?: number;

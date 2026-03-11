@@ -190,11 +190,25 @@ export class ItemRepository extends BaseRepository<typeof items> {
       db
         .select({
           id: items.id,
+          business_id: items.business_id,
           name: items.name,
+          hsn_code: items.hsn_code,
+          sac_code: items.sac_code,
+          is_taxable: items.is_taxable,
+          tax_type: items.tax_type,
+          cgst_rate: items.cgst_rate,
+          sgst_rate: items.sgst_rate,
+          igst_rate: items.igst_rate,
+          other_tax_name: items.other_tax_name,
+          other_tax_rate: items.other_tax_rate,
           type: items.type,
           unit: items.unit,
+          description: items.description,
           category_id: items.category_id,
           min_stock_threshold: items.min_stock_threshold,
+          is_active: items.is_active,
+          created_at: items.created_at,
+          updated_at: items.updated_at,
           categoryName: categories.name,
         })
         .from(items)
@@ -311,12 +325,26 @@ export class ItemRepository extends BaseRepository<typeof items> {
 
     const itemsWithQty: Array<{
       id: number;
+      businessId: number;
       name: string;
+      hsnCode: string | null;
+      sacCode: string | null;
+      isTaxable: boolean;
+      taxType: string | null;
+      cgstRate: string | null;
+      sgstRate: string | null;
+      igstRate: string | null;
+      otherTaxName: string | null;
+      otherTaxRate: string | null;
       type: string;
       unit: string;
+      description: string | null;
       categoryId: number | null;
       categoryName: string | null;
       minStockThreshold: string | null;
+      isActive: boolean;
+      createdAt: Date;
+      updatedAt: Date;
       quantityPurchased: string | null;
       quantityAdjusted: string | null;
       quantitySold: string | null;
@@ -347,12 +375,26 @@ export class ItemRepository extends BaseRepository<typeof items> {
       const isLow = isService ? null : threshold != null && actual < threshold;
       itemsWithQty.push({
         id: r.id,
+        businessId: r.business_id,
         name: r.name,
+        hsnCode: r.hsn_code,
+        sacCode: r.sac_code,
+        isTaxable: r.is_taxable,
+        taxType: r.tax_type,
+        cgstRate: r.cgst_rate,
+        sgstRate: r.sgst_rate,
+        igstRate: r.igst_rate,
+        otherTaxName: r.other_tax_name,
+        otherTaxRate: r.other_tax_rate,
         type: itemType,
         unit: r.unit,
+        description: r.description,
         categoryId: r.category_id,
         categoryName: r.categoryName,
         minStockThreshold: r.min_stock_threshold,
+        isActive: r.is_active,
+        createdAt: r.created_at,
+        updatedAt: r.updated_at,
         quantityPurchased: isService ? null : q.purchased.toFixed(2),
         quantityAdjusted: isService ? null : q.adjusted.toFixed(2),
         quantitySold: isService ? null : Math.abs(q.sold).toFixed(2),
@@ -524,11 +566,26 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
           id: stockEntries.id,
           businessId: stockEntries.business_id,
           itemId: stockEntries.item_id,
+          itemBusinessId: items.business_id,
           itemName: items.name,
+          hsnCode: items.hsn_code,
+          sacCode: items.sac_code,
+          isTaxable: items.is_taxable,
+          taxType: items.tax_type,
+          cgstRate: items.cgst_rate,
+          sgstRate: items.sgst_rate,
+          igstRate: items.igst_rate,
+          otherTaxName: items.other_tax_name,
+          otherTaxRate: items.other_tax_rate,
           itemType: items.type,
           unit: items.unit,
+          itemDescription: items.description,
           categoryId: items.category_id,
           categoryName: categories.name,
+          itemMinStockThreshold: items.min_stock_threshold,
+          itemIsActive: items.is_active,
+          itemCreatedAt: items.created_at,
+          itemUpdatedAt: items.updated_at,
           purchaseDate: stockEntries.purchase_date,
           quantity: stockEntries.quantity,
           sellingPrice: stockEntries.selling_price,
@@ -557,10 +614,13 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
 
     const total = countResult[0]?.count ?? 0;
     const entryIds = rows.map((r) => r.id);
-    const adjustmentTotals =
+    const [adjustmentTotals, saleTotals] =
       entryIds.length > 0
-        ? await this.getAdjustmentTotalsByEntryIds(entryIds)
-        : new Map<number, string>();
+        ? await Promise.all([
+            this.getAdjustmentTotalsByEntryIds(entryIds),
+            this.getSaleTotalsByEntryIds(entryIds),
+          ])
+        : [new Map<number, string>(), new Map<number, string>()];
 
     return {
       entries: rows.map((r) => {
@@ -568,21 +628,37 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
         const isService = itemType === "SERVICE";
         const qtyPurchased = String(r.quantity);
         const qtyAdjusted = adjustmentTotals.get(r.id) ?? "0";
-        const qtySold = "0"; // Sales are not yet allocated to batches
+        const saleQty = saleTotals.get(r.id) ?? "0";
+        const qtySold = Math.abs(parseFloat(saleQty)).toFixed(2);
         const actualQty = (
           parseFloat(qtyPurchased) +
           parseFloat(qtyAdjusted) -
-          parseFloat(qtySold)
+          Math.abs(parseFloat(saleQty))
         ).toFixed(2);
         return {
           id: r.id,
           businessId: r.businessId,
           itemId: r.itemId,
+          itemBusinessId: r.itemBusinessId,
           itemName: r.itemName,
+          hsnCode: r.hsnCode,
+          sacCode: r.sacCode,
+          isTaxable: r.isTaxable,
+          taxType: r.taxType,
+          cgstRate: r.cgstRate,
+          sgstRate: r.sgstRate,
+          igstRate: r.igstRate,
+          otherTaxName: r.otherTaxName,
+          otherTaxRate: r.otherTaxRate,
           itemType,
           unit: r.unit,
+          itemDescription: r.itemDescription,
           categoryId: r.categoryId,
           categoryName: r.categoryName,
+          itemMinStockThreshold: r.itemMinStockThreshold,
+          itemIsActive: r.itemIsActive,
+          itemCreatedAt: r.itemCreatedAt,
+          itemUpdatedAt: r.itemUpdatedAt,
           purchaseDate: r.purchaseDate,
           quantity: r.quantity,
           sellingPrice: r.sellingPrice,
@@ -616,6 +692,33 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
       .where(
         and(
           eq(stockLedger.movement_type, "ADJUSTMENT"),
+          eq(stockLedger.reference_type, "STOCK_ENTRY"),
+          inArray(stockLedger.reference_id, entryIds)
+        )
+      )
+      .groupBy(stockLedger.reference_id);
+    const map = new Map<number, string>();
+    for (const r of rows) {
+      if (r.referenceId != null) map.set(r.referenceId, r.total);
+    }
+    return map;
+  }
+
+  /**
+   * Net sold quantity per stock entry (ledger: SALE + reference_type STOCK_ENTRY + reference_id = entry id).
+   * SALE quantities are stored as negative values.
+   */
+  async getSaleTotalsByEntryIds(entryIds: number[]): Promise<Map<number, string>> {
+    if (entryIds.length === 0) return new Map();
+    const rows = await db
+      .select({
+        referenceId: stockLedger.reference_id,
+        total: sql<string>`coalesce(sum(${stockLedger.quantity})::decimal(15,2), 0)::text`,
+      })
+      .from(stockLedger)
+      .where(
+        and(
+          eq(stockLedger.movement_type, "SALE"),
           eq(stockLedger.reference_type, "STOCK_ENTRY"),
           inArray(stockLedger.reference_id, entryIds)
         )

@@ -1,5 +1,9 @@
 import { Request, Response } from "express";
 import {
+  INVOICE_COMMUNICATION_ACTION_REMINDER,
+  INVOICE_COMMUNICATION_ACTION_SENT,
+} from "../../constants/index.js";
+import {
   toInvoiceResponseDto,
   toInvoiceDetailResponseDto,
   toPaymentResponseDto,
@@ -8,9 +12,9 @@ import { getBusinessId, getUserId, getUser } from "../../utils/request.helpers.j
 import { ResponseHelper } from "../../utils/response.helper.js";
 import {
   CreateInvoiceSchema,
+  ListInvoicesQuerySchema,
   MarkInvoiceCommunicationSchema,
   RecordPaymentSchema,
-  PaginationSchema,
   UpdateInvoiceSchema,
 } from "../../utils/validation.js";
 import { invoiceCommunicationsService } from "./communications.service.js";
@@ -23,11 +27,13 @@ export class InvoiceController {
     const invoice = await invoiceService.createInvoice(
       getBusinessId(req),
       validated.partyId,
+      validated.invoiceType,
       validated.invoiceDate,
       validated.dueDate,
       validated.items,
       validated.discountAmount,
       validated.discountPercent,
+      validated.roundOffAmount,
       validated.notes,
       getUserId(req),
       getUser(req).role
@@ -51,13 +57,14 @@ export class InvoiceController {
   }
 
   async listInvoices(req: Request, res: Response) {
-    const validated = PaginationSchema.parse(req.query);
-    const { status, startDate, endDate } = req.query;
+    const validated = ListInvoicesQuerySchema.parse(req.query);
 
     const result = await invoiceService.listInvoices(getBusinessId(req), {
-      status: status as string | undefined,
-      startDate: startDate as string | undefined,
-      endDate: endDate as string | undefined,
+      status: validated.status,
+      invoiceType: validated.invoiceType,
+      partyId: validated.partyId,
+      startDate: validated.startDate,
+      endDate: validated.endDate,
       limit: validated.pageSize,
       offset: (validated.page - 1) * validated.pageSize,
     });
@@ -140,7 +147,7 @@ export class InvoiceController {
     const comm = await invoiceCommunicationsService.mark(
       getBusinessId(req),
       parseInt(invoiceId),
-      "SENT",
+      INVOICE_COMMUNICATION_ACTION_SENT,
       validated.channel,
       validated.metadata ?? null,
       getUserId(req),
@@ -162,7 +169,7 @@ export class InvoiceController {
     const comm = await invoiceCommunicationsService.mark(
       getBusinessId(req),
       parseInt(invoiceId),
-      "REMINDER",
+      INVOICE_COMMUNICATION_ACTION_REMINDER,
       validated.channel,
       validated.metadata ?? null,
       getUserId(req),

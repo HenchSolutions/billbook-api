@@ -1,4 +1,22 @@
 import { config } from "./config.js";
+import {
+  BUSINESS_TAX_TYPES,
+  INVOICE_COMMUNICATION_ACTIONS,
+  INVOICE_COMMUNICATION_CHANNELS,
+  INVOICE_STATUSES,
+  INVOICE_TYPES,
+  ITEM_TAX_TYPES,
+  ITEM_TYPES,
+  PARTY_LEDGER_ENTRY_TYPES,
+  PARTY_OUTSTANDING_STATUSES,
+  PARTY_TYPES,
+  PAYMENT_METHODS,
+  PDF_ONLY_FORMAT,
+  REPORT_FORMATS,
+  STOCK_MOVEMENT_TYPES,
+  SUBSCRIPTION_STATUSES,
+  USER_ROLES,
+} from "./constants/index.js";
 
 const swaggerDefinition = {
   openapi: "3.0.3",
@@ -259,7 +277,7 @@ const swaggerDefinition = {
               email: { type: "string" as const },
               firstName: { type: "string" as const, nullable: true },
               lastName: { type: "string" as const, nullable: true },
-              role: { type: "string" as const, enum: ["OWNER", "STAFF"] },
+              role: { type: "string" as const, enum: USER_ROLES },
             },
           },
           business: {
@@ -322,7 +340,7 @@ const swaggerDefinition = {
           signatureUrl: { type: "string" as const, nullable: true, format: "uri" },
           logoUrl: { type: "string" as const, nullable: true, format: "uri" },
           email: { type: "string" as const, nullable: true, format: "email" },
-          taxType: { type: "string" as const, enum: ["GST", "NON_GST"] },
+          taxType: { type: "string" as const, enum: BUSINESS_TAX_TYPES },
           isActive: { type: "boolean" as const },
           createdAt: { type: "string" as const, format: "date-time" },
           updatedAt: { type: "string" as const, format: "date-time" },
@@ -365,7 +383,7 @@ const swaggerDefinition = {
           signatureUrl: { type: "string" as const, nullable: true, format: "uri" },
           logoUrl: { type: "string" as const, nullable: true, format: "uri" },
           email: { type: "string" as const, format: "email", nullable: true },
-          taxType: { type: "string" as const, enum: ["GST", "NON_GST"], default: "GST" },
+          taxType: { type: "string" as const, enum: BUSINESS_TAX_TYPES, default: "GST" },
         },
       },
       DashboardMetrics: {
@@ -493,7 +511,7 @@ const swaggerDefinition = {
               properties: {
                 status: {
                   type: "string" as const,
-                  enum: ["PAID", "PARTIAL", "UNPAID"],
+                  enum: PARTY_OUTSTANDING_STATUSES,
                   example: "PAID",
                 },
                 count: { type: "integer" as const, example: 80 },
@@ -528,7 +546,7 @@ const swaggerDefinition = {
           "Item master. All price and tax rate fields must be strings (money-as-string rule). STOCK = inventory tracked via stock entries; SERVICE = no stock. Optional fields may be omitted or sent as null.",
         properties: {
           name: { type: "string" as const, example: "Widget" },
-          type: { type: "string" as const, enum: ["STOCK", "SERVICE"] },
+          type: { type: "string" as const, enum: ITEM_TYPES },
           hsnCode: { type: "string" as const, maxLength: 8, nullable: true },
           sacCode: { type: "string" as const, maxLength: 6, nullable: true },
           categoryId: {
@@ -544,7 +562,7 @@ const swaggerDefinition = {
           },
           description: { type: "string" as const, nullable: true },
           isTaxable: { type: "boolean" as const, default: true },
-          taxType: { type: "string" as const, enum: ["GST", "OTHER"], default: "GST" },
+          taxType: { type: "string" as const, enum: ITEM_TAX_TYPES, default: "GST" },
           otherTaxName: { type: "string" as const, maxLength: 100, nullable: true },
           otherTaxRate: {
             type: "string" as const,
@@ -591,7 +609,7 @@ const swaggerDefinition = {
           id: { type: "integer" as const },
           businessId: { type: "integer" as const, description: "Owning business ID" },
           name: { type: "string" as const },
-          type: { type: "string" as const, enum: ["STOCK", "SERVICE"] },
+          type: { type: "string" as const, enum: ITEM_TYPES },
           hsnCode: { type: "string" as const, nullable: true },
           sacCode: { type: "string" as const, nullable: true },
           categoryId: { type: "integer" as const, nullable: true },
@@ -604,7 +622,7 @@ const swaggerDefinition = {
           },
           description: { type: "string" as const, nullable: true },
           isTaxable: { type: "boolean" as const, default: true },
-          taxType: { type: "string" as const, enum: ["GST", "OTHER"], default: "GST" },
+          taxType: { type: "string" as const, enum: ITEM_TAX_TYPES, default: "GST" },
           cgstRate: { type: "string" as const, nullable: true },
           sgstRate: { type: "string" as const, nullable: true },
           igstRate: { type: "string" as const, nullable: true },
@@ -655,7 +673,7 @@ const swaggerDefinition = {
           id: { type: "integer" as const },
           value: { type: "string" as const, example: "nos" },
           label: { type: "string" as const, example: "Numbers (nos)" },
-          type: { type: "string" as const, enum: ["STOCK", "SERVICE"] },
+          type: { type: "string" as const, enum: ITEM_TYPES },
         },
       },
       CreateUnit: {
@@ -666,7 +684,7 @@ const swaggerDefinition = {
         properties: {
           value: { type: "string" as const, example: "crate", maxLength: 50 },
           label: { type: "string" as const, example: "Crate", maxLength: 100 },
-          type: { type: "string" as const, enum: ["STOCK", "SERVICE"] },
+          type: { type: "string" as const, enum: ITEM_TYPES },
         },
       },
       UpdateUnit: {
@@ -676,7 +694,7 @@ const swaggerDefinition = {
         properties: {
           value: { type: "string" as const, maxLength: 50 },
           label: { type: "string" as const, maxLength: 100 },
-          type: { type: "string" as const, enum: ["STOCK", "SERVICE"] },
+          type: { type: "string" as const, enum: ITEM_TYPES },
         },
       },
       CreateCategory: {
@@ -694,12 +712,26 @@ const swaggerDefinition = {
           id: { type: "integer" as const },
           businessId: { type: "integer" as const },
           itemId: { type: "integer" as const },
+          item: { $ref: "#/components/schemas/Item" },
           itemName: { type: "string" as const, description: "Item name (list responses)." },
+          hsnCode: { type: "string" as const, nullable: true },
+          sacCode: { type: "string" as const, nullable: true },
+          isTaxable: { type: "boolean" as const },
+          taxType: { type: "string" as const, nullable: true },
+          cgstRate: { type: "string" as const, nullable: true },
+          sgstRate: { type: "string" as const, nullable: true },
+          igstRate: { type: "string" as const, nullable: true },
+          otherTaxName: { type: "string" as const, nullable: true },
+          otherTaxRate: { type: "string" as const, nullable: true },
           itemType: {
             type: "string" as const,
-            enum: ["STOCK", "SERVICE"],
+            enum: ITEM_TYPES,
             description: "STOCK = batch; SERVICE = rate entry (list responses).",
           },
+          categoryId: { type: "integer" as const, nullable: true },
+          categoryName: { type: "string" as const, nullable: true },
+          supplierName: { type: "string" as const, nullable: true },
+          supplierIsActive: { type: "boolean" as const, nullable: true },
           purchaseDate: { type: "string" as const, format: "date", example: "2025-02-28" },
           quantity: { type: "string" as const },
           quantityPurchased: {
@@ -728,6 +760,83 @@ const swaggerDefinition = {
           supplierId: { type: "integer" as const, nullable: true },
           createdAt: { type: "string" as const, format: "date-time" },
           updatedAt: { type: "string" as const, format: "date-time" },
+        },
+      },
+      StockListItem: {
+        type: "object" as const,
+        properties: {
+          item: { $ref: "#/components/schemas/Item" },
+          itemId: { type: "integer" as const },
+          itemName: { type: "string" as const },
+          hsnCode: { type: "string" as const, nullable: true },
+          sacCode: { type: "string" as const, nullable: true },
+          isTaxable: { type: "boolean" as const },
+          taxType: { type: "string" as const, nullable: true },
+          cgstRate: { type: "string" as const, nullable: true },
+          sgstRate: { type: "string" as const, nullable: true },
+          igstRate: { type: "string" as const, nullable: true },
+          otherTaxName: { type: "string" as const, nullable: true },
+          otherTaxRate: { type: "string" as const, nullable: true },
+          itemType: { type: "string" as const, enum: ITEM_TYPES },
+          unit: { type: "string" as const },
+          categoryId: { type: "integer" as const, nullable: true },
+          categoryName: { type: "string" as const, nullable: true },
+          minStockThreshold: { type: "string" as const, nullable: true },
+          quantityPurchased: { type: "string" as const, nullable: true },
+          quantityAdjusted: { type: "string" as const, nullable: true },
+          quantitySold: { type: "string" as const, nullable: true },
+          actualQuantity: { type: "string" as const, nullable: true },
+          stockValue: { type: "string" as const, nullable: true },
+          purchasedValue: { type: "string" as const, nullable: true },
+          isLowStock: { type: "boolean" as const, nullable: true },
+          stockEntriesCount: { type: "integer" as const },
+          defaultRate: { type: "string" as const, nullable: true },
+          supplierId: { type: "integer" as const, nullable: true },
+          supplierName: { type: "string" as const, nullable: true },
+          supplierIsActive: { type: "boolean" as const, nullable: true },
+        },
+      },
+      StockListResponse: {
+        type: "object" as const,
+        properties: {
+          stock: {
+            type: "array" as const,
+            items: { $ref: "#/components/schemas/StockListItem" },
+          },
+          count: { type: "integer" as const },
+          total: { type: "integer" as const },
+          summary: {
+            type: "object" as const,
+            properties: {
+              stockValue: {
+                type: "object" as const,
+                properties: {
+                  totalItems: { type: "integer" as const },
+                  totalQuantity: { type: "string" as const },
+                  totalAmount: { type: "string" as const },
+                  totalPurchasedValue: { type: "string" as const },
+                },
+              },
+              lowStock: {
+                type: "object" as const,
+                properties: {
+                  totalItems: { type: "integer" as const },
+                  totalQuantity: { type: "string" as const },
+                },
+              },
+            },
+          },
+        },
+      },
+      StockEntriesListResponse: {
+        type: "object" as const,
+        properties: {
+          entries: {
+            type: "array" as const,
+            items: { $ref: "#/components/schemas/StockEntry" },
+          },
+          count: { type: "integer" as const },
+          total: { type: "integer" as const },
         },
       },
       CreateStockEntry: {
@@ -807,7 +916,7 @@ const swaggerDefinition = {
         required: ["name"],
         properties: {
           name: { type: "string" as const, example: "ABC Enterprises" },
-          type: { type: "string" as const, enum: ["CUSTOMER", "SUPPLIER"], default: "CUSTOMER" },
+          type: { type: "string" as const, enum: PARTY_TYPES, default: "CUSTOMER" },
           gstin: { type: "string" as const, nullable: true },
           email: { type: "string" as const, format: "email" },
           phone: { type: "string" as const },
@@ -832,7 +941,7 @@ const swaggerDefinition = {
           id: { type: "integer" as const },
           businessId: { type: "integer" as const, description: "Owning business ID" },
           name: { type: "string" as const },
-          type: { type: "string" as const, enum: ["CUSTOMER", "SUPPLIER"] },
+          type: { type: "string" as const, enum: PARTY_TYPES },
           gstin: { type: "string" as const, nullable: true },
           email: { type: "string" as const, nullable: true },
           phone: { type: "string" as const, nullable: true },
@@ -858,7 +967,7 @@ const swaggerDefinition = {
           partyId: { type: "integer" as const },
           entryType: {
             type: "string" as const,
-            enum: ["OPENING_BALANCE", "INVOICE", "PAYMENT", "CREDIT_NOTE"],
+            enum: PARTY_LEDGER_ENTRY_TYPES,
           },
           referenceType: { type: "string" as const, nullable: true, example: "INVOICE" },
           referenceId: { type: "integer" as const, nullable: true, example: 123 },
@@ -927,7 +1036,7 @@ const swaggerDefinition = {
         properties: {
           partyId: { type: "integer" as const },
           downloadUrl: { type: "string" as const, nullable: true },
-          format: { type: "string" as const, enum: ["pdf"], example: "pdf" },
+          format: { type: "string" as const, enum: PDF_ONLY_FORMAT, example: "pdf" },
           storageConfigured: { type: "boolean" as const },
           generatedAt: { type: "string" as const, format: "date-time", nullable: true },
           period: { $ref: "#/components/schemas/PartyStatementPeriod" },
@@ -946,7 +1055,7 @@ const swaggerDefinition = {
           amount: { type: "string" as const, example: "500.00" },
           paymentMethod: {
             type: "string" as const,
-            enum: ["CASH", "CHEQUE", "UPI", "BANK_TRANSFER", "CARD"],
+            enum: PAYMENT_METHODS,
           },
           referenceNumber: { type: "string" as const, nullable: true },
           notes: { type: "string" as const, nullable: true },
@@ -958,7 +1067,7 @@ const swaggerDefinition = {
         properties: {
           channel: {
             type: "string" as const,
-            enum: ["EMAIL", "WHATSAPP", "SMS", "MANUAL"],
+            enum: INVOICE_COMMUNICATION_CHANNELS,
             default: "MANUAL",
           },
           metadata: {
@@ -976,8 +1085,8 @@ const swaggerDefinition = {
           id: { type: "integer" as const },
           business_id: { type: "integer" as const },
           invoice_id: { type: "integer" as const },
-          action: { type: "string" as const, enum: ["SENT", "REMINDER"] },
-          channel: { type: "string" as const, enum: ["EMAIL", "WHATSAPP", "SMS", "MANUAL"] },
+          action: { type: "string" as const, enum: INVOICE_COMMUNICATION_ACTIONS },
+          channel: { type: "string" as const, enum: INVOICE_COMMUNICATION_CHANNELS },
           metadata: { type: "object" as const, additionalProperties: true, nullable: true },
           action_date: { type: "string" as const, format: "date" },
           created_at: { type: "string" as const, format: "date-time" },
@@ -985,14 +1094,15 @@ const swaggerDefinition = {
       },
       InvoiceItemInput: {
         type: "object" as const,
-        required: ["itemId", "quantity", "unitPrice"],
+        required: ["stockEntryId", "quantity"],
         properties: {
-          itemId: { type: "integer" as const, example: 1 },
+          stockEntryId: { type: "integer" as const, example: 101 },
           quantity: { type: "string" as const, pattern: "^\\d+(\\.\\d{1,2})?$", example: "5.00" },
           unitPrice: {
             type: "string" as const,
             pattern: "^\\d+(\\.\\d{1,2})?$",
             example: "999.99",
+            description: "Optional. If omitted, server uses stock entry selling price.",
           },
           discountPercent: {
             type: "string" as const,
@@ -1006,8 +1116,23 @@ const swaggerDefinition = {
         required: ["partyId", "invoiceDate", "items"],
         properties: {
           partyId: { type: "integer" as const, example: 1 },
-          invoiceDate: { type: "string" as const, format: "date", example: "2026-02-15" },
-          dueDate: { type: "string" as const, format: "date", example: "2026-03-15" },
+          invoiceType: {
+            type: "string" as const,
+            enum: INVOICE_TYPES,
+            default: "SALE_INVOICE",
+          },
+          invoiceDate: {
+            type: "string" as const,
+            format: "date",
+            example: "2026-02-15",
+            description: "Accepts YYYY-MM-DD or ISO datetime.",
+          },
+          dueDate: {
+            type: "string" as const,
+            format: "date",
+            example: "2026-03-15",
+            description: "Accepts YYYY-MM-DD or ISO datetime.",
+          },
           items: {
             type: "array" as const,
             minItems: 1,
@@ -1015,6 +1140,7 @@ const swaggerDefinition = {
           },
           discountAmount: { type: "string" as const, default: "0", example: "0.00" },
           discountPercent: { type: "string" as const, default: "0", example: "0.00" },
+          roundOffAmount: { type: "string" as const, default: "0", example: "0.00" },
           notes: { type: "string" as const },
         },
       },
@@ -1030,13 +1156,15 @@ const swaggerDefinition = {
             example: "2025-2026",
             description: "Financial year the invoice belongs to",
           },
-          status: { type: "string" as const, enum: ["DRAFT", "FINAL", "CANCELLED"] },
+          invoiceType: { type: "string" as const, enum: INVOICE_TYPES },
+          status: { type: "string" as const, enum: INVOICE_STATUSES },
           partyId: { type: "integer" as const },
           invoiceDate: { type: "string" as const, format: "date-time" },
           dueDate: { type: "string" as const, format: "date-time", nullable: true },
           subTotal: { type: "string" as const },
           discountAmount: { type: "string" as const, nullable: true },
           discountPercent: { type: "string" as const, nullable: true },
+          roundOffAmount: { type: "string" as const, nullable: true },
           cgstAmount: { type: "string" as const, nullable: true },
           sgstAmount: { type: "string" as const, nullable: true },
           igstAmount: { type: "string" as const, nullable: true },
@@ -1069,6 +1197,10 @@ const swaggerDefinition = {
         properties: {
           id: { type: "integer" as const },
           itemId: { type: "integer" as const },
+          stockEntryId: { type: "integer" as const, nullable: true },
+          itemName: { type: "string" as const, nullable: true },
+          hsnCode: { type: "string" as const, nullable: true },
+          sacCode: { type: "string" as const, nullable: true },
           quantity: { type: "string" as const },
           unitPrice: { type: "string" as const },
           discountPercent: { type: "string" as const, nullable: true },
@@ -1111,10 +1243,11 @@ const swaggerDefinition = {
             type: "string" as const,
             pattern: "^\\d+(\\.\\d{1,2})?$",
             example: "5000.00",
+            description: "Non-negative decimal string; must be greater than zero.",
           },
           paymentMethod: {
             type: "string" as const,
-            enum: ["CASH", "CHEQUE", "UPI", "BANK_TRANSFER", "CARD"],
+            enum: PAYMENT_METHODS,
           },
           referenceNumber: { type: "string" as const },
           notes: { type: "string" as const },
@@ -1152,7 +1285,7 @@ const swaggerDefinition = {
         properties: {
           id: { type: "integer" as const },
           planId: { type: "integer" as const },
-          status: { type: "string" as const, enum: ["ACTIVE", "EXPIRED", "CANCELLED"] },
+          status: { type: "string" as const, enum: SUBSCRIPTION_STATUSES },
           startDate: { type: "string" as const, format: "date-time" },
           endDate: { type: "string" as const, format: "date-time", nullable: true },
           invoicesThisMonth: { type: "integer" as const, nullable: true },
@@ -1186,7 +1319,7 @@ const swaggerDefinition = {
           actorRole: {
             type: "string" as const,
             nullable: true,
-            enum: ["OWNER", "STAFF"],
+            enum: USER_ROLES,
             description: "Role of the actor at time of action",
           },
           action: { type: "string" as const },
@@ -1233,7 +1366,7 @@ const swaggerDefinition = {
             type: "boolean" as const,
             description: "Whether inventory was reversed",
           },
-          status: { type: "string" as const, enum: ["DRAFT", "FINAL"] },
+          status: { type: "string" as const, enum: [INVOICE_STATUSES[0], INVOICE_STATUSES[1]] },
           createdAt: { type: "string" as const, format: "date-time" },
           updatedAt: { type: "string" as const, format: "date-time" },
           deletedAt: { type: "string" as const, format: "date-time", nullable: true },
@@ -1247,7 +1380,7 @@ const swaggerDefinition = {
           itemId: { type: "integer" as const },
           movementType: {
             type: "string" as const,
-            enum: ["SALE", "PURCHASE", "ADJUSTMENT", "RETURN"],
+            enum: STOCK_MOVEMENT_TYPES,
           },
           quantity: { type: "string" as const },
           referenceId: { type: "integer" as const, nullable: true },
@@ -1269,7 +1402,7 @@ const swaggerDefinition = {
           email: { type: "string" as const },
           firstName: { type: "string" as const, nullable: true },
           lastName: { type: "string" as const, nullable: true },
-          role: { type: "string" as const, enum: ["OWNER", "STAFF"] },
+          role: { type: "string" as const, enum: USER_ROLES },
           isActive: { type: "boolean" as const },
           createdAt: { type: "string" as const, format: "date-time" },
         },
@@ -1278,8 +1411,18 @@ const swaggerDefinition = {
         type: "object" as const,
         properties: {
           partyId: { type: "integer" as const },
-          invoiceDate: { type: "string" as const, format: "date" },
-          dueDate: { type: "string" as const, format: "date" },
+          invoiceType: { type: "string" as const, enum: INVOICE_TYPES },
+          invoiceDate: {
+            type: "string" as const,
+            format: "date",
+            description: "Accepts YYYY-MM-DD or ISO datetime.",
+          },
+          dueDate: {
+            type: "string" as const,
+            format: "date",
+            nullable: true,
+            description: "Accepts YYYY-MM-DD or ISO datetime. Use null to clear due date.",
+          },
           notes: { type: "string" as const },
           discountAmount: {
             type: "string" as const,
@@ -1291,9 +1434,14 @@ const swaggerDefinition = {
             pattern: "^\\d+(\\.\\d{1,2})?$",
             description: "Percentage discount. Triggers server-side total recalculation.",
           },
+          roundOffAmount: {
+            type: "string" as const,
+            pattern: "^-?\\d+(\\.\\d{1,2})?$",
+            description: "Round-off amount added to total amount.",
+          },
         },
         description:
-          "Only DRAFT invoices can be updated. Finalized and cancelled invoices are immutable. Changing discountAmount or discountPercent automatically recalculates subTotal and totalAmount.",
+          "Only DRAFT invoices can be updated. Finalized and cancelled invoices are immutable. Changing party/discount/round-off values triggers server-side recalculation.",
       },
       Error401: {
         type: "object" as const,
@@ -1408,7 +1556,7 @@ const swaggerDefinition = {
           totalTax: { type: "string" as const, example: "900.00" },
           paidAmount: { type: "string" as const, example: "5900.00" },
           outstanding: { type: "string" as const, example: "0.00" },
-          status: { type: "string" as const, enum: ["DRAFT", "FINAL", "CANCELLED"] },
+          status: { type: "string" as const, enum: INVOICE_STATUSES },
         },
       },
       SalesReport: {
@@ -1442,7 +1590,7 @@ const swaggerDefinition = {
         properties: {
           partyId: { type: "integer" as const },
           partyName: { type: "string" as const, example: "ABC Corp" },
-          type: { type: "string" as const, enum: ["CUSTOMER", "SUPPLIER"] },
+          type: { type: "string" as const, enum: PARTY_TYPES },
           totalInvoiced: { type: "string" as const, example: "50000.00" },
           totalPaid: { type: "string" as const, example: "30000.00" },
           outstanding: { type: "string" as const, example: "20000.00" },
@@ -2011,7 +2159,7 @@ const swaggerDefinition = {
           {
             name: "type",
             in: "query" as const,
-            schema: { type: "string" as const, enum: ["STOCK", "SERVICE"] },
+            schema: { type: "string" as const, enum: ITEM_TYPES },
             description: "Filter by unit type",
           },
         ],
@@ -2328,8 +2476,12 @@ const swaggerDefinition = {
         ],
         responses: {
           "200": {
-            description:
-              "stock: [{ itemId, itemName, itemType (STOCK|SERVICE), unit, categoryId, categoryName, minStockThreshold, quantityPurchased/quantityAdjusted/quantitySold/actualQuantity (null for SERVICE), stockValue, purchasedValue, isLowStock (null for SERVICE), stockEntriesCount, defaultRate (selling price per unit for SERVICE, null for STOCK), supplierId, supplierName, supplierIsActive }], count, total, summary. SERVICE items have no inventory; defaultRate shows rate (e.g. per hr). supplierIsActive is null when no supplier is linked.",
+            description: "Stock list with full item master details",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/StockListResponse" },
+              },
+            },
           },
         },
       },
@@ -2396,8 +2548,12 @@ const swaggerDefinition = {
         ],
         responses: {
           "200": {
-            description:
-              "entries: StockEntry[] with itemName, itemType (STOCK|SERVICE), unit, categoryId, categoryName, supplierName, supplierIsActive. For SERVICE entries quantityPurchased/quantityAdjusted/quantitySold/actualQuantity are null; quantity + sellingPrice define the rate.",
+            description: "Stock entries with full item master details",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/StockEntriesListResponse" },
+              },
+            },
           },
         },
       },
@@ -2539,7 +2695,7 @@ const swaggerDefinition = {
           {
             name: "type",
             in: "query" as const,
-            schema: { type: "string" as const, enum: ["CUSTOMER", "SUPPLIER"] },
+            schema: { type: "string" as const, enum: PARTY_TYPES },
           },
           {
             name: "includeInactive",
@@ -2727,7 +2883,7 @@ const swaggerDefinition = {
             name: "format",
             in: "query" as const,
             required: false,
-            schema: { type: "string" as const, enum: ["json", "pdf"], default: "json" },
+            schema: { type: "string" as const, enum: REPORT_FORMATS, default: "json" },
           },
         ],
         responses: {
@@ -2769,18 +2925,30 @@ const swaggerDefinition = {
             content: { "application/json": { schema: { $ref: "#/components/schemas/Invoice" } } },
           },
           "400": { $ref: "#/components/responses/ValidationError" },
-          "404": { description: "Party or item not found" },
+          "404": { description: "Party or stock entry not found" },
         },
       },
       get: {
         summary: "List invoices with optional filters",
+        description:
+          "Date filtering uses an inclusive YYYY-MM-DD range and requires both startDate and endDate together.",
         tags: ["Invoices"],
         security: [{ BearerAuth: [] }],
         parameters: [
           {
             name: "status",
             in: "query" as const,
-            schema: { type: "string" as const, enum: ["DRAFT", "FINAL", "CANCELLED"] },
+            schema: { type: "string" as const, enum: INVOICE_STATUSES },
+          },
+          {
+            name: "invoiceType",
+            in: "query" as const,
+            schema: { type: "string" as const, enum: INVOICE_TYPES },
+          },
+          {
+            name: "partyId",
+            in: "query" as const,
+            schema: { type: "integer" as const },
           },
           {
             name: "startDate",
@@ -2903,7 +3071,7 @@ const swaggerDefinition = {
       post: {
         summary: "Finalize a draft invoice (OWNER only, idempotent)",
         description:
-          "Requires OWNER role. Requires `Idempotency-Key` header (returns 400 without it). Changes status to FINAL, deducts stock, and makes the invoice immutable. **Idempotent:** if the invoice is already FINAL, returns the existing invoice without re-deducting stock or creating duplicate audit entries.",
+          "Requires OWNER role. Requires `Idempotency-Key` header (returns 400 without it). Changes status to FINAL and makes the invoice immutable. Stock deduction and stock-availability checks apply only to `SALE_INVOICE`; other invoice types finalize without stock movement. **Idempotent:** if the invoice is already FINAL, returns the existing invoice without duplicate side effects.",
         tags: ["Invoices"],
         security: [{ BearerAuth: [] }],
         parameters: [
@@ -2935,7 +3103,8 @@ const swaggerDefinition = {
           "403": { $ref: "#/components/responses/Forbidden" },
           "404": { $ref: "#/components/responses/NotFound" },
           "409": {
-            description: "Only draft invoices can be finalized, or insufficient stock is available",
+            description:
+              "Only DRAFT invoices can be finalized, or insufficient stock is available for SALE_INVOICE lines",
           },
         },
       },
@@ -2964,8 +3133,9 @@ const swaggerDefinition = {
             description: "Payment recorded",
             content: { "application/json": { schema: { $ref: "#/components/schemas/Payment" } } },
           },
+          "400": { description: "Validation error or payment exceeds invoice total amount" },
           "404": { $ref: "#/components/responses/NotFound" },
-          "409": { description: "Cannot pay on cancelled invoice" },
+          "409": { description: "Payments can only be recorded on FINAL invoices" },
         },
       },
     },

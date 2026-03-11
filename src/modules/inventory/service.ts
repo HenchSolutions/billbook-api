@@ -380,16 +380,18 @@ export class InventoryService {
   async getStockEntry(entryId: number, businessId: number) {
     const entry = await stockEntryRepository.getByIdAndBusiness(entryId, businessId);
     if (!entry) throw new ApiError(404, "Stock entry not found", { code: ErrorCode.NOT_FOUND });
-    const [totals] = await Promise.all([
+    const [adjustmentTotals, saleTotals] = await Promise.all([
       stockEntryRepository.getAdjustmentTotalsByEntryIds([entry.id]),
+      stockEntryRepository.getSaleTotalsByEntryIds([entry.id]),
     ]);
-    const quantityAdjusted = totals.get(entry.id) ?? "0";
+    const quantityAdjusted = adjustmentTotals.get(entry.id) ?? "0";
     const quantityPurchased = String(entry.quantity);
-    const quantitySold = "0";
+    const saleQuantity = saleTotals.get(entry.id) ?? "0";
+    const quantitySold = Math.abs(parseFloat(saleQuantity)).toFixed(2);
     const actualQuantity = (
       parseFloat(quantityPurchased) +
       parseFloat(quantityAdjusted) -
-      parseFloat(quantitySold)
+      Math.abs(parseFloat(saleQuantity))
     ).toFixed(2);
     return {
       entry,
@@ -441,18 +443,22 @@ export class InventoryService {
     if (!item) throw new ApiError(404, "Item not found", { code: ErrorCode.NOT_FOUND });
     const entries = await stockEntryRepository.listByItem(itemId, businessId);
     const entryIds = entries.map((e) => e.id);
-    const adjustmentTotals =
+    const [adjustmentTotals, saleTotals] =
       entryIds.length > 0
-        ? await stockEntryRepository.getAdjustmentTotalsByEntryIds(entryIds)
-        : new Map<number, string>();
+        ? await Promise.all([
+            stockEntryRepository.getAdjustmentTotalsByEntryIds(entryIds),
+            stockEntryRepository.getSaleTotalsByEntryIds(entryIds),
+          ])
+        : [new Map<number, string>(), new Map<number, string>()];
     return entries.map((e) => {
       const quantityPurchased = String(e.quantity);
       const quantityAdjusted = adjustmentTotals.get(e.id) ?? "0";
-      const quantitySold = "0";
+      const saleQuantity = saleTotals.get(e.id) ?? "0";
+      const quantitySold = Math.abs(parseFloat(saleQuantity)).toFixed(2);
       const actualQuantity = (
         parseFloat(quantityPurchased) +
         parseFloat(quantityAdjusted) -
-        parseFloat(quantitySold)
+        Math.abs(parseFloat(saleQuantity))
       ).toFixed(2);
       return {
         entry: e,
