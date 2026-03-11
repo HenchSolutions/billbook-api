@@ -614,10 +614,13 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
 
     const total = countResult[0]?.count ?? 0;
     const entryIds = rows.map((r) => r.id);
-    const adjustmentTotals =
+    const [adjustmentTotals, saleTotals] =
       entryIds.length > 0
-        ? await this.getAdjustmentTotalsByEntryIds(entryIds)
-        : new Map<number, string>();
+        ? await Promise.all([
+            this.getAdjustmentTotalsByEntryIds(entryIds),
+            this.getSaleTotalsByEntryIds(entryIds),
+          ])
+        : [new Map<number, string>(), new Map<number, string>()];
 
     return {
       entries: rows.map((r) => {
@@ -625,11 +628,12 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
         const isService = itemType === "SERVICE";
         const qtyPurchased = String(r.quantity);
         const qtyAdjusted = adjustmentTotals.get(r.id) ?? "0";
-        const qtySold = "0"; // Sales are not yet allocated to batches
+        const saleQty = saleTotals.get(r.id) ?? "0";
+        const qtySold = Math.abs(parseFloat(saleQty)).toFixed(2);
         const actualQty = (
           parseFloat(qtyPurchased) +
           parseFloat(qtyAdjusted) -
-          parseFloat(qtySold)
+          Math.abs(parseFloat(saleQty))
         ).toFixed(2);
         return {
           id: r.id,
@@ -688,6 +692,33 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
       .where(
         and(
           eq(stockLedger.movement_type, "ADJUSTMENT"),
+          eq(stockLedger.reference_type, "STOCK_ENTRY"),
+          inArray(stockLedger.reference_id, entryIds)
+        )
+      )
+      .groupBy(stockLedger.reference_id);
+    const map = new Map<number, string>();
+    for (const r of rows) {
+      if (r.referenceId != null) map.set(r.referenceId, r.total);
+    }
+    return map;
+  }
+
+  /**
+   * Net sold quantity per stock entry (ledger: SALE + reference_type STOCK_ENTRY + reference_id = entry id).
+   * SALE quantities are stored as negative values.
+   */
+  async getSaleTotalsByEntryIds(entryIds: number[]): Promise<Map<number, string>> {
+    if (entryIds.length === 0) return new Map();
+    const rows = await db
+      .select({
+        referenceId: stockLedger.reference_id,
+        total: sql<string>`coalesce(sum(${stockLedger.quantity})::decimal(15,2), 0)::text`,
+      })
+      .from(stockLedger)
+      .where(
+        and(
+          eq(stockLedger.movement_type, "SALE"),
           eq(stockLedger.reference_type, "STOCK_ENTRY"),
           inArray(stockLedger.reference_id, entryIds)
         )

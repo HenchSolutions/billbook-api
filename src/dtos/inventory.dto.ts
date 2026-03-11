@@ -62,7 +62,7 @@ export interface StockEntryResponseDto {
   quantityPurchased: string;
   /** Net adjustment attributed to this batch (ADJUSTMENT movements with reference_type STOCK_ENTRY). */
   quantityAdjusted: string;
-  /** Sold from this batch. Currently 0 — invoice sales are not yet allocated to batches. */
+  /** Sold from this batch (from SALE movements attributed to this stock entry). */
   quantitySold: string;
   /** quantityPurchased + quantityAdjusted - quantitySold (per-batch remaining when sales are batch-attributed). */
   actualQuantity: string;
