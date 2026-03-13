@@ -31,6 +31,7 @@ export interface IInvoiceListFilters {
   status?: string;
   invoiceType?: string;
   partyId?: number;
+  search?: string;
   startDate?: string;
   endDate?: string;
   limit?: number;

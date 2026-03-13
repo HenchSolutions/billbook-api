@@ -7,7 +7,7 @@ import {
   UpdateStockEntrySchema,
   UnitSchema,
   UpdateUnitSchema,
-} from "../../utils/validation.js";
+} from "../../utils/validation/index.js";
 import { checkLowStockAlert } from "../alerts/service.js";
 import { auditService } from "../audit/service.js";
 import {
@@ -501,8 +501,8 @@ export class InventoryService {
     return category;
   }
 
-  async listCategories(businessId: number) {
-    return categoryRepository.listByBusiness(businessId);
+  async listCategories(businessId: number, opts?: { search?: string; limit?: number }) {
+    return categoryRepository.listByBusiness(businessId, opts);
   }
 
   async getCategory(categoryId: number, businessId: number) {

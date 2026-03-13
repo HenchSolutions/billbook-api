@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import { getBusinessId } from "../../utils/request.helpers.js";
 import { ResponseHelper } from "../../utils/response.helper.js";
-import { CreateSubscriptionSchema } from "../../utils/validation.js";
+import { CreateSubscriptionSchema } from "../../utils/validation/index.js";
 import { subscriptionService } from "./service.js";
 
 export class SubscriptionController {

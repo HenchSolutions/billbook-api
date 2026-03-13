@@ -1,7 +1,8 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, or, ilike } from "drizzle-orm";
 import { db } from "../../db/client.js";
 import { parties } from "../../db/schema/index.js";
 import { BaseRepository, type DrizzleTx } from "../../utils/base-repository.js";
+import { likePattern } from "../../utils/search.js";
 
 export class PartyRepository extends BaseRepository<typeof parties> {
   constructor() {
@@ -63,28 +64,45 @@ export class PartyRepository extends BaseRepository<typeof parties> {
     return this.findOne([eq(parties.id, id), eq(parties.business_id, businessId)]);
   }
 
+  /** List parties with optional type filter, search (name, email, phone, gstin, address, city, state), and pagination. */
   async getPartiesByBusiness(
     businessId: number,
     type?: string,
     limit: number = 100,
     offset: number = 0,
-    opts?: { includeInactive?: boolean }
+    opts?: { includeInactive?: boolean; search?: string }
   ) {
-    const where = type
-      ? [eq(parties.business_id, businessId), eq(parties.type, type)]
-      : [eq(parties.business_id, businessId)];
+    const conditions = [eq(parties.business_id, businessId)];
+    if (type) conditions.push(eq(parties.type, type));
+    if (!opts?.includeInactive) conditions.push(eq(parties.is_active, true));
 
-    if (opts?.includeInactive) {
-      return this.db
-        .select()
-        .from(parties)
-        .where(and(...where))
-        .orderBy(asc(parties.name))
-        .limit(limit)
-        .offset(offset);
+    const searchTerm =
+      opts?.search != null && opts.search.trim() !== "" ? opts.search.trim() : null;
+    if (searchTerm != null) {
+      const pattern = likePattern(searchTerm);
+      const searchCondition = or(
+        ilike(parties.name, pattern),
+        ilike(parties.email, pattern),
+        ilike(parties.phone, pattern),
+        ilike(parties.gstin, pattern),
+        ilike(parties.address, pattern),
+        ilike(parties.city, pattern),
+        ilike(parties.state, pattern)
+      );
+      if (searchCondition) conditions.push(searchCondition);
     }
 
-    return this.findMany({ where, limit, offset, orderBy: { column: parties.name } });
+    const where = conditions.length === 1 ? conditions[0] : and(...conditions);
+    const limitClamped = Math.min(Math.max(1, limit), 200);
+    const offsetClamped = Math.max(0, offset);
+
+    return this.db
+      .select()
+      .from(parties)
+      .where(where)
+      .orderBy(asc(parties.name))
+      .limit(limitClamped)
+      .offset(offsetClamped);
   }
 
   /** Set active state. Inactive parties are hidden from normal lists and lookups. */

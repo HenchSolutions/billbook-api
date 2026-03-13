@@ -12,12 +12,15 @@ import { ResponseHelper } from "../../utils/response.helper.js";
 import {
   CategorySchema,
   ItemSchema,
+  ListItemsQuerySchema,
+  ListStockEntriesQuerySchema,
+  ListStockQuerySchema,
   StockAdjustmentSchema,
   StockEntrySchema,
   UpdateStockEntrySchema,
   UnitSchema,
   UpdateUnitSchema,
-} from "../../utils/validation.js";
+} from "../../utils/validation/index.js";
 import { inventoryService } from "./service.js";
 
 export class InventoryController {
@@ -44,19 +47,13 @@ export class InventoryController {
 
   async listItems(req: Request, res: Response) {
     const businessId = getBusinessId(req);
-    const categoryId =
-      req.query.categoryId != null ? parseInt(String(req.query.categoryId)) : undefined;
-    const search = typeof req.query.search === "string" ? req.query.search : undefined;
-    const limit = req.query.limit != null ? parseInt(String(req.query.limit)) : undefined;
-    const offset = req.query.offset != null ? parseInt(String(req.query.offset)) : undefined;
-    const includeInactive =
-      req.query.includeInactive === "true" || req.query.includeInactive === "1";
+    const query = ListItemsQuerySchema.parse(req.query);
     const { items: rows, total } = await inventoryService.listItems(businessId, {
-      categoryId,
-      search,
-      limit,
-      offset,
-      includeInactive,
+      categoryId: query.categoryId,
+      search: query.search,
+      limit: query.limit,
+      offset: query.offset,
+      includeInactive: query.includeInactive,
     });
     const items = rows.map((row) =>
       toItemResponseDto(
@@ -97,16 +94,12 @@ export class InventoryController {
 
   async getStockList(req: Request, res: Response) {
     const businessId = getBusinessId(req);
-    const categoryId =
-      req.query.categoryId != null ? parseInt(String(req.query.categoryId)) : undefined;
-    const search = typeof req.query.search === "string" ? req.query.search : undefined;
-    const limit = req.query.limit != null ? parseInt(String(req.query.limit)) : undefined;
-    const offset = req.query.offset != null ? parseInt(String(req.query.offset)) : undefined;
+    const query = ListStockQuerySchema.parse(req.query);
     const result = await inventoryService.getStockList(businessId, {
-      categoryId,
-      search,
-      limit,
-      offset,
+      categoryId: query.categoryId,
+      search: query.search,
+      limit: query.limit,
+      offset: query.offset,
     });
     const stock: StockListItemDto[] = result.items.map((r) => ({
       item: {
@@ -260,19 +253,13 @@ export class InventoryController {
 
   async listStockEntries(req: Request, res: Response) {
     const businessId = getBusinessId(req);
-    const itemId = req.query.itemId != null ? parseInt(String(req.query.itemId)) : undefined;
-    const categoryId =
-      req.query.categoryId != null ? parseInt(String(req.query.categoryId)) : undefined;
-    const search = typeof req.query.search === "string" ? req.query.search : undefined;
-    const limit = req.query.limit != null ? parseInt(String(req.query.limit)) : undefined;
-    const offset = req.query.offset != null ? parseInt(String(req.query.offset)) : undefined;
-
+    const query = ListStockEntriesQuerySchema.parse(req.query);
     const result = await inventoryService.listStockEntriesWithItemDetails(businessId, {
-      itemId,
-      categoryId,
-      search,
-      limit,
-      offset,
+      itemId: query.itemId,
+      categoryId: query.categoryId,
+      search: query.search,
+      limit: query.limit,
+      offset: query.offset,
     });
 
     const entries = result.entries.map((e) => ({
@@ -354,7 +341,9 @@ export class InventoryController {
   }
 
   async listCategories(req: Request, res: Response) {
-    const categories = await inventoryService.listCategories(getBusinessId(req));
+    const search = typeof req.query.search === "string" ? req.query.search : undefined;
+    const limit = req.query.limit != null ? parseInt(String(req.query.limit)) : undefined;
+    const categories = await inventoryService.listCategories(getBusinessId(req), { search, limit });
     return ResponseHelper.success(
       res,
       { categories: categories.map(toCategoryResponseDto), count: categories.length },

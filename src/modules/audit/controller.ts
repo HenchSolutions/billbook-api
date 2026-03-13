@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import { getBusinessId } from "../../utils/request.helpers.js";
 import { ResponseHelper } from "../../utils/response.helper.js";
-import { AuditActionSchema, PaginationSchema } from "../../utils/validation.js";
+import { AuditActionSchema, PaginationSchema } from "../../utils/validation/index.js";
 import { auditService } from "./service.js";
 
 export class AuditController {

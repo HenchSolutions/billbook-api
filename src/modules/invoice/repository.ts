@@ -1,8 +1,9 @@
-import { eq, and, desc, sql, gte, lte, count } from "drizzle-orm";
+import { eq, and, desc, sql, gte, lte, count, or, ilike } from "drizzle-orm";
 import { INVOICE_STATUS_CANCELLED, INVOICE_STATUS_FINAL } from "../../constants/index.js";
 import { db } from "../../db/client.js";
-import { invoices, payments } from "../../db/schema/index.js";
+import { invoices, parties, payments } from "../../db/schema/index.js";
 import { BaseRepository, type DrizzleTx } from "../../utils/base-repository.js";
+import { likePattern } from "../../utils/search.js";
 
 export class InvoiceRepository extends BaseRepository<typeof invoices> {
   constructor() {
@@ -39,44 +40,74 @@ export class InvoiceRepository extends BaseRepository<typeof invoices> {
       partyId?: number;
       startDate?: Date;
       endDate?: Date;
+      search?: string;
       limit?: number;
       offset?: number;
     }
   ) {
-    // Build where conditions
     const conditions = [eq(invoices.business_id, businessId), eq(invoices.is_deleted, false)];
 
     if (filters?.status) {
       conditions.push(eq(invoices.status, filters.status));
     }
-
     if (filters?.invoiceType) {
       conditions.push(eq(invoices.invoice_type, filters.invoiceType));
     }
-
     if (filters?.partyId != null) {
       conditions.push(eq(invoices.party_id, filters.partyId));
     }
-
     if (filters?.startDate) {
       conditions.push(gte(invoices.invoice_date, filters.startDate));
     }
-
     if (filters?.endDate) {
       conditions.push(lte(invoices.invoice_date, filters.endDate));
     }
 
+    const searchTerm =
+      filters?.search != null && filters.search.trim() !== "" ? filters.search.trim() : null;
+    if (searchTerm != null) {
+      const pattern = likePattern(searchTerm);
+      const searchCondition = or(
+        ilike(invoices.invoice_number, pattern),
+        ilike(parties.name, pattern)
+      );
+      if (searchCondition) conditions.push(searchCondition);
+    }
+
     const whereClause = and(...conditions);
+    const limit = filters?.limit ?? 100;
+    const offset = filters?.offset ?? 0;
+
+    if (searchTerm != null) {
+      const [rows, totalResult] = await Promise.all([
+        db
+          .select({
+            invoice: invoices,
+            party: parties,
+          })
+          .from(invoices)
+          .innerJoin(parties, eq(invoices.party_id, parties.id))
+          .where(whereClause)
+          .orderBy(desc(invoices.invoice_date))
+          .limit(limit)
+          .offset(offset),
+        db
+          .select({ total: count() })
+          .from(invoices)
+          .innerJoin(parties, eq(invoices.party_id, parties.id))
+          .where(whereClause),
+      ]);
+      const invoicesWithParty = rows.map((r) => ({ ...r.invoice, party: r.party }));
+      return { invoices: invoicesWithParty, total: totalResult[0]?.total ?? 0 };
+    }
 
     const [rows, totalResult] = await Promise.all([
       db.query.invoices.findMany({
         where: whereClause,
-        with: {
-          party: true,
-        },
+        with: { party: true },
         orderBy: desc(invoices.invoice_date),
-        limit: filters?.limit ?? 100,
-        offset: filters?.offset ?? 0,
+        limit,
+        offset,
       }),
       db.select({ total: count() }).from(invoices).where(whereClause),
     ]);

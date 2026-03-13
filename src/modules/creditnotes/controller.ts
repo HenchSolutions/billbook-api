@@ -2,7 +2,7 @@ import { Request, Response } from "express";
 import { toCreditNoteResponseDto } from "../../dtos/index.js";
 import { getBusinessId, getUserId, getUser } from "../../utils/request.helpers.js";
 import { ResponseHelper } from "../../utils/response.helper.js";
-import { CreditNoteSchema } from "../../utils/validation.js";
+import { CreditNoteSchema } from "../../utils/validation/index.js";
 import { creditNoteService } from "./service.js";
 
 export class CreditNoteController {

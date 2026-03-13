@@ -5,10 +5,11 @@ import { getBusinessId, getUserId, getUser } from "../../utils/request.helpers.j
 import { ResponseHelper } from "../../utils/response.helper.js";
 import { getSignedUrl, uploadFile } from "../../utils/storage.js";
 import {
+  ListPartiesQuerySchema,
   PartySchema,
   PartyStatementQuerySchema,
   RecordPaymentSchema,
-} from "../../utils/validation.js";
+} from "../../utils/validation/index.js";
 import { businessService } from "../business/service.js";
 import { partyLedgerService } from "./ledger.service.js";
 import { partyService } from "./service.js";
@@ -34,14 +35,14 @@ export class PartyController {
   }
 
   async listParties(req: Request, res: Response) {
-    const { type } = req.query;
-    const includeInactive =
-      req.query.includeInactive === "true" || req.query.includeInactive === "1";
-    const parties = await partyService.listParties(
-      getBusinessId(req),
-      type as string | undefined,
-      includeInactive
-    );
+    const query = ListPartiesQuerySchema.parse(req.query);
+    const parties = await partyService.listParties(getBusinessId(req), {
+      type: query.type,
+      includeInactive: query.includeInactive,
+      search: query.search,
+      limit: query.limit,
+      offset: query.offset,
+    });
     return ResponseHelper.success(
       res,
       { parties: parties.map(toPartyResponseDto), count: parties.length },

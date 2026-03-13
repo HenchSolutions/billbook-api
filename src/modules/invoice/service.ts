@@ -63,14 +63,6 @@ function buildRateLabel(values: Array<string | null | undefined>): string {
   return "Varies";
 }
 
-function toUpdatedAtMs(value: unknown): number {
-  if (value instanceof Date) return value.getTime();
-  if (typeof value === "string" || typeof value === "number") {
-    const ms = new Date(value).getTime();
-    return Number.isFinite(ms) ? ms : Date.now();
-  }
-  return Date.now();
-}
 type StockItemRow = { id: number; name: string; type: string };
 type StockEntryWithItemRow = {
   entryId: number;
@@ -197,16 +189,25 @@ export class InvoiceService {
       const cgst = toMoneyString(row.cgst_amount);
       const sgst = toMoneyString(row.sgst_amount);
       const igst = toMoneyString(row.igst_amount);
-      const taxTotal = moneyAdd(moneyAdd(cgst, sgst), igst);
+      const taxAmount = moneyAdd(moneyAdd(cgst, sgst), igst);
+      const lineTotal = toMoneyString(row.line_total);
+      const taxableAmount = moneySubtract(lineTotal, taxAmount);
       const master = itemMap.get(row.item_id);
+      const discountPercent = row.discount_percent ?? "0";
+      const discountAmount = toMoneyString(row.discount_amount ?? "0");
+      const batchLabel = row.stock_entry_id != null ? `Batch #${row.stock_entry_id}` : undefined;
       return {
         name: master?.name ?? `Item ${row.item_id}`,
+        batchLabel: batchLabel ?? null,
         hsnCode: master?.hsnCode ?? null,
         sacCode: master?.sacCode ?? null,
         quantity: row.quantity,
         unitPrice: row.unit_price,
-        lineTotal: row.line_total,
-        taxTotal,
+        discountPercent,
+        discountAmount,
+        taxableAmount,
+        taxAmount,
+        lineTotal,
       };
     });
 
@@ -223,6 +224,8 @@ export class InvoiceService {
       invoiceNumber: invoice.invoice_number,
       invoiceDate: invoice.invoice_date,
       dueDate: invoice.due_date,
+      invoiceType: invoice.invoice_type ?? undefined,
+      roundOffAmount: invoice.round_off_amount ?? undefined,
       business: {
         name: business.name,
         gstin: business.gstin,
@@ -561,12 +564,10 @@ export class InvoiceService {
   async getInvoicePdfMetadata(invoiceId: number, businessId: number) {
     const invoice = await this.getInvoice(invoiceId, businessId);
 
-    const updatedAtMs = toUpdatedAtMs(invoice.updated_at);
-    const versionedStoragePath = `invoices/${businessId}/${invoice.invoice_number}-${invoice.id}-${updatedAtMs}.pdf`;
+    const storagePath = `invoices/${businessId}/${invoice.invoice_number}.pdf`;
 
     if (invoice.storage_path) {
-      // Use cached PDF only if it matches the current invoice version.
-      if (invoice.storage_path === versionedStoragePath) {
+      if (invoice.storage_path === storagePath) {
         const signedUrl = await getSignedUrl(invoice.storage_path);
         return {
           invoice,
@@ -580,11 +581,7 @@ export class InvoiceService {
     const pdfData = await this.buildInvoicePdfData(invoice, businessId);
     const pdfBytes = await renderInvoicePdf(pdfData);
 
-    const storedPath = await uploadFile(
-      versionedStoragePath,
-      Buffer.from(pdfBytes),
-      "application/pdf"
-    );
+    const storedPath = await uploadFile(storagePath, Buffer.from(pdfBytes), "application/pdf");
     if (!storedPath) {
       return {
         invoice,
@@ -613,6 +610,7 @@ export class InvoiceService {
       status: filters.status,
       invoiceType: filters.invoiceType,
       partyId: filters.partyId,
+      search: filters.search,
       startDate: filters.startDate ? new Date(filters.startDate) : undefined,
       endDate: filters.endDate ? new Date(filters.endDate) : undefined,
       limit: filters.limit || 50,

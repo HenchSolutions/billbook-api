@@ -9,6 +9,22 @@ import {
   units,
 } from "../../db/schema/index.js";
 import { BaseRepository, type DrizzleTx } from "../../utils/base-repository.js";
+import { likePattern } from "../../utils/search.js";
+
+/**
+ * Build case-insensitive search condition across item name, description, category name, HSN, SAC.
+ * Use when items is joined with categories (leftJoin). Pattern: %term% on each field.
+ */
+function itemSearchCondition(term: string) {
+  const pattern = likePattern(term);
+  return or(
+    ilike(items.name, pattern),
+    ilike(items.description, pattern),
+    ilike(categories.name, pattern),
+    ilike(items.hsn_code, pattern),
+    ilike(items.sac_code, pattern)
+  );
+}
 
 export class ItemRepository extends BaseRepository<typeof items> {
   constructor() {
@@ -90,7 +106,7 @@ export class ItemRepository extends BaseRepository<typeof items> {
     });
   }
 
-  /** List items with optional category filter and name search. activeOnly: false shows inactive items (item list). Paginated. */
+  /** List items with optional category filter and search (name, description, category, HSN, SAC). activeOnly: false shows inactive items (item list). Paginated. */
   async getItemsByBusiness(
     businessId: number,
     opts: {
@@ -102,16 +118,29 @@ export class ItemRepository extends BaseRepository<typeof items> {
     } = {}
   ) {
     const { categoryId, search, limit = 50, offset = 0, activeOnly = true } = opts;
+    const searchTerm = search != null && search.trim() !== "" ? search.trim() : null;
     const conditions = [
       eq(items.business_id, businessId),
       ...(activeOnly ? [eq(items.is_active, true)] : []),
       ...(categoryId != null ? [eq(items.category_id, categoryId)] : []),
-      ...(search != null && search.trim() !== "" ? [ilike(items.name, `%${search.trim()}%`)] : []),
+      ...(searchTerm != null ? [itemSearchCondition(searchTerm)] : []),
     ];
     const where = conditions.length === 1 ? conditions[0] : and(...conditions);
 
     const limitClamped = Math.min(Math.max(1, limit), 200);
     const offsetClamped = Math.max(0, offset);
+
+    const countQuery =
+      searchTerm != null
+        ? db
+            .select({ count: sql<number>`count(*)::int` })
+            .from(items)
+            .leftJoin(categories, eq(items.category_id, categories.id))
+            .where(where)
+        : db
+            .select({ count: sql<number>`count(*)::int` })
+            .from(items)
+            .where(where);
 
     const [rows, countResult] = await Promise.all([
       db
@@ -125,10 +154,7 @@ export class ItemRepository extends BaseRepository<typeof items> {
         .orderBy(items.name)
         .limit(limitClamped)
         .offset(offsetClamped),
-      db
-        .select({ count: sql<number>`count(*)::int` })
-        .from(items)
-        .where(where),
+      countQuery,
     ]);
 
     return {
@@ -159,7 +185,7 @@ export class ItemRepository extends BaseRepository<typeof items> {
   }
 
   /**
-   * Stock list with search, category filter, pagination, and summary.
+   * Stock list with search (name, description, category, HSN, SAC), category filter, pagination, and summary.
    * Includes both STOCK and SERVICE items. STOCK: quantity/value from ledger; SERVICE: 0 quantity, entry count and rate from stock_entries.
    * Summary: stockValue (totalItems, totalQuantity, totalAmount, totalPurchasedValue), lowStock (totalItems, totalQuantity). List is paginated.
    */
@@ -168,25 +194,42 @@ export class ItemRepository extends BaseRepository<typeof items> {
     opts: { categoryId?: number; search?: string; limit?: number; offset?: number } = {}
   ) {
     const { categoryId, search, limit = 50, offset = 0 } = opts;
+    const searchTerm = search != null && search.trim() !== "" ? search.trim() : null;
     const conditions = [
       eq(items.business_id, businessId),
       eq(items.is_active, true),
       ...(categoryId != null ? [eq(items.category_id, categoryId)] : []),
-      ...(search != null && search.trim() !== "" ? [ilike(items.name, `%${search.trim()}%`)] : []),
+      ...(searchTerm != null ? [itemSearchCondition(searchTerm)] : []),
     ];
     const where = conditions.length === 1 ? conditions[0] : and(...conditions);
     const limitClamped = Math.min(Math.max(1, limit), 200);
     const offsetClamped = Math.max(0, offset);
 
+    const withCategoryJoin = searchTerm != null;
+    const countQ = withCategoryJoin
+      ? db
+          .select({ count: sql<number>`count(*)::int` })
+          .from(items)
+          .leftJoin(categories, eq(items.category_id, categories.id))
+          .where(where)
+      : db
+          .select({ count: sql<number>`count(*)::int` })
+          .from(items)
+          .where(where);
+    const allMatchingQ = withCategoryJoin
+      ? db
+          .select({ id: items.id, min_stock_threshold: items.min_stock_threshold })
+          .from(items)
+          .leftJoin(categories, eq(items.category_id, categories.id))
+          .where(where)
+      : db
+          .select({ id: items.id, min_stock_threshold: items.min_stock_threshold })
+          .from(items)
+          .where(where);
+
     const [countResult, allMatchingItems, pageRows] = await Promise.all([
-      db
-        .select({ count: sql<number>`count(*)::int` })
-        .from(items)
-        .where(where),
-      db
-        .select({ id: items.id, min_stock_threshold: items.min_stock_threshold })
-        .from(items)
-        .where(where),
+      countQ,
+      allMatchingQ,
       db
         .select({
           id: items.id,
@@ -528,7 +571,7 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
 
   /**
    * Stock-wise list: each row is a stock entry (batch) with item and category details.
-   * Includes both STOCK (inventory batches) and SERVICE (rate/price entries). Supports filters and pagination.
+   * Includes both STOCK (inventory batches) and SERVICE (rate/price entries). Search: name, description, category, HSN, SAC. Supports filters and pagination.
    */
   async listByBusinessWithItemDetails(
     businessId: number,
@@ -541,12 +584,13 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
     } = {}
   ) {
     const { itemId, categoryId, search, limit = 50, offset = 0 } = opts;
+    const searchTerm = search != null && search.trim() !== "" ? search.trim() : null;
     const conditions = [
       eq(stockEntries.business_id, businessId),
       eq(items.is_active, true),
       ...(itemId != null ? [eq(stockEntries.item_id, itemId)] : []),
       ...(categoryId != null ? [eq(items.category_id, categoryId)] : []),
-      ...(search != null && search.trim() !== "" ? [ilike(items.name, `%${search.trim()}%`)] : []),
+      ...(searchTerm != null ? [itemSearchCondition(searchTerm)] : []),
     ];
     const where = conditions.length === 1 ? conditions[0] : and(...conditions);
     const limitClamped = Math.min(Math.max(1, limit), 200);
@@ -772,9 +816,20 @@ export class CategoryRepository extends BaseRepository<typeof categories> {
     return this.create({ business_id: data.businessId, name: data.name.trim() }, tx);
   }
 
-  async listByBusiness(businessId: number, limit = 500) {
+  /** List categories with optional search by name (case-insensitive). */
+  async listByBusiness(businessId: number, opts?: { limit?: number; search?: string }) {
+    const limit = opts?.limit ?? 500;
+    const searchTerm =
+      opts?.search != null && opts.search.trim() !== "" ? opts.search.trim() : null;
+    const where =
+      searchTerm == null
+        ? eq(categories.business_id, businessId)
+        : and(
+            eq(categories.business_id, businessId),
+            ilike(categories.name, likePattern(searchTerm))
+          );
     return this.findMany({
-      where: eq(categories.business_id, businessId),
+      where,
       limit,
       orderBy: { column: categories.name },
     });
