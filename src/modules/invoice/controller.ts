@@ -16,7 +16,7 @@ import {
   MarkInvoiceCommunicationSchema,
   RecordPaymentSchema,
   UpdateInvoiceSchema,
-} from "../../utils/validation.js";
+} from "../../utils/validation/index.js";
 import { invoiceCommunicationsService } from "./communications.service.js";
 import { invoiceService } from "./service.js";
 
@@ -63,6 +63,7 @@ export class InvoiceController {
       status: validated.status,
       invoiceType: validated.invoiceType,
       partyId: validated.partyId,
+      search: validated.search,
       startDate: validated.startDate,
       endDate: validated.endDate,
       limit: validated.pageSize,
@@ -230,6 +231,7 @@ export class InvoiceController {
           invoiceNumber: result.invoice.invoice_number,
           downloadUrl: null,
           format: "pdf",
+          filename: `${result.invoice.invoice_number}.pdf`,
           message:
             "PDF generated but storage is not configured. Configure Supabase Storage to enable downloads.",
         },
@@ -244,6 +246,7 @@ export class InvoiceController {
         invoiceNumber: result.invoice.invoice_number,
         downloadUrl: result.downloadUrl,
         format: "pdf",
+        filename: `${result.invoice.invoice_number}.pdf`,
         generatedAt: result.generatedAt,
       },
       "Invoice PDF URL retrieved successfully"

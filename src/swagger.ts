@@ -1159,6 +1159,10 @@ const swaggerDefinition = {
           invoiceType: { type: "string" as const, enum: INVOICE_TYPES },
           status: { type: "string" as const, enum: INVOICE_STATUSES },
           partyId: { type: "integer" as const },
+          partyName: { type: "string" as const, nullable: true },
+          partyType: { type: "string" as const, nullable: true },
+          partyPhone: { type: "string" as const, nullable: true },
+          partyGstin: { type: "string" as const, nullable: true },
           invoiceDate: { type: "string" as const, format: "date-time" },
           dueDate: { type: "string" as const, format: "date-time", nullable: true },
           subTotal: { type: "string" as const },
@@ -2100,7 +2104,8 @@ const swaggerDefinition = {
             name: "search",
             in: "query" as const,
             schema: { type: "string" },
-            description: "Search by item name",
+            description:
+              "Search by item name, description, category, HSN or SAC (case-insensitive)",
           },
           {
             name: "limit",
@@ -2301,6 +2306,20 @@ const swaggerDefinition = {
         summary: "List all categories for the business",
         tags: ["Items"],
         security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "search",
+            in: "query" as const,
+            schema: { type: "string" as const },
+            description: "Search by category name (case-insensitive)",
+          },
+          {
+            name: "limit",
+            in: "query" as const,
+            schema: { type: "integer" as const, default: 500 },
+            description: "Max number of categories to return",
+          },
+        ],
         responses: {
           "200": {
             description: "List of categories",
@@ -2445,7 +2464,7 @@ const swaggerDefinition = {
     "/api/items/stock": {
       get: {
         summary:
-          "List stock with search, category filter, pagination; summary: stockValue (totalItems, totalQuantity, totalAmount, totalPurchasedValue), lowStock (totalItems, totalQuantity)",
+          "List stock with search (name, description, category, HSN, SAC), category filter, pagination; summary: stockValue (totalItems, totalQuantity, totalAmount, totalPurchasedValue), lowStock (totalItems, totalQuantity)",
         tags: ["Items"],
         security: [{ BearerAuth: [] }],
         parameters: [
@@ -2459,7 +2478,8 @@ const swaggerDefinition = {
             name: "search",
             in: "query" as const,
             schema: { type: "string" },
-            description: "Item name search",
+            description:
+              "Search by item name, description, category, HSN or SAC (case-insensitive)",
           },
           {
             name: "limit",
@@ -2531,7 +2551,8 @@ const swaggerDefinition = {
             name: "search",
             in: "query" as const,
             schema: { type: "string" },
-            description: "Item name search",
+            description:
+              "Search by item name, description, category, HSN or SAC (case-insensitive)",
           },
           {
             name: "limit",
@@ -2702,6 +2723,25 @@ const swaggerDefinition = {
             in: "query" as const,
             schema: { type: "boolean" as const },
             description: "Pass true to include inactive parties.",
+          },
+          {
+            name: "search",
+            in: "query" as const,
+            schema: { type: "string" as const },
+            description:
+              "Search by name, email, phone, GSTIN, address, city or state (case-insensitive)",
+          },
+          {
+            name: "limit",
+            in: "query" as const,
+            schema: { type: "integer" as const, default: 100 },
+            description: "Page size (max 200)",
+          },
+          {
+            name: "offset",
+            in: "query" as const,
+            schema: { type: "integer" as const, default: 0 },
+            description: "Skip N items",
           },
         ],
         responses: {
@@ -2951,6 +2991,12 @@ const swaggerDefinition = {
             schema: { type: "integer" as const },
           },
           {
+            name: "search",
+            in: "query" as const,
+            schema: { type: "string" as const },
+            description: "Search by invoice number or party name (case-insensitive)",
+          },
+          {
             name: "startDate",
             in: "query" as const,
             schema: { type: "string" as const, format: "date" },
@@ -3007,7 +3053,12 @@ const swaggerDefinition = {
           },
         ],
         responses: {
-          "200": { description: "Invoice with items and payments" },
+          "200": {
+            description: "Invoice with items and payments",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/InvoiceDetail" } },
+            },
+          },
           "404": { $ref: "#/components/responses/NotFound" },
         },
       },
@@ -3288,6 +3339,12 @@ const swaggerDefinition = {
                         "Signed download URL (time-limited). Null if storage is not configured.",
                     },
                     format: { type: "string" as const, example: "pdf" },
+                    filename: {
+                      type: "string" as const,
+                      example: "INV-000001.pdf",
+                      description:
+                        "Suggested filename when saving the PDF (e.g. for download attribute).",
+                    },
                     generatedAt: {
                       type: "string" as const,
                       format: "date-time",

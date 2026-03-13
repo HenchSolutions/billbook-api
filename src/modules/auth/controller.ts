@@ -18,7 +18,7 @@ import {
   RequestPasswordResetOtpSchema,
   VerifyPasswordResetOtpSchema,
   ResetPasswordSchema,
-} from "../../utils/validation.js";
+} from "../../utils/validation/index.js";
 import { authService } from "./service.js";
 
 export class AuthController {

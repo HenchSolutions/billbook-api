@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import { getBusinessId } from "../../utils/request.helpers.js";
 import { ResponseHelper } from "../../utils/response.helper.js";
-import { DateRangeSchema } from "../../utils/validation.js";
+import { DateRangeSchema } from "../../utils/validation/index.js";
 import { taxService } from "./service.js";
 
 export class TaxController {

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ApiError, ErrorCode } from "../../constants/index.js";
-import { BusinessProfileSchema } from "../../utils/validation.js";
+import { BusinessProfileSchema } from "../../utils/validation/index.js";
 import { businessRepository } from "./repository.js";
 
 export class BusinessService {

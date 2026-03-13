@@ -9,7 +9,7 @@ import {
   toMoneyString,
   moneyIsNegative,
 } from "../../utils/money.js";
-import { PartySchema } from "../../utils/validation.js";
+import { PartySchema } from "../../utils/validation/index.js";
 import { auditService } from "../audit/service.js";
 import { partyLedgerService } from "./ledger.service.js";
 import { partyRepository } from "./repository.js";
@@ -120,8 +120,22 @@ export class PartyService {
     return party;
   }
 
-  async listParties(businessId: number, type?: string, includeInactive: boolean = false) {
-    return partyRepository.getPartiesByBusiness(businessId, type, 100, 0, { includeInactive });
+  async listParties(
+    businessId: number,
+    opts?: {
+      type?: string;
+      includeInactive?: boolean;
+      search?: string;
+      limit?: number;
+      offset?: number;
+    }
+  ) {
+    const limit = opts?.limit ?? 100;
+    const offset = opts?.offset ?? 0;
+    return partyRepository.getPartiesByBusiness(businessId, opts?.type, limit, offset, {
+      includeInactive: opts?.includeInactive ?? false,
+      search: opts?.search,
+    });
   }
 
   async updateParty(

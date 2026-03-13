@@ -21,7 +21,7 @@ router.post(
 
 /**
  * GET /parties
- * @query { type?: CUSTOMER|SUPPLIER, includeInactive?: boolean }
+ * @query { type?: CUSTOMER|SUPPLIER, includeInactive?: boolean, search?, limit?, offset? }
  * @returns { parties: [], count }
  */
 router.get(

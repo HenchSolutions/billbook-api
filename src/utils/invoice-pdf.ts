@@ -63,25 +63,56 @@ interface InvoicePdfParty {
 }
 
 interface InvoicePdfItem {
+  /** Item name; optional batch label (e.g. "Batch #1" or stock entry id) for Item/Batch column. */
   name: string;
+  batchLabel?: string | null;
   hsnCode?: string | null;
   sacCode?: string | null;
   quantity: string;
   unitPrice: string;
+  /** Item-level discount percentage (e.g. "0", "10"). */
+  discountPercent: string;
+  /** Item-level discount amount. */
+  discountAmount: string;
+  /** Amount before tax (taxable value). */
+  taxableAmount: string;
+  /** Tax amount (CGST+SGST+IGST) for this line. */
+  taxAmount: string;
+  /** Line total (taxable + tax) = net amount. */
   lineTotal: string;
-  taxTotal: string;
+  /** Alias for line total (Net Amount column). */
+  taxTotal?: string;
+}
+
+/** Human-readable document title for PDF header by invoice type. */
+const INVOICE_TYPE_LABELS: Record<string, string> = {
+  SALE_INVOICE: "Tax Invoice",
+  SALE_RETURN: "Credit Note",
+  PURCHASE_INVOICE: "Purchase Invoice",
+  PURCHASE_RETURN: "Purchase Return",
+};
+
+function getInvoiceDocumentTitle(invoiceType?: string | null): string {
+  if (invoiceType && INVOICE_TYPE_LABELS[invoiceType]) {
+    return INVOICE_TYPE_LABELS[invoiceType];
+  }
+  return "Invoice";
 }
 
 interface InvoicePdfData {
   invoiceNumber: string;
   invoiceDate: Date;
   dueDate?: Date | null;
+  /** SALE_INVOICE | SALE_RETURN | PURCHASE_INVOICE | PURCHASE_RETURN — used for document title in PDF. */
+  invoiceType?: string | null;
   business: InvoicePdfBusiness;
   party: InvoicePdfParty;
   items: InvoicePdfItem[];
   subTotal: string;
   discountAmount: string | null;
   discountPercent: string | null;
+  /** Round-off amount applied to total (optional). */
+  roundOffAmount?: string | null;
   totalTax: string | null;
   taxSummary?: {
     cgst: { rate: string; amount: string };
@@ -133,12 +164,27 @@ function formatMoney(
   return `${currencySymbol}${formatAmount(value)}`;
 }
 
+/** Format date for display (e.g. "13 Mar 2025"). */
 function formatDate(value?: Date | null): string {
   if (!value) return "-";
-  const yyyy = value.getFullYear();
-  const mm = String(value.getMonth() + 1).padStart(2, "0");
-  const dd = String(value.getDate()).padStart(2, "0");
-  return `${yyyy}-${mm}-${dd}`;
+  const months = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+  ];
+  const d = value.getDate();
+  const m = months[value.getMonth()];
+  const y = value.getFullYear();
+  return `${d} ${m} ${y}`;
 }
 
 function formatAddress(
@@ -419,11 +465,15 @@ export async function renderInvoicePdf(data: InvoicePdfData): Promise<Uint8Array
       color: "#4B5563",
       lineHeight: 1.2,
     },
-    colItem: { flexGrow: 1, flexBasis: 0, paddingRight: 8 },
-    colQty: { width: 48, textAlign: "right" },
-    colUnit: { width: 70, textAlign: "right" },
-    colTax: { width: 70, textAlign: "right" },
-    colTotal: { width: 80, textAlign: "right" },
+    colItem: { flexGrow: 1, flexBasis: 0, paddingRight: 8, minWidth: 0 },
+    colQty: { width: 36, textAlign: "right" as const },
+    colUnitPrice: { width: 58, textAlign: "right" as const },
+    colDiscPct: { width: 44, textAlign: "right" as const },
+    colTaxable: { width: 58, textAlign: "right" as const },
+    colTaxAmt: { width: 56, textAlign: "right" as const },
+    colNet: { width: 60, textAlign: "right" as const },
+    /** Header cell wrappers: same width as column, align label right to match data */
+    thCellRight: { flexDirection: "row" as const, justifyContent: "flex-end" as const },
     totalsWrap: {
       flexDirection: "row",
       justifyContent: "flex-end",
@@ -565,7 +615,7 @@ export async function renderInvoicePdf(data: InvoicePdfData): Promise<Uint8Array
       h(
         View,
         { style: styles.headerRight },
-        h(Text, { style: styles.headerTitle }, "INVOICE"),
+        h(Text, { style: styles.headerTitle }, getInvoiceDocumentTitle(data.invoiceType)),
         h(Text, { style: styles.headerInvoiceNo }, `#${data.invoiceNumber}`),
         data.isPaid
           ? h(View, { style: styles.paidBadge }, h(Text, { style: styles.paidBadgeText }, "PAID"))
@@ -591,11 +641,37 @@ export async function renderInvoicePdf(data: InvoicePdfData): Promise<Uint8Array
       h(
         View,
         { style: styles.tableHeader },
-        h(Text, { style: [styles.th, styles.colItem] }, "Item"),
-        h(Text, { style: [styles.th, styles.colQty] }, "Qty"),
-        h(Text, { style: [styles.th, styles.colUnit] }, "Unit"),
-        h(Text, { style: [styles.th, styles.colTax] }, "Tax"),
-        h(Text, { style: [styles.th, styles.colTotal] }, "Total")
+        h(View, { style: styles.colItem }, h(Text, { style: styles.th }, "Item")),
+        h(
+          View,
+          { style: [styles.colQty, styles.thCellRight] },
+          h(Text, { style: styles.th }, "Qty")
+        ),
+        h(
+          View,
+          { style: [styles.colUnitPrice, styles.thCellRight] },
+          h(Text, { style: styles.th }, "Price")
+        ),
+        h(
+          View,
+          { style: [styles.colDiscPct, styles.thCellRight] },
+          h(Text, { style: styles.th }, "Disc. %")
+        ),
+        h(
+          View,
+          { style: [styles.colTaxable, styles.thCellRight] },
+          h(Text, { style: styles.th }, "Taxable")
+        ),
+        h(
+          View,
+          { style: [styles.colTaxAmt, styles.thCellRight] },
+          h(Text, { style: styles.th }, "Tax")
+        ),
+        h(
+          View,
+          { style: [styles.colNet, styles.thCellRight] },
+          h(Text, { style: styles.th }, "Net")
+        )
       ),
       ...items.map((item, idx) => {
         const codeLine =
@@ -615,9 +691,11 @@ export async function renderInvoicePdf(data: InvoicePdfData): Promise<Uint8Array
             codeLine ? h(Text, { style: styles.itemCode }, codeLine) : null
           ),
           h(Text, { style: [styles.td, styles.colQty] }, item.quantity),
-          h(Text, { style: [styles.td, styles.colUnit] }, formatMoney(item.unitPrice)),
-          h(Text, { style: [styles.td, styles.colTax] }, formatMoney(item.taxTotal)),
-          h(Text, { style: [styles.td, styles.colTotal] }, formatMoney(item.lineTotal))
+          h(Text, { style: [styles.td, styles.colUnitPrice] }, formatMoney(item.unitPrice)),
+          h(Text, { style: [styles.td, styles.colDiscPct] }, `${item.discountPercent}%`),
+          h(Text, { style: [styles.td, styles.colTaxable] }, formatMoney(item.taxableAmount)),
+          h(Text, { style: [styles.td, styles.colTaxAmt] }, formatMoney(item.taxAmount)),
+          h(Text, { style: [styles.td, styles.colNet] }, formatMoney(item.lineTotal))
         );
       })
     );
@@ -715,6 +793,16 @@ export async function renderInvoicePdf(data: InvoicePdfData): Promise<Uint8Array
           h(Text, { style: styles.totalsLabel }, "Total Tax"),
           h(Text, { style: styles.totalsValue }, formatMoney(data.totalTax ?? "0.00"))
         ),
+        data.roundOffAmount != null &&
+          data.roundOffAmount !== "" &&
+          parseFloat(String(data.roundOffAmount)) !== 0
+          ? h(
+              View,
+              { style: styles.totalsLine },
+              h(Text, { style: styles.totalsLabel }, "Round Off"),
+              h(Text, { style: styles.totalsValue }, formatMoney(data.roundOffAmount))
+            )
+          : null,
         h(View, { style: styles.divider }),
         h(
           View,
