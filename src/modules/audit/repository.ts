@@ -2,6 +2,7 @@ import { and, count, desc, eq, inArray, isNull, or } from "drizzle-orm";
 import { db } from "../../db/client.js";
 import {
   auditLogs,
+  businesses,
   categories,
   creditNotes,
   invoiceCommunications,
@@ -13,6 +14,7 @@ import {
   units,
   users,
 } from "../../db/schema/index.js";
+import { getClientIpFromContext } from "../../utils/request-context.js";
 
 type InvoiceCommunicationSelect = typeof invoiceCommunications.$inferSelect;
 
@@ -71,17 +73,31 @@ export class AuditRepository {
     resourceId: number;
     details: Record<string, unknown> | null;
     actorRole?: string | null;
+    ipAddress?: string | null;
+    organizationCode?: string | null;
   }) {
+    const ip = data.ipAddress ?? getClientIpFromContext();
+    let orgCode = data.organizationCode ?? null;
+    if (!orgCode && data.businessId) {
+      const row = await db
+        .select({ organization_code: businesses.organization_code })
+        .from(businesses)
+        .where(eq(businesses.id, data.businessId))
+        .limit(1);
+      orgCode = row[0]?.organization_code ?? null;
+    }
     const result = await db
       .insert(auditLogs)
       .values({
         business_id: data.businessId,
+        organization_code: orgCode,
         user_id: data.userId,
         actor_role: data.actorRole || null,
         action: data.action,
         resource_type: data.resourceType,
         resource_id: data.resourceId,
         changes: data.details ? JSON.stringify(data.details) : null,
+        ip_address: ip ?? null,
       })
       .returning();
     return result[0];

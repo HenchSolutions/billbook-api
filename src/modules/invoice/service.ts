@@ -4,6 +4,7 @@ import { ApiError, ErrorCode } from "../../constants/index.js";
 import {
   INVOICE_STATUS_DRAFT,
   INVOICE_TYPE_SALE_INVOICE,
+  INVOICE_TYPE_SALE_RETURN,
   type InvoiceType,
 } from "../../constants/index.js";
 import { db } from "../../db/client.js";
@@ -38,6 +39,7 @@ import {
   getProfileCompletion,
   MIN_PROFILE_COMPLETION_FOR_INVOICE,
 } from "../../utils/profile-completion.js";
+import { getClientIpFromContext } from "../../utils/request-context.js";
 import { getSignedUrl, uploadFile } from "../../utils/storage.js";
 import { checkLowStockAlert } from "../alerts/service.js";
 import { auditService } from "../audit/service.js";
@@ -496,6 +498,10 @@ export class InvoiceService {
           paid_amount: "0",
           notes: notes || null,
           created_by: createdBy,
+          organization_code: business.organization_code,
+          party_code: party.party_code,
+          debit_credit_indicator: invoiceType.startsWith("SALE") ? "D" : "C",
+          created_ip: getClientIpFromContext() ?? undefined,
         })
         .returning();
 
@@ -517,6 +523,8 @@ export class InvoiceService {
           cgst_amount: li.tax.cgstAmount,
           sgst_amount: li.tax.sgstAmount,
           igst_amount: li.tax.igstAmount,
+          created_by: createdBy,
+          created_ip: getClientIpFromContext() ?? undefined,
         }))
       );
 
@@ -799,11 +807,66 @@ export class InvoiceService {
       });
     }
 
-    if (invoice.invoice_type !== INVOICE_TYPE_SALE_INVOICE) {
-      const finalized = await invoiceRepository.finalizeInvoice(invoiceId);
-      if (!finalized) {
-        throw new ApiError(404, "Invoice not found", { code: ErrorCode.NOT_FOUND });
-      }
+    // SALE_RETURN: add stock back (RETURN) + credit party (we owe customer refund).
+    if (invoice.invoice_type === INVOICE_TYPE_SALE_RETURN) {
+      const invoiceItemRows: InvoiceItemRow[] = await db
+        .select()
+        .from(invoiceItems)
+        .where(eq(invoiceItems.invoice_id, invoiceId));
+      const itemIds = [...new Set(invoiceItemRows.map((r) => r.item_id))];
+      const itemRows =
+        itemIds.length > 0
+          ? await db
+              .select({ id: items.id, type: items.type })
+              .from(items)
+              .where(and(eq(items.business_id, businessId), inArray(items.id, itemIds)))
+          : [];
+      const itemMap = new Map(itemRows.map((r) => [r.id, r]));
+
+      await invoiceRepository.transaction(async (tx) => {
+        await tx
+          .update(invoices)
+          .set({
+            status: "FINAL",
+            finalized_at: new Date(),
+            updated_at: new Date(),
+            updated_ip: getClientIpFromContext() ?? undefined,
+          })
+          .where(eq(invoices.id, invoiceId));
+
+        // Party ledger: we owe customer (refund) => CREDIT party
+        await partyLedgerService.appendEntry(
+          {
+            businessId,
+            partyId: invoice.party_id,
+            entryType: "INVOICE",
+            referenceType: "INVOICE",
+            referenceId: invoiceId,
+            creditAmount: toMoneyString(invoice.total_amount),
+            createdAt: new Date(),
+          },
+          tx
+        );
+
+        // Stock: returned items increase stock (movement_type RETURN, positive quantity)
+        for (const row of invoiceItemRows) {
+          const master = itemMap.get(row.item_id);
+          if (!master || master.type !== "STOCK") continue;
+          await tx.insert(stockLedger).values({
+            business_id: businessId,
+            item_id: row.item_id,
+            movement_type: "RETURN",
+            quantity: row.quantity,
+            reference_id: invoiceId,
+            reference_type: "INVOICE",
+            created_by: userId,
+            notes: `Sale return ${invoice.invoice_number}`,
+          });
+        }
+      });
+
+      const finalized = await invoiceRepository.getInvoiceWithItems(invoiceId);
+      if (!finalized) throw new ApiError(404, "Invoice not found", { code: ErrorCode.NOT_FOUND });
 
       await auditService.logAction(
         businessId,
@@ -818,7 +881,30 @@ export class InvoiceService {
         },
         actorRole
       );
+      return finalized;
+    }
 
+    // PURCHASE_INVOICE / PURCHASE_RETURN: no stock or party ledger in this flow; just finalize
+    if (invoice.invoice_type !== INVOICE_TYPE_SALE_INVOICE) {
+      const finalized = await invoiceRepository.finalizeInvoice(invoiceId, undefined, {
+        updatedIp: getClientIpFromContext() ?? undefined,
+      });
+      if (!finalized) {
+        throw new ApiError(404, "Invoice not found", { code: ErrorCode.NOT_FOUND });
+      }
+      await auditService.logAction(
+        businessId,
+        userId,
+        "FINALIZE",
+        "INVOICE",
+        invoiceId,
+        {
+          invoiceNumber: invoice.invoice_number,
+          invoiceType: invoice.invoice_type,
+          totalAmount: invoice.total_amount,
+        },
+        actorRole
+      );
       return finalized;
     }
 
@@ -913,6 +999,7 @@ export class InvoiceService {
           status: "FINAL",
           finalized_at: new Date(),
           updated_at: new Date(),
+          updated_ip: getClientIpFromContext() ?? undefined,
         })
         .where(eq(invoices.id, invoiceId))
         .returning();

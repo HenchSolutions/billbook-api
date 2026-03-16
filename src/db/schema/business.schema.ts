@@ -46,6 +46,14 @@ export const businesses = pgTable(
     email: varchar("email", { length: 255 }),
     tax_type: varchar("tax_type", { length: 20 }).default("GST").notNull(),
     is_active: boolean("is_active").default(true).notNull(),
+    /** Who created the business (nullable for self-registration). */
+    created_by: integer("created_by").references(() => users.id),
+    created_ip: varchar("created_ip", { length: 50 }),
+    updated_ip: varchar("updated_ip", { length: 50 }),
+    /** Validity/trial end; extended by team after initial 15/30 days. */
+    validity_end: timestamp("validity_end"),
+    contact_person_name: varchar("contact_person_name", { length: 255 }),
+    contact_person_mobile: varchar("contact_person_mobile", { length: 20 }),
     created_at: timestamp("created_at").defaultNow().notNull(),
     updated_at: timestamp("updated_at").defaultNow().notNull(),
   },

@@ -115,7 +115,7 @@ export class InvoiceRepository extends BaseRepository<typeof invoices> {
     return { invoices: rows, total: totalResult[0]?.total ?? 0 };
   }
 
-  async finalizeInvoice(id: number, tx?: DrizzleTx) {
+  async finalizeInvoice(id: number, tx?: DrizzleTx, opts?: { updatedIp?: string }) {
     const exec = this.executor(tx);
     const result = await exec
       .update(invoices)
@@ -124,6 +124,7 @@ export class InvoiceRepository extends BaseRepository<typeof invoices> {
         finalized_at: new Date(),
         storage_path: null,
         updated_at: new Date(),
+        updated_ip: opts?.updatedIp ?? undefined,
       })
       .where(eq(invoices.id, id))
       .returning();

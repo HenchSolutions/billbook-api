@@ -53,6 +53,13 @@ export const invoices = pgTable(
     is_deleted: boolean("is_deleted").default(false).notNull(),
     deleted_at: timestamp("deleted_at"),
     created_by: integer("created_by").references(() => users.id),
+    /** Denormalized for reporting/export without joins. */
+    organization_code: varchar("organization_code", { length: 6 }),
+    party_code: varchar("party_code", { length: 50 }),
+    /** D = Debit (receivable), C = Credit (payable); derived from invoice_type. */
+    debit_credit_indicator: varchar("debit_credit_indicator", { length: 1 }),
+    created_ip: varchar("created_ip", { length: 50 }),
+    updated_ip: varchar("updated_ip", { length: 50 }),
     finalized_at: timestamp("finalized_at"),
     created_at: timestamp("created_at").defaultNow().notNull(),
     updated_at: timestamp("updated_at").defaultNow().notNull(),
@@ -118,6 +125,8 @@ export const invoiceItems = pgTable(
     cgst_amount: decimal("cgst_amount", { precision: 15, scale: 2 }).default("0"),
     sgst_amount: decimal("sgst_amount", { precision: 15, scale: 2 }).default("0"),
     igst_amount: decimal("igst_amount", { precision: 15, scale: 2 }).default("0"),
+    created_by: integer("created_by").references(() => users.id),
+    created_ip: varchar("created_ip", { length: 50 }),
     created_at: timestamp("created_at").defaultNow().notNull(),
   },
   (table) => ({

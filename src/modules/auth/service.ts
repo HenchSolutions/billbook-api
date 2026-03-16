@@ -124,7 +124,8 @@ export class AuthService {
     password: string,
     firstName: string | undefined,
     lastName: string | undefined,
-    businessName: string
+    businessName: string,
+    opts?: { createdIp?: string }
   ): Promise<{
     user: { id: number; email: string; firstName: string | null; lastName: string | null };
     tokens: ITokenPair;
@@ -162,11 +163,18 @@ export class AuthService {
       });
     }
 
-    // Create user and business
+    // Create user and business (validity 30 days; team can extend)
     const passwordHash = await hashPassword(password);
+    const validityEnd = new Date();
+    validityEnd.setDate(validityEnd.getDate() + 30);
     const { user, business } = await authRepository.createUserWithBusiness(
       { email, passwordHash, firstName, lastName },
-      businessName
+      businessName,
+      {
+        createdBy: undefined, // set to user.id after insert in repo
+        createdIp: opts?.createdIp ?? undefined,
+        validityEnd,
+      }
     );
 
     // Mark email as verified
@@ -311,7 +319,8 @@ export class AuthService {
   async verifyLoginOtp(
     email: string,
     otp: string,
-    organizationCode: string
+    organizationCode: string,
+    opts?: { ipAddress?: string; userAgent?: string }
   ): Promise<{
     user: { id: number; email: string; firstName: string | null; lastName: string | null };
     tokens: ITokenPair;
@@ -376,6 +385,14 @@ export class AuthService {
 
     // Store hashed refresh token
     await authRepository.storeRefreshTokenHash(user.id, hashToken(tokens.refreshToken));
+
+    // Record login for audit and last_login_at
+    await authRepository.updateLastLoginAt(user.id);
+    await authRepository.insertLoginLog(user.id, {
+      ipAddress: opts?.ipAddress,
+      userAgent: opts?.userAgent,
+      success: true,
+    });
 
     return {
       user: {

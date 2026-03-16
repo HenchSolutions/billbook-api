@@ -6,6 +6,7 @@ import {
   businessUsers,
   otpTokens,
   passwordResetTokens,
+  userLoginLog,
 } from "../../db/schema/index.js";
 import { CodeGenerator } from "../../utils/code-generator.js";
 
@@ -94,7 +95,8 @@ export class AuthRepository {
    */
   async createUserWithBusiness(
     userData: CreateUserData,
-    businessName: string
+    businessName: string,
+    opts?: { createdBy?: number; createdIp?: string; validityEnd?: Date }
   ): Promise<SignupTransactionResult> {
     return await db.transaction(async (tx) => {
       const [newUser] = await tx
@@ -114,10 +116,13 @@ export class AuthRepository {
           owner_id: newUser.id,
           name: businessName,
           organization_code: CodeGenerator.generateOrgCode(),
-          country: "India", // Default country for new businesses
+          country: "India",
           tax_type: "GST",
           financial_year_start: 4,
           is_active: true,
+          created_by: opts?.createdBy ?? newUser.id,
+          created_ip: opts?.createdIp ?? null,
+          validity_end: opts?.validityEnd ?? null,
         })
         .returning();
 
@@ -129,6 +134,25 @@ export class AuthRepository {
       });
 
       return { user: newUser, business: newBusiness };
+    });
+  }
+
+  async updateLastLoginAt(userId: number) {
+    await db
+      .update(users)
+      .set({ last_login_at: new Date(), updated_at: new Date() })
+      .where(eq(users.id, userId));
+  }
+
+  async insertLoginLog(
+    userId: number,
+    opts?: { ipAddress?: string; userAgent?: string; success?: boolean }
+  ) {
+    await db.insert(userLoginLog).values({
+      user_id: userId,
+      ip_address: opts?.ipAddress ?? null,
+      user_agent: opts?.userAgent ?? null,
+      success: opts?.success ?? true,
     });
   }
 

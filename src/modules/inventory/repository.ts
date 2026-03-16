@@ -26,6 +26,9 @@ function itemSearchCondition(term: string) {
   );
 }
 
+const ITEM_CODE_PREFIX = "ITM-";
+const ITEM_CODE_PAD = 5;
+
 export class ItemRepository extends BaseRepository<typeof items> {
   constructor() {
     super(db, items, items.id);
@@ -33,6 +36,19 @@ export class ItemRepository extends BaseRepository<typeof items> {
 
   protected defaultScope() {
     return eq(items.is_active, true);
+  }
+
+  /** Get next item code for business (e.g. ITM-00001). */
+  async getNextItemCode(businessId: number, tx?: DrizzleTx): Promise<string> {
+    const executor = tx ?? db;
+    const rows = await executor
+      .select({
+        maxNum: sql<string>`MAX(CAST(SUBSTRING(${items.item_code} FROM ${ITEM_CODE_PREFIX.length + 1}) AS INTEGER))`,
+      })
+      .from(items)
+      .where(eq(items.business_id, businessId));
+    const next = (parseInt(rows[0]?.maxNum ?? "0", 10) + 1).toString().padStart(ITEM_CODE_PAD, "0");
+    return `${ITEM_CODE_PREFIX}${next}`;
   }
 
   async createItem(
@@ -53,12 +69,18 @@ export class ItemRepository extends BaseRepository<typeof items> {
       otherTaxName?: string;
       otherTaxRate?: string;
       minStockThreshold?: string | null;
+      createdBy?: number;
+      updatedBy?: number;
+      createdIp?: string;
+      updatedIp?: string;
     },
     tx?: DrizzleTx
   ) {
+    const itemCode = await this.getNextItemCode(data.businessId, tx);
     return this.create(
       {
         business_id: data.businessId,
+        item_code: itemCode,
         name: data.name,
         type: data.type,
         hsn_code: data.hsnCode,
@@ -75,6 +97,10 @@ export class ItemRepository extends BaseRepository<typeof items> {
         other_tax_rate: data.otherTaxRate ?? "0",
         min_stock_threshold: data.minStockThreshold ?? null,
         is_active: true,
+        created_by: data.createdBy ?? null,
+        updated_by: data.updatedBy ?? null,
+        created_ip: data.createdIp ?? null,
+        updated_ip: data.updatedIp ?? null,
       },
       tx
     );
@@ -234,6 +260,7 @@ export class ItemRepository extends BaseRepository<typeof items> {
         .select({
           id: items.id,
           business_id: items.business_id,
+          item_code: items.item_code,
           name: items.name,
           hsn_code: items.hsn_code,
           sac_code: items.sac_code,
@@ -315,14 +342,23 @@ export class ItemRepository extends BaseRepository<typeof items> {
         .groupBy(stockEntries.item_id),
     ]);
 
-    const byItem = new Map<number, { purchased: number; adjusted: number; sold: number }>();
+    const byItem = new Map<
+      number,
+      { purchased: number; adjusted: number; sold: number; returned: number }
+    >();
     for (const row of ledgerRows) {
-      const v = byItem.get(row.item_id) ?? { purchased: 0, adjusted: 0, sold: 0 };
+      const v = byItem.get(row.item_id) ?? {
+        purchased: 0,
+        adjusted: 0,
+        sold: 0,
+        returned: 0,
+      };
       if (!byItem.has(row.item_id)) byItem.set(row.item_id, v);
       const sum = Number(row.sum_qty ?? 0);
       if (row.movement_type === "PURCHASE") v.purchased += sum;
       else if (row.movement_type === "ADJUSTMENT") v.adjusted += sum;
       else if (row.movement_type === "SALE") v.sold += sum;
+      else if (row.movement_type === "RETURN") v.returned += sum;
     }
     const priceByItem = new Map<number, string | null>();
     const purchasePriceByItem = new Map<number, string | null>();
@@ -351,8 +387,8 @@ export class ItemRepository extends BaseRepository<typeof items> {
     let totalQuantityNum = 0;
     let totalLowStockQuantityNum = 0;
     for (const id of allIds) {
-      const q = byItem.get(id) ?? { purchased: 0, adjusted: 0, sold: 0 };
-      const actual = q.purchased + q.adjusted + q.sold;
+      const q = byItem.get(id) ?? { purchased: 0, adjusted: 0, sold: 0, returned: 0 };
+      const actual = q.purchased + q.adjusted + q.sold + q.returned;
       totalQuantityNum += actual;
       const price = priceByItem.get(id) ?? null;
       const purchasePrice = purchasePriceByItem.get(id) ?? null;
@@ -369,6 +405,7 @@ export class ItemRepository extends BaseRepository<typeof items> {
     const itemsWithQty: Array<{
       id: number;
       businessId: number;
+      itemCode: string;
       name: string;
       hsnCode: string | null;
       sacCode: string | null;
@@ -404,8 +441,8 @@ export class ItemRepository extends BaseRepository<typeof items> {
     for (const r of pageRows) {
       const itemType = r.type ?? "STOCK";
       const isService = itemType === "SERVICE";
-      const q = byItem.get(r.id) ?? { purchased: 0, adjusted: 0, sold: 0 };
-      const actual = q.purchased + q.adjusted + q.sold;
+      const q = byItem.get(r.id) ?? { purchased: 0, adjusted: 0, sold: 0, returned: 0 };
+      const actual = q.purchased + q.adjusted + q.sold + q.returned;
       const price = priceByItem.get(r.id) ?? null;
       const purchasePrice = purchasePriceByItem.get(r.id) ?? null;
       const stockValue =
@@ -419,6 +456,7 @@ export class ItemRepository extends BaseRepository<typeof items> {
       itemsWithQty.push({
         id: r.id,
         businessId: r.business_id,
+        itemCode: r.item_code,
         name: r.name,
         hsnCode: r.hsn_code,
         sacCode: r.sac_code,
@@ -440,7 +478,7 @@ export class ItemRepository extends BaseRepository<typeof items> {
         updatedAt: r.updated_at,
         quantityPurchased: isService ? null : q.purchased.toFixed(2),
         quantityAdjusted: isService ? null : q.adjusted.toFixed(2),
-        quantitySold: isService ? null : Math.abs(q.sold).toFixed(2),
+        quantitySold: isService ? null : Math.max(0, Math.abs(q.sold) - q.returned).toFixed(2),
         actualQuantity: isService ? null : actual.toFixed(2),
         stockValue,
         purchasedValue,
@@ -526,6 +564,8 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
       sellingPrice?: string;
       purchasePrice?: string;
       supplierId?: number | null;
+      createdBy?: number | null;
+      createdIp?: string | null;
     },
     tx?: DrizzleTx,
     options?: { skipLedger?: boolean }
@@ -541,6 +581,9 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
         selling_price: data.sellingPrice ?? null,
         purchase_price: data.purchasePrice ?? null,
         supplier_id: data.supplierId ?? null,
+        is_active: true,
+        created_by: data.createdBy ?? null,
+        created_ip: data.createdIp ?? null,
       })
       .returning();
     const entry = inserted[0];

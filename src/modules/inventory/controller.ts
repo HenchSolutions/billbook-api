@@ -7,6 +7,7 @@ import {
   toStockEntryResponseDto,
   type StockListItemDto,
 } from "../../dtos/index.js";
+import { getClientIp } from "../../utils/request-context.js";
 import { getBusinessId, getUserId, getUser } from "../../utils/request.helpers.js";
 import { ResponseHelper } from "../../utils/response.helper.js";
 import {
@@ -30,7 +31,8 @@ export class InventoryController {
       getBusinessId(req),
       getUserId(req),
       validated,
-      getUser(req).role
+      getUser(req).role,
+      { createdIp: getClientIp(req) }
     );
     return ResponseHelper.created(res, toItemResponseDto(item), "Item created successfully");
   }
@@ -76,7 +78,8 @@ export class InventoryController {
       getBusinessId(req),
       validated,
       getUserId(req),
-      getUser(req).role
+      getUser(req).role,
+      { updatedIp: getClientIp(req) }
     );
     return ResponseHelper.success(res, toItemResponseDto(updated), "Item updated successfully");
   }
@@ -105,6 +108,7 @@ export class InventoryController {
       item: {
         id: r.id,
         businessId: r.businessId,
+        itemCode: r.itemCode,
         name: r.name,
         type: r.type,
         hsnCode: r.hsnCode,
@@ -201,7 +205,8 @@ export class InventoryController {
       getBusinessId(req),
       getUserId(req),
       validated,
-      getUser(req).role
+      getUser(req).role,
+      { createdIp: getClientIp(req) }
     );
     return ResponseHelper.created(
       res,

@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { toPartyResponseDto } from "../../dtos/index.js";
 import { renderPartyStatementPdf } from "../../utils/party-statement-pdf.js";
+import { getClientIp } from "../../utils/request-context.js";
 import { getBusinessId, getUserId, getUser } from "../../utils/request.helpers.js";
 import { ResponseHelper } from "../../utils/response.helper.js";
 import { getSignedUrl, uploadFile } from "../../utils/storage.js";
@@ -22,7 +23,8 @@ export class PartyController {
       getBusinessId(req),
       getUserId(req),
       validated,
-      getUser(req).role
+      getUser(req).role,
+      { createdIp: getClientIp(req) }
     );
 
     return ResponseHelper.created(res, toPartyResponseDto(party), "Party created successfully");
@@ -58,7 +60,8 @@ export class PartyController {
       getBusinessId(req),
       validated,
       getUserId(req),
-      getUser(req).role
+      getUser(req).role,
+      { updatedIp: getClientIp(req) }
     );
     return ResponseHelper.success(res, toPartyResponseDto(updated), "Party updated successfully");
   }

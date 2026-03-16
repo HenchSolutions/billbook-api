@@ -7,6 +7,7 @@ import {
   VerifyLoginOtpResponseDto,
 } from "../../dtos/index.js";
 import { getCookie, REFRESH_TOKEN_COOKIE_NAME } from "../../utils/cookie.js";
+import { getClientIp } from "../../utils/request-context.js";
 import { getUser, getUserId } from "../../utils/request.helpers.js";
 import { ResponseHelper } from "../../utils/response.helper.js";
 import {
@@ -60,7 +61,8 @@ export class AuthController {
       validated.password,
       validated.firstName,
       validated.lastName,
-      validated.businessName
+      validated.businessName,
+      { createdIp: getClientIp(req) }
     );
 
     const response: VerifySignupOtpResponseDto = {
@@ -107,7 +109,8 @@ export class AuthController {
     const result = await authService.verifyLoginOtp(
       validated.email,
       validated.otp,
-      validated.organizationCode
+      validated.organizationCode,
+      { ipAddress: getClientIp(req), userAgent: req.get("user-agent") ?? undefined }
     );
 
     const response: VerifyLoginOtpResponseDto = {
