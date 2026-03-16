@@ -1,8 +1,11 @@
-import { and, asc, eq, or, ilike } from "drizzle-orm";
+import { and, asc, eq, or, ilike, sql } from "drizzle-orm";
 import { db } from "../../db/client.js";
 import { parties } from "../../db/schema/index.js";
 import { BaseRepository, type DrizzleTx } from "../../utils/base-repository.js";
 import { likePattern } from "../../utils/search.js";
+
+const PARTY_CODE_PREFIX = "P-";
+const PARTY_CODE_PAD = 5;
 
 export class PartyRepository extends BaseRepository<typeof parties> {
   constructor() {
@@ -11,6 +14,21 @@ export class PartyRepository extends BaseRepository<typeof parties> {
 
   protected defaultScope() {
     return eq(parties.is_active, true);
+  }
+
+  /** Get next party code for business (e.g. P-00001). */
+  async getNextPartyCode(businessId: number, tx?: DrizzleTx): Promise<string> {
+    const executor = tx ?? db;
+    const rows = await executor
+      .select({
+        maxNum: sql<string>`MAX(CAST(SUBSTRING(${parties.party_code} FROM ${PARTY_CODE_PREFIX.length + 1}) AS INTEGER))`,
+      })
+      .from(parties)
+      .where(eq(parties.business_id, businessId));
+    const next = (parseInt(rows[0]?.maxNum ?? "0", 10) + 1)
+      .toString()
+      .padStart(PARTY_CODE_PAD, "0");
+    return `${PARTY_CODE_PREFIX}${next}`;
   }
 
   async createParty(
@@ -26,12 +44,20 @@ export class PartyRepository extends BaseRepository<typeof parties> {
       state?: string;
       postalCode?: string;
       openingBalance?: string;
+      contactPersonName?: string;
+      contactPersonMobile?: string;
+      createdBy?: number;
+      updatedBy?: number;
+      createdIp?: string;
+      updatedIp?: string;
     },
     tx?: DrizzleTx
   ) {
+    const partyCode = await this.getNextPartyCode(data.businessId, tx);
     return this.create(
       {
         business_id: data.businessId,
+        party_code: partyCode,
         name: data.name,
         type: data.type,
         gstin: data.gstin,
@@ -42,7 +68,13 @@ export class PartyRepository extends BaseRepository<typeof parties> {
         state: data.state,
         postal_code: data.postalCode,
         opening_balance: data.openingBalance || "0",
+        contact_person_name: data.contactPersonName ?? null,
+        contact_person_mobile: data.contactPersonMobile ?? null,
         is_active: true,
+        created_by: data.createdBy ?? null,
+        updated_by: data.updatedBy ?? null,
+        created_ip: data.createdIp ?? null,
+        updated_ip: data.updatedIp ?? null,
       },
       tx
     );
@@ -106,12 +138,19 @@ export class PartyRepository extends BaseRepository<typeof parties> {
   }
 
   /** Set active state. Inactive parties are hidden from normal lists and lookups. */
-  async setPartyActiveState(id: number, isActive: boolean, tx?: DrizzleTx) {
+  async setPartyActiveState(
+    id: number,
+    isActive: boolean,
+    tx?: DrizzleTx,
+    opts?: { updatedBy?: number; updatedIp?: string }
+  ) {
     return this.update(
       id,
       {
         is_active: isActive,
         updated_at: new Date(),
+        updated_by: opts?.updatedBy ?? undefined,
+        updated_ip: opts?.updatedIp ?? undefined,
       },
       tx
     );

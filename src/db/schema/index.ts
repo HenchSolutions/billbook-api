@@ -15,4 +15,5 @@ export * from "./items.schema.js";
 export * from "./stock.schema.js";
 export * from "./subscriptions.schema.js";
 export * from "./users.schema.js";
+export * from "./user-login-log.schema.js";
 export * from "./units.schema.js";

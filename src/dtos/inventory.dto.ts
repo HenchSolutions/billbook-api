@@ -11,6 +11,7 @@ type StockEntryRow = InferSelectModel<typeof stockEntries>;
 export interface ItemResponseDto {
   id: number;
   businessId: number;
+  itemCode: string;
   name: string;
   type: string;
   hsnCode: string | null;
@@ -183,6 +184,7 @@ export function toItemResponseDto(item: ItemRow, categoryName?: string | null): 
   return {
     id: item.id,
     businessId: item.business_id,
+    itemCode: item.item_code,
     name: item.name,
     type: item.type,
     hsnCode: item.hsn_code,

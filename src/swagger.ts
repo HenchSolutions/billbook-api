@@ -608,6 +608,11 @@ const swaggerDefinition = {
         properties: {
           id: { type: "integer" as const },
           businessId: { type: "integer" as const, description: "Owning business ID" },
+          itemCode: {
+            type: "string" as const,
+            description: "Unique per business (e.g. ITM-00001). Generated on create.",
+            example: "ITM-00001",
+          },
           name: { type: "string" as const },
           type: { type: "string" as const, enum: ITEM_TYPES },
           hsnCode: { type: "string" as const, nullable: true },
@@ -929,6 +934,16 @@ const swaggerDefinition = {
             default: "0",
             pattern: "^\\d+(\\.\\d{1,2})?$",
           },
+          contactPersonName: {
+            type: "string" as const,
+            nullable: true,
+            description: "Contact person name for this party.",
+          },
+          contactPersonMobile: {
+            type: "string" as const,
+            nullable: true,
+            description: "Contact person mobile number.",
+          },
           isActive: {
             type: "boolean" as const,
             description: "PUT only. false = inactive, true = active.",
@@ -940,6 +955,11 @@ const swaggerDefinition = {
         properties: {
           id: { type: "integer" as const },
           businessId: { type: "integer" as const, description: "Owning business ID" },
+          partyCode: {
+            type: "string" as const,
+            description: "Unique per business (e.g. P-00001). Generated on create.",
+            example: "P-00001",
+          },
           name: { type: "string" as const },
           type: { type: "string" as const, enum: PARTY_TYPES },
           gstin: { type: "string" as const, nullable: true },
@@ -950,6 +970,8 @@ const swaggerDefinition = {
           state: { type: "string" as const, nullable: true },
           postalCode: { type: "string" as const, nullable: true },
           openingBalance: { type: "string" as const, nullable: true },
+          contactPersonName: { type: "string" as const, nullable: true },
+          contactPersonMobile: { type: "string" as const, nullable: true },
           isActive: {
             type: "boolean" as const,
             description: "Active parties are visible in default party lists.",
@@ -1310,6 +1332,12 @@ const swaggerDefinition = {
         properties: {
           id: { type: "integer" as const },
           businessId: { type: "integer" as const, description: "Owning business ID" },
+          organizationCode: {
+            type: "string" as const,
+            nullable: true,
+            description: "Denormalized org code for reporting/filtering.",
+            example: "ABC123",
+          },
           actorUserId: {
             type: "integer" as const,
             nullable: true,
@@ -1335,6 +1363,11 @@ const swaggerDefinition = {
             description: "Resolved resource label (e.g., item name, invoice number)",
           },
           changes: { type: "object" as const, nullable: true },
+          ipAddress: {
+            type: "string" as const,
+            nullable: true,
+            description: "Client IP when the action was performed (from request or proxy).",
+          },
           createdAt: { type: "string" as const, format: "date-time" },
         },
       },

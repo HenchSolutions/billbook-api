@@ -22,7 +22,8 @@ export class InventoryService {
     businessId: number,
     userId: number,
     data: z.infer<typeof ItemSchema>,
-    actorRole?: string
+    actorRole?: string,
+    opts?: { createdIp?: string }
   ) {
     const item = await itemRepository.createItem({
       businessId,
@@ -41,6 +42,8 @@ export class InventoryService {
       otherTaxName: data.otherTaxName ?? undefined,
       otherTaxRate: data.otherTaxRate,
       minStockThreshold: data.minStockThreshold ?? null,
+      createdBy: userId,
+      createdIp: opts?.createdIp ?? undefined,
     });
 
     await auditService.logAction(
@@ -92,7 +95,8 @@ export class InventoryService {
     businessId: number,
     updates: Partial<z.infer<typeof ItemSchema>>,
     userId: number,
-    actorRole?: string
+    actorRole?: string,
+    opts?: { updatedIp?: string }
   ) {
     const item = await itemRepository.getItemByIdAndBusiness(itemId, businessId, {
       includeInactive: true,
@@ -122,6 +126,8 @@ export class InventoryService {
           ? updates.minStockThreshold
           : item.min_stock_threshold,
       ...(isActiveDefined ? { is_active: isActive } : {}),
+      updated_by: userId,
+      updated_ip: opts?.updatedIp ?? undefined,
       updated_at: new Date(),
     });
     if (!updated) throw new ApiError(404, "Item not found", { code: ErrorCode.NOT_FOUND });
@@ -323,7 +329,8 @@ export class InventoryService {
     businessId: number,
     userId: number,
     data: z.infer<typeof StockEntrySchema>,
-    actorRole?: string
+    actorRole?: string,
+    opts?: { createdIp?: string }
   ) {
     const item = await itemRepository.getItemByIdAndBusiness(data.itemId, businessId);
     if (!item) throw new ApiError(404, "Item not found", { code: ErrorCode.NOT_FOUND });
@@ -358,6 +365,8 @@ export class InventoryService {
           sellingPrice: data.sellingPrice,
           purchasePrice: data.purchasePrice,
           supplierId: data.supplierId ?? null,
+          createdBy: userId,
+          createdIp: opts?.createdIp ?? undefined,
         },
         tx,
         { skipLedger: item.type === "SERVICE" }

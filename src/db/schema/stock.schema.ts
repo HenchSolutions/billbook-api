@@ -1,5 +1,6 @@
 import { relations } from "drizzle-orm";
 import {
+  boolean,
   date,
   decimal,
   index,
@@ -27,11 +28,13 @@ export const stockEntries = pgTable(
       .notNull()
       .references(() => items.id, { onDelete: "cascade" }),
     purchase_date: date("purchase_date").notNull(),
-    /** Initial quantity — immutable. All changes via stock_ledger adjustments/sales. */
     quantity: decimal("quantity", { precision: 15, scale: 2 }).notNull(),
     selling_price: decimal("selling_price", { precision: 15, scale: 2 }),
     purchase_price: decimal("purchase_price", { precision: 15, scale: 2 }),
     supplier_id: integer("supplier_id").references(() => parties.id, { onDelete: "set null" }),
+    is_active: boolean("is_active").default(true).notNull(),
+    created_by: integer("created_by").references(() => users.id),
+    created_ip: varchar("created_ip", { length: 50 }),
     created_at: timestamp("created_at").defaultNow().notNull(),
     updated_at: timestamp("updated_at").defaultNow().notNull(),
   },

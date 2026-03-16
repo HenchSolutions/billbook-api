@@ -14,6 +14,8 @@ export const PartySchema = z.object({
   postalCode: z.string().optional(),
   openingBalance: positiveMoneyString("openingBalance").default("0"),
   isActive: z.boolean().optional(),
+  contactPersonName: z.string().optional().nullable(),
+  contactPersonMobile: z.string().optional().nullable(),
 });
 
 export const ListPartiesQuerySchema = z.object({

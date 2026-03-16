@@ -8,11 +8,13 @@ import {
   serial,
   text,
   timestamp,
+  unique,
   varchar,
 } from "drizzle-orm/pg-core";
 import { businesses } from "./business.schema.js";
 import { categories } from "./categories.schema.js";
 import { stockEntries, stockLedger } from "./stock.schema.js";
+import { users } from "./users.schema.js";
 
 /** Item master: template for stock items or services. No stock-related fields; stock data lives on stock_entries/ledger. */
 export const items = pgTable(
@@ -22,6 +24,8 @@ export const items = pgTable(
     business_id: integer("business_id")
       .notNull()
       .references(() => businesses.id, { onDelete: "cascade" }),
+    /** Unique per business (e.g. ITM-00001); used in transactions and exports. */
+    item_code: varchar("item_code", { length: 50 }).notNull(),
     name: varchar("name", { length: 255 }).notNull(),
     type: varchar("type", { length: 20 }).default("STOCK").notNull(), // STOCK | SERVICE
     hsn_code: varchar("hsn_code", { length: 8 }),
@@ -41,11 +45,16 @@ export const items = pgTable(
     min_stock_threshold: decimal("min_stock_threshold", { precision: 15, scale: 2 }),
     /** Inactive items appear only in item list; excluded from stock, invoices, dropdowns. */
     is_active: boolean("is_active").default(true).notNull(),
+    created_by: integer("created_by").references(() => users.id),
+    updated_by: integer("updated_by").references(() => users.id),
+    created_ip: varchar("created_ip", { length: 50 }),
+    updated_ip: varchar("updated_ip", { length: 50 }),
     created_at: timestamp("created_at").defaultNow().notNull(),
     updated_at: timestamp("updated_at").defaultNow().notNull(),
   },
   (table) => ({
     businessIdx: index("idx_items_business_id").on(table.business_id),
+    itemCodeUnique: unique("uq_items_business_item_code").on(table.business_id, table.item_code),
     typeIdx: index("idx_items_type").on(table.type),
     hsnIdx: index("idx_items_hsn_code").on(table.hsn_code),
     categoryIdx: index("idx_items_category_id").on(table.category_id),

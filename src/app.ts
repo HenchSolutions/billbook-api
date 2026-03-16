@@ -6,6 +6,7 @@ import { errorHandler } from "./middleware/error.js";
 import { rateLimit } from "./middleware/rateLimit.js";
 import apiRoutes from "./routers.js";
 import swaggerDocument from "./swagger.js";
+import { getClientIp, runWithRequestContext } from "./utils/request-context.js";
 
 export const createApp = (): Express => {
   const app: Express = express();
@@ -64,6 +65,14 @@ export const createApp = (): Express => {
 </body>
 </html>
     `);
+  });
+
+  // Request context for audit IP and user-agent (must run before API routes that log audit)
+  app.use("/api", (req, _res, next) => {
+    runWithRequestContext(
+      { ip: getClientIp(req), userAgent: req.get("user-agent") ?? undefined },
+      () => next()
+    );
   });
 
   // Root health endpoint

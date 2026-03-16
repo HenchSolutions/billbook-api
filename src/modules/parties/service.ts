@@ -58,7 +58,8 @@ export class PartyService {
     businessId: number,
     userId: number,
     data: z.infer<typeof PartySchema>,
-    actorRole?: string
+    actorRole?: string,
+    opts?: { createdIp?: string }
   ) {
     const party = await partyRepository.transaction(async (tx) => {
       const created = await partyRepository.createParty(
@@ -74,6 +75,10 @@ export class PartyService {
           state: data.state,
           postalCode: data.postalCode,
           openingBalance: data.openingBalance,
+          contactPersonName: data.contactPersonName ?? undefined,
+          contactPersonMobile: data.contactPersonMobile ?? undefined,
+          createdBy: userId,
+          createdIp: opts?.createdIp ?? undefined,
         },
         tx
       );
@@ -143,7 +148,8 @@ export class PartyService {
     businessId: number,
     updates: Partial<z.infer<typeof PartySchema>>,
     userId: number,
-    actorRole?: string
+    actorRole?: string,
+    opts?: { updatedIp?: string }
   ) {
     const party = await partyRepository.getPartyByIdAndBusiness(partyId, businessId, {
       includeInactive: true,
@@ -174,7 +180,11 @@ export class PartyService {
           state: updates.state ?? party.state,
           postal_code: updates.postalCode ?? party.postal_code,
           opening_balance: newOpening,
+          contact_person_name: updates.contactPersonName ?? party.contact_person_name,
+          contact_person_mobile: updates.contactPersonMobile ?? party.contact_person_mobile,
           ...(isActiveDefined ? { is_active: isActive } : {}),
+          updated_by: userId,
+          updated_ip: opts?.updatedIp ?? undefined,
           updated_at: new Date(),
         },
         tx

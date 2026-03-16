@@ -1,4 +1,9 @@
 import { eq, and, sql, desc, gte } from "drizzle-orm";
+import {
+  INVOICE_STATUS_FINAL,
+  INVOICE_TYPE_SALE_INVOICE,
+  INVOICE_TYPE_SALE_RETURN,
+} from "../../constants/invoice.js";
 import { db } from "../../db/client.js";
 import {
   businesses,
@@ -69,7 +74,7 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
       .where(
         and(
           eq(invoices.business_id, businessId),
-          eq(invoices.status, "FINAL"),
+          eq(invoices.status, INVOICE_STATUS_FINAL),
           eq(invoices.is_deleted, false)
         )
       );
@@ -156,20 +161,27 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
   }
 
   /**
-   * Net revenue: FINAL invoices minus FINAL credit notes.
+   * Net revenue: FINAL sales (SALE_INVOICE minus SALE_RETURN) minus FINAL credit notes.
+   * SALE_RETURN reduces revenue (customer refund); other invoice types are excluded from revenue.
    */
   async getNetRevenueTotals(businessId: number) {
     const [inv, cn] = await Promise.all([
       db
         .select({
           totalInvoices: sql<number>`COUNT(DISTINCT ${invoices.id})`,
-          invoiced: sql<string>`COALESCE(SUM(CAST(${invoices.total_amount} AS numeric)), 0)`,
+          invoiced: sql<string>`COALESCE(SUM(
+            CASE
+              WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_INVOICE} THEN CAST(${invoices.total_amount} AS numeric)
+              WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_RETURN} THEN -CAST(${invoices.total_amount} AS numeric)
+              ELSE 0
+            END
+          ), 0)`,
         })
         .from(invoices)
         .where(
           and(
             eq(invoices.business_id, businessId),
-            eq(invoices.status, "FINAL"),
+            eq(invoices.status, INVOICE_STATUS_FINAL),
             eq(invoices.is_deleted, false)
           )
         ),
@@ -181,7 +193,7 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
         .where(
           and(
             eq(creditNotes.business_id, businessId),
-            eq(creditNotes.status, "FINAL"),
+            eq(creditNotes.status, INVOICE_STATUS_FINAL),
             eq(creditNotes.is_deleted, false)
           )
         ),
@@ -207,7 +219,7 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
       .where(
         and(
           eq(creditNotes.business_id, businessId),
-          eq(creditNotes.status, "FINAL"),
+          eq(creditNotes.status, INVOICE_STATUS_FINAL),
           eq(creditNotes.is_deleted, false),
           gte(creditNotes.updated_at, monthsAgo)
         )
@@ -225,14 +237,20 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
     const revenue = await db
       .select({
         month: sql<string>`TO_CHAR(${invoices.invoice_date}, 'YYYY-MM')`,
-        revenue: sql<string>`SUM(CAST(${invoices.total_amount} AS numeric))`,
+        revenue: sql<string>`SUM(
+          CASE
+            WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_INVOICE} THEN CAST(${invoices.total_amount} AS numeric)
+            WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_RETURN} THEN -CAST(${invoices.total_amount} AS numeric)
+            ELSE 0
+          END
+        )`,
         invoiceCount: sql<number>`COUNT(DISTINCT ${invoices.id})`,
       })
       .from(invoices)
       .where(
         and(
           eq(invoices.business_id, businessId),
-          eq(invoices.status, "FINAL"),
+          eq(invoices.status, INVOICE_STATUS_FINAL),
           eq(invoices.is_deleted, false),
           gte(invoices.invoice_date, monthsAgo)
         )
@@ -243,13 +261,28 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
     return revenue;
   }
 
+  /**
+   * Top items by net sales: SALE_INVOICE line totals minus SALE_RETURN (quantity and revenue).
+   */
   async getTopItems(businessId: number, limit: number = 5) {
     const topItems = await db
       .select({
         itemId: items.id,
         itemName: items.name,
-        totalRevenue: sql<string>`SUM(CAST(${invoiceItems.line_total} AS numeric))`,
-        totalQuantity: sql<string>`SUM(CAST(${invoiceItems.quantity} AS numeric))`,
+        totalRevenue: sql<string>`SUM(
+          CASE
+            WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_INVOICE} THEN CAST(${invoiceItems.line_total} AS numeric)
+            WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_RETURN} THEN -CAST(${invoiceItems.line_total} AS numeric)
+            ELSE 0
+          END
+        )`,
+        totalQuantity: sql<string>`SUM(
+          CASE
+            WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_INVOICE} THEN CAST(${invoiceItems.quantity} AS numeric)
+            WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_RETURN} THEN -CAST(${invoiceItems.quantity} AS numeric)
+            ELSE 0
+          END
+        )`,
       })
       .from(invoiceItems)
       .innerJoin(invoices, eq(invoiceItems.invoice_id, invoices.id))
@@ -257,23 +290,42 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
       .where(
         and(
           eq(invoices.business_id, businessId),
-          eq(invoices.status, "FINAL"),
+          eq(invoices.status, INVOICE_STATUS_FINAL),
           eq(invoices.is_deleted, false)
         )
       )
       .groupBy(items.id, items.name)
-      .orderBy(desc(sql`SUM(CAST(${invoiceItems.line_total} AS numeric))`))
+      .orderBy(
+        desc(
+          sql`SUM(
+            CASE
+              WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_INVOICE} THEN CAST(${invoiceItems.line_total} AS numeric)
+              WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_RETURN} THEN -CAST(${invoiceItems.line_total} AS numeric)
+              ELSE 0
+            END
+          )`
+        )
+      )
       .limit(limit);
 
     return topItems;
   }
 
+  /**
+   * Top customers by net sales: SALE_INVOICE total minus SALE_RETURN per party.
+   */
   async getTopCustomers(businessId: number, limit: number = 5) {
     const topCustomers = await db
       .select({
         partyId: parties.id,
         partyName: parties.name,
-        totalRevenue: sql<string>`SUM(CAST(${invoices.total_amount} AS numeric))`,
+        totalRevenue: sql<string>`SUM(
+          CASE
+            WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_INVOICE} THEN CAST(${invoices.total_amount} AS numeric)
+            WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_RETURN} THEN -CAST(${invoices.total_amount} AS numeric)
+            ELSE 0
+          END
+        )`,
         invoiceCount: sql<number>`COUNT(DISTINCT ${invoices.id})`,
       })
       .from(invoices)
@@ -281,12 +333,22 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
       .where(
         and(
           eq(invoices.business_id, businessId),
-          eq(invoices.status, "FINAL"),
+          eq(invoices.status, INVOICE_STATUS_FINAL),
           eq(invoices.is_deleted, false)
         )
       )
       .groupBy(parties.id, parties.name)
-      .orderBy(desc(sql`SUM(CAST(${invoices.total_amount} AS numeric))`))
+      .orderBy(
+        desc(
+          sql`SUM(
+            CASE
+              WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_INVOICE} THEN CAST(${invoices.total_amount} AS numeric)
+              WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_RETURN} THEN -CAST(${invoices.total_amount} AS numeric)
+              ELSE 0
+            END
+          )`
+        )
+      )
       .limit(limit);
 
     return topCustomers;
@@ -322,7 +384,7 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
       .where(
         and(
           eq(invoices.business_id, businessId),
-          eq(invoices.status, "FINAL"),
+          eq(invoices.status, INVOICE_STATUS_FINAL),
           eq(invoices.is_deleted, false)
         )
       ).groupBy(sql`CASE 
