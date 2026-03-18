@@ -68,6 +68,8 @@ export const UpdateInvoiceSchema = z.object({
   discountAmount: positiveMoneyString("discountAmount").optional(),
   discountPercent: rateString("discountPercent").optional(),
   roundOffAmount: moneyString("roundOffAmount").optional(),
+  /** When set, replaces all line items and recalculates totals (draft only). */
+  items: z.array(InvoiceItemSchema).min(1, "At least one item required").optional(),
 });
 
 export const ListInvoicesQuerySchema = z

@@ -1446,7 +1446,7 @@ export const swaggerPaths = {
     put: {
       summary: "Update a draft invoice",
       description:
-        "Only DRAFT invoices can be updated. Finalized and cancelled invoices are immutable. When discountAmount or discountPercent are changed, subTotal and totalAmount are automatically recalculated server-side.",
+        "Only DRAFT invoices can be updated. Finalized and cancelled invoices are immutable. Send `items` (same shape as create invoice) to replace all line items; totals and taxes are recalculated. Header fields (party, dates, notes, discounts, round-off, invoice type) can be updated alone or together with `items`.",
       tags: ["Invoices"],
       security: [{ BearerAuth: [] }],
       parameters: [

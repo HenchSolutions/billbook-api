@@ -143,6 +143,98 @@ export class InvoiceService {
     }
   }
 
+  /**
+   * Resolve stock entries and build tax-aware line items (create + draft update).
+   */
+  private async buildLineItemsFromStockInput(
+    businessId: number,
+    business: { state: string | null },
+    party: { state: string | null },
+    invoiceItemsInput: ICreateInvoiceItem[]
+  ): Promise<IInvoiceLineItem[]> {
+    const stockEntryIds = [...new Set(invoiceItemsInput.map((i) => i.stockEntryId))];
+    const stockEntryRows: StockEntryWithItemRow[] = stockEntryIds.length
+      ? ((await db
+          .select({
+            entryId: stockEntries.id,
+            itemId: items.id,
+            itemName: items.name,
+            itemType: items.type,
+            itemHsnCode: items.hsn_code,
+            itemSacCode: items.sac_code,
+            itemCgstRate: items.cgst_rate,
+            itemSgstRate: items.sgst_rate,
+            itemIgstRate: items.igst_rate,
+            sellingPrice: stockEntries.selling_price,
+          })
+          .from(stockEntries)
+          .innerJoin(items, eq(items.id, stockEntries.item_id))
+          .where(
+            and(
+              eq(stockEntries.business_id, businessId),
+              eq(items.business_id, businessId),
+              eq(items.is_active, true),
+              inArray(stockEntries.id, stockEntryIds)
+            )
+          )) as StockEntryWithItemRow[])
+      : [];
+    const stockEntryMap = new Map(stockEntryRows.map((r) => [r.entryId, r]));
+    for (const id of stockEntryIds) {
+      if (!stockEntryMap.has(id)) {
+        throw new ApiError(404, `Stock entry ${id} not found`, { code: ErrorCode.NOT_FOUND });
+      }
+    }
+
+    const lineItems: IInvoiceLineItem[] = [];
+    for (const item of invoiceItemsInput) {
+      const stockEntry = stockEntryMap.get(item.stockEntryId);
+      const master = stockEntry
+        ? {
+            id: stockEntry.itemId,
+            name: stockEntry.itemName,
+            type: stockEntry.itemType,
+            hsn_code: stockEntry.itemHsnCode,
+            sac_code: stockEntry.itemSacCode,
+            cgst_rate: stockEntry.itemCgstRate,
+            sgst_rate: stockEntry.itemSgstRate,
+            igst_rate: stockEntry.itemIgstRate,
+          }
+        : null;
+      if (!master) {
+        throw new ApiError(404, `Stock entry ${item.stockEntryId} not found`, {
+          code: ErrorCode.NOT_FOUND,
+        });
+      }
+
+      const lineUnitPrice = item.unitPrice ?? stockEntry?.sellingPrice ?? "0.00";
+
+      const itemDiscountPct = item.discountPercent ?? "0";
+      const grossAmount = moneyMultiply(lineUnitPrice, item.quantity);
+      const discountFraction = moneySubtract("100.00", toMoneyString(itemDiscountPct));
+      const lineTotal = moneyPercent(grossAmount, discountFraction);
+      const itemDiscountAmount = moneySubtract(grossAmount, lineTotal);
+
+      const tax = this.calculateTax(lineTotal, business, party, master);
+
+      lineItems.push({
+        item: {
+          id: master.id,
+          name: master.name,
+          hsn_code: master.hsn_code,
+          sac_code: master.sac_code,
+        },
+        stockEntryId: item.stockEntryId,
+        quantity: item.quantity,
+        unitPrice: lineUnitPrice,
+        discountPercent: itemDiscountPct,
+        discountAmount: itemDiscountAmount,
+        lineTotal,
+        tax,
+      });
+    }
+    return lineItems;
+  }
+
   private async buildInvoicePdfData(invoice: InvoiceWithItems, businessId: number) {
     const business = await businessRepository.findById(businessId);
     if (!business) {
@@ -375,86 +467,12 @@ export class InvoiceService {
       }
     }
 
-    const stockEntryIds = [...new Set(invoiceItemsInput.map((i) => i.stockEntryId))];
-    const stockEntryRows: StockEntryWithItemRow[] = stockEntryIds.length
-      ? ((await db
-          .select({
-            entryId: stockEntries.id,
-            itemId: items.id,
-            itemName: items.name,
-            itemType: items.type,
-            itemHsnCode: items.hsn_code,
-            itemSacCode: items.sac_code,
-            itemCgstRate: items.cgst_rate,
-            itemSgstRate: items.sgst_rate,
-            itemIgstRate: items.igst_rate,
-            sellingPrice: stockEntries.selling_price,
-          })
-          .from(stockEntries)
-          .innerJoin(items, eq(items.id, stockEntries.item_id))
-          .where(
-            and(
-              eq(stockEntries.business_id, businessId),
-              eq(items.business_id, businessId),
-              eq(items.is_active, true),
-              inArray(stockEntries.id, stockEntryIds)
-            )
-          )) as StockEntryWithItemRow[])
-      : [];
-    const stockEntryMap = new Map(stockEntryRows.map((r) => [r.entryId, r]));
-    for (const id of stockEntryIds) {
-      if (!stockEntryMap.has(id)) {
-        throw new ApiError(404, `Stock entry ${id} not found`, { code: ErrorCode.NOT_FOUND });
-      }
-    }
-
-    const lineItems: IInvoiceLineItem[] = [];
-    for (const item of invoiceItemsInput) {
-      const stockEntry = stockEntryMap.get(item.stockEntryId);
-      const master = stockEntry
-        ? {
-            id: stockEntry.itemId,
-            name: stockEntry.itemName,
-            type: stockEntry.itemType,
-            hsn_code: stockEntry.itemHsnCode,
-            sac_code: stockEntry.itemSacCode,
-            cgst_rate: stockEntry.itemCgstRate,
-            sgst_rate: stockEntry.itemSgstRate,
-            igst_rate: stockEntry.itemIgstRate,
-          }
-        : null;
-      if (!master) {
-        throw new ApiError(404, `Stock entry ${item.stockEntryId} not found`, {
-          code: ErrorCode.NOT_FOUND,
-        });
-      }
-
-      const lineUnitPrice = item.unitPrice ?? stockEntry?.sellingPrice ?? "0.00";
-
-      const itemDiscountPct = item.discountPercent ?? "0";
-      const grossAmount = moneyMultiply(lineUnitPrice, item.quantity);
-      const discountFraction = moneySubtract("100.00", toMoneyString(itemDiscountPct));
-      const lineTotal = moneyPercent(grossAmount, discountFraction);
-      const itemDiscountAmount = moneySubtract(grossAmount, lineTotal);
-
-      const tax = this.calculateTax(lineTotal, business, party, master);
-
-      lineItems.push({
-        item: {
-          id: master.id,
-          name: master.name,
-          hsn_code: master.hsn_code,
-          sac_code: master.sac_code,
-        },
-        stockEntryId: item.stockEntryId,
-        quantity: item.quantity,
-        unitPrice: lineUnitPrice,
-        discountPercent: itemDiscountPct,
-        discountAmount: itemDiscountAmount,
-        lineTotal,
-        tax,
-      });
-    }
+    const lineItems = await this.buildLineItemsFromStockInput(
+      businessId,
+      business,
+      party,
+      invoiceItemsInput
+    );
 
     const subTotal = moneySum(lineItems.map((li) => li.lineTotal));
 
@@ -684,6 +702,7 @@ export class InvoiceService {
       discountAmount?: string;
       discountPercent?: string;
       roundOffAmount?: string;
+      items?: ICreateInvoiceItem[];
     },
     userId: number,
     actorRole?: string
@@ -703,6 +722,124 @@ export class InvoiceService {
       });
     }
 
+    /** Replace all line items and recompute totals (same rules as create). */
+    if (updates.items !== undefined && updates.items.length > 0) {
+      const effectivePartyId = updates.partyId ?? invoice.party_id;
+      const party = await partyRepository.findById(effectivePartyId);
+      if (!party || party.business_id !== businessId) {
+        throw new ApiError(404, "Party not found", { code: ErrorCode.NOT_FOUND });
+      }
+      const business = await businessRepository.findById(businessId);
+      if (!business) {
+        throw new ApiError(404, "Business not found", { code: ErrorCode.NOT_FOUND });
+      }
+
+      const lineItems = await this.buildLineItemsFromStockInput(
+        businessId,
+        business,
+        party,
+        updates.items
+      );
+
+      const invDiscountPct =
+        updates.discountPercent !== undefined
+          ? updates.discountPercent
+          : toMoneyString(invoice.discount_percent ?? "0");
+      const invDiscountAmt =
+        updates.discountAmount !== undefined
+          ? updates.discountAmount
+          : toMoneyString(invoice.discount_amount ?? "0");
+      const appliedRoundOff =
+        updates.roundOffAmount !== undefined
+          ? updates.roundOffAmount
+          : toMoneyString(invoice.round_off_amount ?? "0");
+
+      const rawLineSubTotal = moneySum(lineItems.map((li) => li.lineTotal));
+      const afterPercentDiscount = moneySubtract(
+        rawLineSubTotal,
+        moneyPercent(rawLineSubTotal, invDiscountPct)
+      );
+      const finalSubTotal = moneySubtract(afterPercentDiscount, invDiscountAmt);
+
+      const totalCgst = moneySum(lineItems.map((li) => li.tax.cgstAmount));
+      const totalSgst = moneySum(lineItems.map((li) => li.tax.sgstAmount));
+      const totalIgst = moneySum(lineItems.map((li) => li.tax.igstAmount));
+      const totalTax = moneyAdd(moneyAdd(totalCgst, totalSgst), totalIgst);
+      const totalAmount = moneyAdd(moneyAdd(finalSubTotal, totalTax), appliedRoundOff);
+
+      const updatePayload: Record<string, unknown> = {
+        updated_at: new Date(),
+        storage_path: null,
+        sub_total: finalSubTotal,
+        discount_amount: invDiscountAmt,
+        discount_percent: invDiscountPct,
+        round_off_amount: appliedRoundOff,
+        cgst_amount: totalCgst,
+        sgst_amount: totalSgst,
+        igst_amount: totalIgst,
+        total_tax: totalTax,
+        total_amount: totalAmount,
+      };
+
+      if (updates.partyId !== undefined) {
+        updatePayload.party_id = updates.partyId;
+        updatePayload.party_code = party.party_code;
+      }
+      if (updates.invoiceType !== undefined) {
+        updatePayload.invoice_type = updates.invoiceType;
+        updatePayload.debit_credit_indicator = updates.invoiceType.startsWith("SALE") ? "D" : "C";
+      }
+      if (updates.invoiceDate !== undefined) {
+        updatePayload.invoice_date = new Date(updates.invoiceDate);
+      }
+      if (updates.dueDate !== undefined) {
+        updatePayload.due_date = updates.dueDate ? new Date(updates.dueDate) : null;
+      }
+      if (updates.notes !== undefined) {
+        updatePayload.notes = updates.notes;
+      }
+
+      const createdIp = getClientIpFromContext() ?? undefined;
+      await invoiceRepository.transaction(async (tx) => {
+        await tx.delete(invoiceItems).where(eq(invoiceItems.invoice_id, invoiceId));
+        await tx.insert(invoiceItems).values(
+          lineItems.map((li) => ({
+            invoice_id: invoiceId,
+            item_id: li.item.id,
+            stock_entry_id: li.stockEntryId,
+            quantity: li.quantity,
+            unit_price: li.unitPrice,
+            discount_percent: li.discountPercent,
+            discount_amount: li.discountAmount,
+            line_total: li.lineTotal,
+            cgst_rate: li.tax.cgstRate,
+            sgst_rate: li.tax.sgstRate,
+            igst_rate: li.tax.igstRate,
+            cgst_amount: li.tax.cgstAmount,
+            sgst_amount: li.tax.sgstAmount,
+            igst_amount: li.tax.igstAmount,
+            created_by: userId,
+            created_ip: createdIp,
+          }))
+        );
+        await tx.update(invoices).set(updatePayload).where(eq(invoices.id, invoiceId));
+      });
+
+      const result = await this.getOwnedInvoice(invoiceId, businessId);
+
+      await auditService.logAction(
+        businessId,
+        userId,
+        "UPDATE",
+        "INVOICE",
+        invoiceId,
+        updates,
+        actorRole
+      );
+
+      return result;
+    }
+
     const updateData: Record<string, unknown> = { updated_at: new Date(), storage_path: null };
     if (updates.partyId !== undefined) updateData.party_id = updates.partyId;
     if (updates.invoiceType !== undefined) updateData.invoice_type = updates.invoiceType;
@@ -714,6 +851,18 @@ export class InvoiceService {
     if (updates.discountPercent !== undefined)
       updateData.discount_percent = updates.discountPercent;
     if (updates.roundOffAmount !== undefined) updateData.round_off_amount = updates.roundOffAmount;
+
+    if (updates.partyId !== undefined) {
+      const party = await partyRepository.findById(updates.partyId);
+      if (!party || party.business_id !== businessId) {
+        throw new ApiError(404, "Party not found", { code: ErrorCode.NOT_FOUND });
+      }
+      updateData.party_code = party.party_code;
+    }
+
+    if (updates.invoiceType !== undefined) {
+      updateData.debit_credit_indicator = updates.invoiceType.startsWith("SALE") ? "D" : "C";
+    }
 
     // Recalculate totals when party/discount/round-off changes.
     if (

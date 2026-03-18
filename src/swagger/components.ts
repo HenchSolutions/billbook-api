@@ -1431,9 +1431,16 @@ export const swaggerComponents = {
           pattern: "^-?\\d+(\\.\\d{1,2})?$",
           description: "Round-off amount added to total amount.",
         },
+        items: {
+          type: "array" as const,
+          minItems: 1,
+          items: { $ref: "#/components/schemas/InvoiceItemInput" },
+          description:
+            "When provided, replaces all line items (same shape as create invoice). Totals are recalculated.",
+        },
       },
       description:
-        "Only DRAFT invoices can be updated. Finalized and cancelled invoices are immutable. Changing party/discount/round-off values triggers server-side recalculation.",
+        "Only DRAFT invoices can be updated. Finalized and cancelled invoices are immutable. Sending `items` replaces all lines; party/discount/round-off changes also trigger recalculation.",
     },
     Error401: {
       type: "object" as const,
