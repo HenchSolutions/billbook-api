@@ -158,21 +158,34 @@ export const payments = pgTable(
     business_id: integer("business_id")
       .notNull()
       .references(() => businesses.id, { onDelete: "cascade" }),
-    party_id: integer("party_id")
-      .notNull()
-      .references(() => parties.id, { onDelete: "restrict" }),
-    // Nullable to support advance/on-account payments.
+    /** Required for party-linked rows; null only for EXPENSE (payee_name used). */
+    party_id: integer("party_id").references(() => parties.id, { onDelete: "restrict" }),
     invoice_id: integer("invoice_id").references(() => invoices.id, { onDelete: "cascade" }),
     amount: decimal("amount", { precision: 15, scale: 2 }).notNull(),
     payment_method: varchar("payment_method", { length: 50 }).notNull(),
     reference_number: varchar("reference_number", { length: 100 }),
     notes: text("notes"),
     created_at: timestamp("created_at").defaultNow().notNull(),
+    /**
+     * Outbound only: SALE_RETURN_REFUND | PARTY_PAYMENT | EXPENSE.
+     * Null = legacy inbound payment row (pre-receipts).
+     */
+    payment_category: varchar("payment_category", { length: 40 }),
+    /** Outbound voucher number e.g. PAY-000001 (per business + FY). */
+    payment_number: varchar("payment_number", { length: 50 }),
+    financial_year: varchar("financial_year", { length: 9 }),
+    /** EXPENSE: who was paid; optional label for PARTY_PAYMENT. */
+    payee_name: varchar("payee_name", { length: 200 }),
+    expense_category: varchar("expense_category", { length: 80 }),
+    storage_path: varchar("storage_path", { length: 255 }),
+    created_by: integer("created_by").references(() => users.id),
+    created_ip: varchar("created_ip", { length: 50 }),
   },
   (table) => ({
     businessIdx: index("idx_payments_business_id").on(table.business_id),
     partyIdx: index("idx_payments_party_id").on(table.party_id),
     invoiceIdx: index("idx_payments_invoice_id").on(table.invoice_id),
+    categoryIdx: index("idx_payments_payment_category").on(table.payment_category),
   })
 );
 

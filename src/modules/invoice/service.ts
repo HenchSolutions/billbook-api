@@ -1,5 +1,6 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { InferSelectModel } from "drizzle-orm";
+import { config } from "../../config.js";
 import { ApiError, ErrorCode } from "../../constants/index.js";
 import {
   INVOICE_STATUS_DRAFT,
@@ -13,7 +14,6 @@ import {
   invoices,
   invoiceItems,
   items,
-  payments,
   stockEntries,
   stockLedger,
 } from "../../db/schema/index.js";
@@ -23,6 +23,7 @@ import {
   IInvoiceListFilters,
   ITaxBreakdown,
 } from "../../interfaces/index.js";
+import { computeFinancialYear } from "../../utils/financial-year.js";
 import { renderInvoicePdf } from "../../utils/invoice-pdf.js";
 import {
   moneyAdd,
@@ -80,21 +81,6 @@ type StockEntryWithItemRow = {
 };
 
 export class InvoiceService {
-  /**
-   * Derive the financial year string from the invoice date and the business's
-   * configured FY start month. E.g. if FY starts in April (month 4) and the
-   * invoice date is 2025-06-15, the FY is "2025-2026".
-   * If the invoice date is 2026-02-10 (before April), the FY is "2025-2026".
-   */
-  private computeFinancialYear(invoiceDate: Date, fyStartMonth: number): string {
-    const month = invoiceDate.getMonth() + 1; // 1-based
-    const year = invoiceDate.getFullYear();
-    if (month >= fyStartMonth) {
-      return `${year}-${year + 1}`;
-    }
-    return `${year - 1}-${year}`;
-  }
-
   private async getOwnedInvoice(invoiceId: number, businessId: number) {
     const invoice = await invoiceRepository.findOne([
       eq(invoices.id, invoiceId),
@@ -376,17 +362,17 @@ export class InvoiceService {
     createdBy: number,
     actorRole?: string
   ) {
-    // Check subscription invoice limit
-    try {
-      const withinLimit = await subscriptionService.checkInvoiceLimit(businessId);
-      if (!withinLimit) {
-        throw new ApiError(403, "Invoice limit exceeded for current subscription plan", {
-          code: ErrorCode.INVOICE_LIMIT_EXCEEDED,
-        });
+    if (config.subscriptionEnforcementEnabled) {
+      try {
+        const withinLimit = await subscriptionService.checkInvoiceLimit(businessId);
+        if (!withinLimit) {
+          throw new ApiError(403, "Invoice limit exceeded for current subscription plan", {
+            code: ErrorCode.INVOICE_LIMIT_EXCEEDED,
+          });
+        }
+      } catch (error) {
+        if (error instanceof ApiError && error.statusCode === 403) throw error;
       }
-    } catch (error) {
-      // If no subscription found, allow (free tier / no plan setup yet)
-      if (error instanceof ApiError && error.statusCode === 403) throw error;
     }
 
     // Fetch business and party
@@ -447,7 +433,7 @@ export class InvoiceService {
 
     // Generate financial-year-scoped invoice number.
     const fyStartMonth = settings?.financial_year_start_month ?? business.financial_year_start;
-    const financialYear = this.computeFinancialYear(new Date(invoiceDate), fyStartMonth);
+    const financialYear = computeFinancialYear(new Date(invoiceDate), fyStartMonth);
 
     const prefix = (settings?.invoice_prefix ?? "INV").trim() || "INV";
     const sequenceStart = settings?.invoice_sequence_start ?? 1;
@@ -615,7 +601,7 @@ export class InvoiceService {
       if (Number.isNaN(d.getTime())) {
         throw new ApiError(400, "Invalid invoiceDate", { code: ErrorCode.BAD_REQUEST });
       }
-      financialYear = this.computeFinancialYear(d, fyStartMonth);
+      financialYear = computeFinancialYear(d, fyStartMonth);
     }
 
     const prefix = (settings?.invoice_prefix ?? "INV").trim() || "INV";
@@ -1256,98 +1242,6 @@ export class InvoiceService {
     );
 
     return finalized;
-  }
-
-  async recordPayment(
-    invoiceId: number,
-    businessId: number,
-    amount: string,
-    paymentMethod: string,
-    userId: number,
-    referenceNumber?: string,
-    notes?: string,
-    actorRole?: string
-  ) {
-    const invoice = await this.getOwnedInvoice(invoiceId, businessId);
-
-    if (invoice.status === "CANCELLED") {
-      throw new ApiError(409, "Cannot record payment on cancelled invoice", {
-        code: ErrorCode.CONFLICT,
-      });
-    }
-
-    if (invoice.status !== "FINAL") {
-      throw new ApiError(409, "Payments can only be recorded on finalized invoices", {
-        code: ErrorCode.CONFLICT,
-      });
-    }
-
-    // Overpayment check — uses decimal-safe comparison
-    const currentPaid = toMoneyString(invoice.paid_amount);
-    const newPaid = moneyAdd(currentPaid, amount);
-    const totalAmount = toMoneyString(invoice.total_amount);
-    if (moneyCompare(newPaid, totalAmount) > 0) {
-      throw new ApiError(400, "Payment would exceed invoice total amount", {
-        code: ErrorCode.BAD_REQUEST,
-      });
-    }
-
-    // Use transaction: payment + paid_amount update must be atomic
-    const payment = await invoiceRepository.transaction(async (tx) => {
-      const paymentResult = await tx
-        .insert(payments)
-        .values({
-          business_id: businessId,
-          party_id: invoice.party_id,
-          invoice_id: invoiceId,
-          amount,
-          payment_method: paymentMethod,
-          reference_number: referenceNumber,
-          notes,
-        })
-        .returning();
-
-      // Ledger write (append-only): payment => CREDIT
-      await partyLedgerService.appendEntry(
-        {
-          businessId,
-          partyId: invoice.party_id,
-          entryType: "PAYMENT",
-          referenceType: "PAYMENT",
-          referenceId: paymentResult[0].id,
-          creditAmount: amount,
-          createdAt: paymentResult[0].created_at,
-        },
-        tx
-      );
-
-      await tx
-        .update(invoices)
-        .set({
-          paid_amount: newPaid,
-          updated_at: new Date(),
-        })
-        .where(eq(invoices.id, invoiceId));
-
-      return paymentResult[0];
-    });
-
-    // Audit log
-    await auditService.logAction(
-      businessId,
-      userId,
-      "CREATE",
-      "PAYMENT",
-      payment.id,
-      {
-        invoiceId,
-        amount,
-        paymentMethod,
-      },
-      actorRole
-    );
-
-    return payment;
   }
 
   async cancelInvoice(invoiceId: number, businessId: number, userId: number, actorRole?: string) {

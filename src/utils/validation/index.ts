@@ -22,6 +22,10 @@ export {
 } from "./auth.js";
 
 export { BusinessProfileSchema } from "./business.js";
+export {
+  UpdateBusinessSettingsSchema,
+  type UpdateBusinessSettingsInput,
+} from "./business-settings.js";
 
 export {
   CreateInvoiceSchema,
@@ -54,3 +58,14 @@ export { CreditNoteSchema } from "./creditnote.js";
 export { CreateSubscriptionSchema } from "./subscription.js";
 
 export { AuditActionSchema } from "./audit.js";
+
+export {
+  CreateReceiptSchema,
+  ListReceiptsQuerySchema,
+  SetReceiptAllocationsSchema,
+} from "./receipt.js";
+
+export {
+  CreateOutboundPaymentSchema,
+  ListOutboundPaymentsQuerySchema,
+} from "./payment-outbound.js";

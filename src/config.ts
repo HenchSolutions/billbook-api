@@ -26,6 +26,12 @@ export const config = {
   supabaseUrl: process.env.SUPABASE_URL || "",
   supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY || "",
   supabaseStorageBucket: process.env.SUPABASE_STORAGE_BUCKET || "invoices",
+
+  /**
+   * When `true`, creating invoices checks subscription plan invoice limits.
+   * Default **false** (limits off) until subscriptions are launched; set `SUBSCRIPTION_ENFORCEMENT=true` to enable.
+   */
+  subscriptionEnforcementEnabled: process.env.SUBSCRIPTION_ENFORCEMENT === "true",
 };
 
 /**

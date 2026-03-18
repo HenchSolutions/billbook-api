@@ -6,6 +6,7 @@ import {
   INVOICE_TYPES,
   ITEM_TAX_TYPES,
   ITEM_TYPES,
+  OUTBOUND_PAYMENT_CATEGORIES,
   PARTY_LEDGER_ENTRY_TYPES,
   PARTY_OUTSTANDING_STATUSES,
   PARTY_TYPES,
@@ -339,6 +340,79 @@ export const swaggerComponents = {
         logoUrl: { type: "string" as const, nullable: true, format: "uri" },
         email: { type: "string" as const, format: "email", nullable: true },
         taxType: { type: "string" as const, enum: BUSINESS_TAX_TYPES, default: "GST" },
+      },
+    },
+    BusinessSettings: {
+      type: "object" as const,
+      description:
+        "Effective values used for new invoices, receipts, outbound payments. Prefixes default INV/REC/PAY when unset in DB.",
+      properties: {
+        invoicePrefix: { type: "string" as const, example: "INV" },
+        invoiceSequenceStart: {
+          type: "integer" as const,
+          minimum: 1,
+          description: "Baseline for first number in a new FY (e.g. 1 → INV-000001)",
+        },
+        receiptPrefix: { type: "string" as const, example: "REC" },
+        receiptSequenceStart: { type: "integer" as const, minimum: 1 },
+        paymentPrefix: { type: "string" as const, example: "PAY" },
+        paymentSequenceStart: { type: "integer" as const, minimum: 1 },
+        defaultDueDays: {
+          type: "integer" as const,
+          nullable: true,
+          description: "If set, draft invoices without dueDate get invoiceDate + N days",
+        },
+        financialYearStartMonth: {
+          type: "integer" as const,
+          minimum: 1,
+          maximum: 12,
+          example: 4,
+          description: "Month when FY starts for document numbering",
+        },
+        financialYearStartMonthSource: {
+          type: "string" as const,
+          enum: ["business_settings", "business_profile"],
+        },
+        businessProfileFinancialYearStart: {
+          type: "integer" as const,
+          minimum: 1,
+          maximum: 12,
+          description: "FY start on business profile (used when settings override is null)",
+        },
+      },
+    },
+    UpdateBusinessSettings: {
+      type: "object" as const,
+      description: "At least one property required. Null clears stored override.",
+      properties: {
+        invoicePrefix: { type: "string" as const, maxLength: 20, nullable: true },
+        invoiceSequenceStart: {
+          type: "integer" as const,
+          minimum: 1,
+          maximum: 999999,
+          nullable: true,
+        },
+        receiptPrefix: { type: "string" as const, maxLength: 20, nullable: true },
+        receiptSequenceStart: {
+          type: "integer" as const,
+          minimum: 1,
+          maximum: 999999,
+          nullable: true,
+        },
+        paymentPrefix: { type: "string" as const, maxLength: 20, nullable: true },
+        paymentSequenceStart: {
+          type: "integer" as const,
+          minimum: 1,
+          maximum: 999999,
+          nullable: true,
+        },
+        defaultDueDays: { type: "integer" as const, minimum: 0, maximum: 366, nullable: true },
+        financialYearStartMonth: {
+          type: "integer" as const,
+          minimum: 1,
+          maximum: 12,
+          nullable: true,
+        },
       },
     },
     DashboardMetrics: {
@@ -1024,18 +1098,217 @@ export const swaggerComponents = {
     },
     AdvancePayment: {
       type: "object" as const,
-      description: "Advance/on-account payment (no invoice linkage).",
+      description:
+        "Party advance/on-account: creates a **receipt** with no invoice allocations (full amount unallocated until tagged via PUT /api/receipts/:id/allocations).",
       properties: {
         id: { type: "integer" as const },
+        receiptNumber: { type: "string" as const, example: "REC-000001" },
         partyId: { type: "integer" as const },
-        invoiceId: { type: "integer" as const, nullable: true },
-        amount: { type: "string" as const, example: "500.00" },
-        paymentMethod: {
-          type: "string" as const,
-          enum: PAYMENT_METHODS,
-        },
+        totalAmount: { type: "string" as const, example: "5000.00" },
+        allocatedAmount: { type: "string" as const, example: "0.00" },
+        unallocatedAmount: { type: "string" as const, example: "5000.00" },
+        paymentMethod: { type: "string" as const, enum: PAYMENT_METHODS },
         referenceNumber: { type: "string" as const, nullable: true },
         notes: { type: "string" as const, nullable: true },
+        receivedAt: { type: "string" as const, format: "date-time" },
+        createdAt: { type: "string" as const, format: "date-time" },
+      },
+    },
+    ReceiptAllocationRequestItem: {
+      type: "object" as const,
+      required: ["invoiceId", "amount"],
+      properties: {
+        invoiceId: { type: "integer" as const, example: 12 },
+        amount: { type: "string" as const, pattern: "^\\d+(\\.\\d{1,2})?$", example: "1000.00" },
+      },
+    },
+    CreateReceiptRequest: {
+      type: "object" as const,
+      required: ["partyId", "totalAmount", "paymentMethod"],
+      properties: {
+        partyId: { type: "integer" as const },
+        totalAmount: {
+          type: "string" as const,
+          description: "Must be > 0. Sum of allocations cannot exceed this.",
+        },
+        paymentMethod: { type: "string" as const, enum: PAYMENT_METHODS },
+        referenceNumber: { type: "string" as const },
+        notes: { type: "string" as const },
+        receivedAt: {
+          type: "string" as const,
+          format: "date-time",
+          description: "ISO datetime; defaults to now.",
+        },
+        allocations: {
+          type: "array" as const,
+          items: { $ref: "#/components/schemas/ReceiptAllocationRequestItem" },
+          description: "Optional initial tagging to FINAL invoices of the same party.",
+        },
+      },
+    },
+    SetReceiptAllocationsRequest: {
+      type: "object" as const,
+      required: ["allocations"],
+      properties: {
+        allocations: {
+          type: "array" as const,
+          items: { $ref: "#/components/schemas/ReceiptAllocationRequestItem" },
+          description: "Replaces all allocations; unallocated = total − sum(allocations).",
+        },
+      },
+    },
+    ReceiptAllocationDetail: {
+      type: "object" as const,
+      properties: {
+        id: { type: "integer" as const },
+        invoiceId: { type: "integer" as const },
+        amount: { type: "string" as const },
+        invoiceNumber: { type: "string" as const, nullable: true },
+        createdAt: { type: "string" as const, format: "date-time" },
+      },
+    },
+    ReceiptDetail: {
+      type: "object" as const,
+      description: "Receipt (money-in) with per-invoice allocations.",
+      properties: {
+        id: { type: "integer" as const },
+        receiptNumber: { type: "string" as const },
+        financialYear: { type: "string" as const, example: "2025-2026" },
+        partyId: { type: "integer" as const },
+        partyName: { type: "string" as const, nullable: true },
+        totalAmount: { type: "string" as const },
+        allocatedAmount: { type: "string" as const },
+        unallocatedAmount: { type: "string" as const },
+        paymentMethod: { type: "string" as const, enum: PAYMENT_METHODS },
+        referenceNumber: { type: "string" as const, nullable: true },
+        notes: { type: "string" as const, nullable: true },
+        receivedAt: { type: "string" as const, format: "date-time" },
+        createdAt: { type: "string" as const, format: "date-time" },
+        allocations: {
+          type: "array" as const,
+          items: { $ref: "#/components/schemas/ReceiptAllocationDetail" },
+        },
+      },
+    },
+    ReceiptSummary: {
+      type: "object" as const,
+      description: "Receipt row in list (no allocation line items).",
+      properties: {
+        id: { type: "integer" as const },
+        receiptNumber: { type: "string" as const },
+        financialYear: { type: "string" as const },
+        partyId: { type: "integer" as const },
+        partyName: { type: "string" as const, nullable: true },
+        totalAmount: { type: "string" as const },
+        allocatedAmount: { type: "string" as const },
+        unallocatedAmount: { type: "string" as const },
+        paymentMethod: { type: "string" as const, enum: PAYMENT_METHODS },
+        referenceNumber: { type: "string" as const, nullable: true },
+        receivedAt: { type: "string" as const, format: "date-time" },
+        createdAt: { type: "string" as const, format: "date-time" },
+      },
+    },
+    OpenInvoiceForParty: {
+      type: "object" as const,
+      description:
+        "Only SALE_INVOICE (customer receivables). Sale returns are not listed — refunds use outbound payments.",
+      properties: {
+        id: { type: "integer" as const },
+        invoiceNumber: { type: "string" as const },
+        invoiceDate: { type: "string" as const, format: "date-time" },
+        totalAmount: { type: "string" as const },
+        paidAmount: { type: "string" as const },
+        dueAmount: { type: "string" as const },
+        status: { type: "string" as const, enum: ["FINAL"] },
+        invoiceType: { type: "string" as const, enum: ["SALE_INVOICE"] },
+      },
+    },
+    ReceiptDetailWithOpenInvoices: {
+      type: "object" as const,
+      description: "GET receipt: detail plus party’s open FINAL invoices (for allocation UI).",
+      allOf: [
+        { $ref: "#/components/schemas/ReceiptDetail" },
+        {
+          type: "object" as const,
+          properties: {
+            openInvoicesForParty: {
+              type: "array" as const,
+              items: { $ref: "#/components/schemas/OpenInvoiceForParty" },
+            },
+          },
+        },
+      ],
+    },
+    PdfSignedUrlResponse: {
+      type: "object" as const,
+      properties: {
+        downloadUrl: {
+          type: "string" as const,
+          nullable: true,
+          description: "Signed URL when storage is configured.",
+        },
+        generatedAt: { type: "string" as const, format: "date-time" },
+        storageConfigured: { type: "boolean" as const },
+      },
+    },
+    InvoicePaymentRecorded: {
+      type: "object" as const,
+      description:
+        "POST invoice payment: new receipt; amount applied to this invoice up to due; remainder unallocated on receipt.",
+      properties: {
+        receipt: {
+          type: "object" as const,
+          properties: {
+            id: { type: "integer" as const },
+            receiptNumber: { type: "string" as const },
+            totalAmount: { type: "string" as const },
+            unallocatedAmount: { type: "string" as const },
+            paymentMethod: { type: "string" as const, enum: PAYMENT_METHODS },
+            referenceNumber: { type: "string" as const, nullable: true },
+            notes: { type: "string" as const, nullable: true },
+            receivedAt: { type: "string" as const, format: "date-time" },
+            createdAt: { type: "string" as const, format: "date-time" },
+          },
+        },
+        allocatedToThisInvoice: { type: "string" as const, example: "5000.00" },
+        invoicePaidAmountAfter: { type: "string" as const },
+        partyId: { type: "integer" as const },
+      },
+    },
+    CreateOutboundPaymentRequest: {
+      type: "object" as const,
+      required: ["category", "amount", "paymentMethod"],
+      properties: {
+        category: { type: "string" as const, enum: OUTBOUND_PAYMENT_CATEGORIES },
+        amount: { type: "string" as const, description: "Must be > 0." },
+        paymentMethod: { type: "string" as const, enum: PAYMENT_METHODS },
+        referenceNumber: { type: "string" as const },
+        notes: { type: "string" as const },
+        partyId: {
+          type: "integer" as const,
+          description: "Required for SALE_RETURN_REFUND and PARTY_PAYMENT.",
+        },
+        invoiceId: { type: "integer" as const, description: "Required for SALE_RETURN_REFUND." },
+        payeeName: { type: "string" as const, description: "Required for EXPENSE (paid to)." },
+        expenseCategory: { type: "string" as const },
+        paidAt: { type: "string" as const, format: "date-time" },
+      },
+    },
+    OutboundPayment: {
+      type: "object" as const,
+      description: "Money-out voucher (refund, party payout, or expense).",
+      properties: {
+        id: { type: "integer" as const },
+        category: { type: "string" as const, enum: OUTBOUND_PAYMENT_CATEGORIES },
+        paymentNumber: { type: "string" as const, nullable: true },
+        partyId: { type: "integer" as const, nullable: true },
+        invoiceId: { type: "integer" as const, nullable: true },
+        amount: { type: "string" as const },
+        paymentMethod: { type: "string" as const, enum: PAYMENT_METHODS },
+        referenceNumber: { type: "string" as const, nullable: true },
+        notes: { type: "string" as const, nullable: true },
+        payeeName: { type: "string" as const, nullable: true },
+        expenseCategory: { type: "string" as const, nullable: true },
         createdAt: { type: "string" as const, format: "date-time" },
       },
     },
@@ -1198,7 +1471,8 @@ export const swaggerComponents = {
     },
     InvoiceDetail: {
       type: "object" as const,
-      description: "Invoice with line items and payment history",
+      description:
+        "Invoice with line items. `payments` merges legacy rows, receipt allocations to this invoice, and outbound sale-return refunds (see per-entry `source` / `type` in API responses).",
       allOf: [
         { $ref: "#/components/schemas/Invoice" },
         {

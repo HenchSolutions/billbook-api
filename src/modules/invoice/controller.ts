@@ -3,11 +3,7 @@ import {
   INVOICE_COMMUNICATION_ACTION_REMINDER,
   INVOICE_COMMUNICATION_ACTION_SENT,
 } from "../../constants/index.js";
-import {
-  toInvoiceResponseDto,
-  toInvoiceDetailResponseDto,
-  toPaymentResponseDto,
-} from "../../dtos/index.js";
+import { toInvoiceResponseDto, toInvoiceDetailResponseDto } from "../../dtos/index.js";
 import { getBusinessId, getUserId, getUser } from "../../utils/request.helpers.js";
 import { ResponseHelper } from "../../utils/response.helper.js";
 import { parsePathId } from "../../utils/route-params.js";
@@ -19,6 +15,7 @@ import {
   RecordPaymentSchema,
   UpdateInvoiceSchema,
 } from "../../utils/validation/index.js";
+import { receiptService } from "../receipt/service.js";
 import { invoiceCommunicationsService } from "./communications.service.js";
 import { invoiceService } from "./service.js";
 
@@ -63,13 +60,13 @@ export class InvoiceController {
 
   async getInvoice(req: Request, res: Response) {
     const { invoiceId } = req.params;
-    const invoice = await invoiceService.getInvoice(
-      parsePathId(invoiceId, "invoiceId"),
-      getBusinessId(req)
-    );
+    const id = parsePathId(invoiceId, "invoiceId");
+    const businessId = getBusinessId(req);
+    const invoice = await invoiceService.getInvoice(id, businessId);
+    const receiptRows = await receiptService.listAllocationsForInvoice(id, businessId);
     return ResponseHelper.success(
       res,
-      toInvoiceDetailResponseDto(invoice),
+      toInvoiceDetailResponseDto(invoice, receiptRows),
       "Invoice retrieved successfully"
     );
   }
@@ -136,9 +133,13 @@ export class InvoiceController {
     const { invoiceId } = req.params;
     const validated = RecordPaymentSchema.parse(req.body);
 
-    const payment = await invoiceService.recordPayment(
-      parsePathId(invoiceId, "invoiceId"),
-      getBusinessId(req),
+    const id = parsePathId(invoiceId, "invoiceId");
+    const businessId = getBusinessId(req);
+    const inv = await invoiceService.getInvoice(id, businessId);
+    const result = await receiptService.recordPaymentForInvoice(
+      businessId,
+      id,
+      inv.party_id,
       validated.amount,
       validated.paymentMethod,
       getUserId(req),
@@ -149,7 +150,12 @@ export class InvoiceController {
 
     return ResponseHelper.created(
       res,
-      toPaymentResponseDto(payment),
+      {
+        receipt: result.receipt,
+        allocatedToThisInvoice: result.allocatedToThisInvoice,
+        invoicePaidAmountAfter: result.invoicePaidAmountAfter,
+        partyId: inv.party_id,
+      },
       "Payment recorded successfully"
     );
   }

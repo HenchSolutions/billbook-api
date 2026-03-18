@@ -9,6 +9,7 @@ import {
   userLoginLog,
 } from "../../db/schema/index.js";
 import { CodeGenerator } from "../../utils/code-generator.js";
+import { seedDefaultBusinessSettings } from "../business/settings.repository.js";
 
 interface CreateUserData {
   email: string;
@@ -132,6 +133,8 @@ export class AuthRepository {
         role: "OWNER",
         is_active: true,
       });
+
+      await seedDefaultBusinessSettings(tx, newBusiness.id, newBusiness.financial_year_start);
 
       return { user: newUser, business: newBusiness };
     });

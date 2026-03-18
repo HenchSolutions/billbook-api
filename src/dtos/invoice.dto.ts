@@ -1,5 +1,12 @@
-import { InferSelectModel } from "drizzle-orm";
-import { invoices, invoiceItems, parties, payments } from "../db/schema/index.js";
+import { type InferSelectModel } from "drizzle-orm";
+import {
+  invoices,
+  invoiceItems,
+  parties,
+  payments,
+  receiptAllocations,
+  receipts,
+} from "../db/schema/index.js";
 import { moneyCompare, moneyIsZero, moneySubtract, toMoneyString } from "../utils/money.js";
 
 // Invoice Response DTOs
@@ -54,6 +61,15 @@ export interface PaymentResponseDto {
   createdAt: Date;
 }
 
+/** Invoice detail payment row: legacy inbound, receipt allocation, or sale-return refund voucher. */
+export interface InvoicePaymentLineDto extends PaymentResponseDto {
+  source: "LEGACY_PAYMENT" | "RECEIPT_ALLOCATION" | "OUTBOUND_REFUND";
+  receiptId: number | null;
+  receiptNumber: string | null;
+  /** Outbound voucher no. (e.g. PAY-000001) when source is OUTBOUND_REFUND */
+  outboundPaymentNumber?: string | null;
+}
+
 export interface InvoiceResponseDto {
   id: number;
   businessId: number;
@@ -93,7 +109,7 @@ export interface InvoiceResponseDto {
 
 export interface InvoiceDetailResponseDto extends InvoiceResponseDto {
   items: InvoiceItemResponseDto[];
-  payments: PaymentResponseDto[];
+  payments: InvoicePaymentLineDto[];
 }
 
 export interface InvoiceListResponseDto {
@@ -202,12 +218,62 @@ export function toInvoiceResponseDto(invoice: InvoiceRowWithParty): InvoiceRespo
   };
 }
 
+type ReceiptAllocRow = {
+  allocation: InferSelectModel<typeof receiptAllocations>;
+  receipt: InferSelectModel<typeof receipts>;
+};
+
+export function mergeInvoicePaymentLines(
+  invoice: InvoiceWithRelations,
+  receiptRows: ReceiptAllocRow[]
+): InvoicePaymentLineDto[] {
+  const fromPayments: InvoicePaymentLineDto[] = (invoice.payments || []).map((p) => {
+    if (p.payment_category === "SALE_RETURN_REFUND") {
+      return {
+        id: p.id,
+        invoiceId: p.invoice_id as number,
+        amount: p.amount,
+        paymentMethod: p.payment_method,
+        referenceNumber: p.reference_number,
+        notes: p.notes,
+        createdAt: p.created_at,
+        source: "OUTBOUND_REFUND",
+        receiptId: null,
+        receiptNumber: null,
+        outboundPaymentNumber: p.payment_number ?? null,
+      };
+    }
+    return {
+      ...toPaymentResponseDto(p),
+      source: "LEGACY_PAYMENT",
+      receiptId: null,
+      receiptNumber: null,
+    };
+  });
+  const fromReceipt: InvoicePaymentLineDto[] = receiptRows.map((r) => ({
+    id: r.allocation.id,
+    invoiceId: r.allocation.invoice_id,
+    amount: r.allocation.amount,
+    paymentMethod: r.receipt.payment_method,
+    referenceNumber: r.receipt.reference_number,
+    notes: r.receipt.notes,
+    createdAt: r.allocation.created_at,
+    source: "RECEIPT_ALLOCATION",
+    receiptId: r.receipt.id,
+    receiptNumber: r.receipt.receipt_number,
+  }));
+  return [...fromPayments, ...fromReceipt].sort(
+    (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+  );
+}
+
 export function toInvoiceDetailResponseDto(
-  invoice: InvoiceWithRelations
+  invoice: InvoiceWithRelations,
+  receiptAllocationRows: ReceiptAllocRow[] = []
 ): InvoiceDetailResponseDto {
   return {
     ...toInvoiceResponseDto(invoice),
     items: (invoice.items || []).map(toInvoiceItemResponseDto),
-    payments: (invoice.payments || []).map(toPaymentResponseDto),
+    payments: mergeInvoicePaymentLines(invoice, receiptAllocationRows),
   };
 }

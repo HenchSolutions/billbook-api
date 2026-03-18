@@ -44,7 +44,7 @@ export type AuditLookupRows = {
   invoiceRows: Array<{ id: number; invoiceNumber: string }>;
   paymentRows: Array<{
     id: number;
-    partyId: number;
+    partyId: number | null;
     amount: string;
     method: string;
   }>;
