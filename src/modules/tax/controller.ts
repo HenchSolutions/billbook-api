@@ -22,16 +22,12 @@ export class TaxController {
    */
   async exportGSTReport(req: Request, res: Response) {
     const validated = DateRangeSchema.parse(req.query);
-    const summary = await taxService.getGSTSummary(
-      getBusinessId(req),
-      validated.startDate,
-      validated.endDate
-    );
-    const itemized = await taxService.getItemizedTaxReport(
-      getBusinessId(req),
-      validated.startDate,
-      validated.endDate
-    );
+    const businessId = getBusinessId(req);
+    const { startDate, endDate } = validated;
+    const [summary, itemized] = await Promise.all([
+      taxService.getGSTSummary(businessId, startDate, endDate),
+      taxService.getItemizedTaxReport(businessId, startDate, endDate),
+    ]);
 
     return ResponseHelper.success(
       res,

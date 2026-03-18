@@ -1,0 +1,66 @@
+import { config } from "../config.js";
+import { swaggerComponents } from "./components.js";
+import { swaggerPaths } from "./paths.js";
+
+const swaggerDefinition = {
+  openapi: "3.0.3",
+  info: {
+    title: "BillBook API",
+    version: "1.0.0",
+    description: [
+      "**BillBook** is a multi-tenant billing and invoicing backend for Indian businesses.",
+      "",
+      "**Highlights:**",
+      "- **Auth:** OTP-based signup/login; JWT + refresh tokens; RBAC (OWNER / STAFF).",
+      "- **Invoicing:** Draft → Final lifecycle; idempotent finalization (requires `Idempotency-Key`); party ledger; advance payments; credit notes.",
+      "- **Items & stock:** Items (STOCK/SERVICE), units, categories; append-only stock ledger; OWNER-only adjustments with audit.",
+      "- **Tax & reports:** GST summary, itemized tax report, export; sales, party outstanding, item-sales reports (max 12-month range).",
+      "- **Alerts:** Low-stock and similar; list with optional `?unreadOnly=true`; PATCH to mark read.",
+      "",
+      "**Security:** All protected routes require `Authorization: Bearer <accessToken>`. Rate limits: 100 req/15min (global), 50 req/15min (auth OTP).",
+    ].join("\n"),
+    contact: {
+      name: "BillBook Support",
+    },
+    license: {
+      name: "Proprietary",
+    },
+  },
+  servers: [
+    {
+      url: config.isDev ? `http://localhost:${config.port}` : "https://billbook-api.vercel.app",
+      description: config.isDev ? "Local development" : "Production",
+    },
+    ...(config.isDev
+      ? [
+          {
+            url: "https://billbook-api.vercel.app",
+            description: "Production",
+          },
+        ]
+      : [
+          {
+            url: `http://localhost:${config.port}`,
+            description: "Local development",
+          },
+        ]),
+  ],
+  components: swaggerComponents,
+  tags: [
+    { name: "Health", description: "Service health check" },
+    { name: "Alerts", description: "Business-wise alerts (e.g. low stock)" },
+    { name: "Auth", description: "Authentication & authorization" },
+    { name: "Business", description: "Business profile & dashboard" },
+    { name: "Items", description: "Item master & inventory management" },
+    { name: "Parties", description: "Customer & supplier management" },
+    { name: "Invoices", description: "Invoice lifecycle management" },
+    { name: "Tax", description: "GST tax reports" },
+    { name: "Reports", description: "Business reports & analytics" },
+    { name: "Subscriptions", description: "Subscription & plan management" },
+    { name: "Credit Notes", description: "Credit note management for finalized invoices" },
+    { name: "Audit", description: "Audit trail & activity logs (OWNER only)" },
+  ],
+  paths: swaggerPaths,
+};
+
+export default swaggerDefinition;
