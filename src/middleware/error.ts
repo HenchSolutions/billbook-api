@@ -9,10 +9,15 @@ import {
   mapPgErrorToResponse,
 } from "../utils/map-db-error.js";
 
+function errBody(req: Request, body: Record<string, unknown>): ApiResponseDto<null> {
+  return { ...body, requestId: req.requestId } as ApiResponseDto<null>;
+}
+
 function logServerError(req: Request, error: unknown, extra?: Record<string, unknown>) {
+  const rid = req.requestId ?? "—";
   const method = req.method;
   const path = req.originalUrl ?? req.url;
-  console.error(`[API ${method} ${path}]`, error);
+  console.error(`[${rid}] [API ${method} ${path}]`, error);
   if (error instanceof Error && error.cause) {
     console.error("  cause:", error.cause);
   }
@@ -29,20 +34,24 @@ export const errorHandler = (error: unknown, req: Request, res: Response, _next:
       message: err.message,
     }));
 
-    return res.status(400).json({
-      success: false,
-      error: "Validation error",
-      details: formattedErrors,
-    } as ApiResponseDto<null>);
+    return res.status(400).json(
+      errBody(req, {
+        success: false,
+        error: "Validation error",
+        details: formattedErrors,
+      })
+    );
   }
 
   // Custom API errors
   if (error instanceof ApiError) {
-    return res.status(error.statusCode).json({
-      success: false,
-      error: error.message,
-      details: error.details,
-    } as ApiResponseDto<null>);
+    return res.status(error.statusCode).json(
+      errBody(req, {
+        success: false,
+        error: error.message,
+        details: error.details,
+      })
+    );
   }
 
   // PostgreSQL (via Drizzle): real error is usually on error.cause
@@ -55,40 +64,37 @@ export const errorHandler = (error: unknown, req: Request, res: Response, _next:
         constraint: pg.constraint,
         detail: pg.detail,
       });
-      const body: ApiResponseDto<null> = {
-        success: false,
-        error: mapped.message,
-        ...(mapped.code ? { details: { code: mapped.code } } : {}),
-      };
-      return res.status(mapped.status).json(body);
+      return res.status(mapped.status).json(
+        errBody(req, {
+          success: false,
+          error: mapped.message,
+          ...(mapped.code ? { details: { code: mapped.code } } : {}),
+        })
+      );
     }
 
     // Drizzle query error without readable pg cause — still log, hide SQL from client
     if (isDrizzleQueryFailure(error)) {
       logServerError(req, error);
-      return res.status(500).json({
-        success: false,
-        error: config.isDev
-          ? "Database query failed. Check server logs for the full query and Postgres error."
-          : "Could not save your data. Please try again.",
-      } as ApiResponseDto<null>);
+      return res.status(500).json(
+        errBody(req, {
+          success: false,
+          error: config.isDev
+            ? "Database query failed. Check server logs for the full query and Postgres error."
+            : "Could not save your data. Please try again.",
+        })
+      );
     }
 
     const statusCode = 500;
     const message = config.isDev ? error.message : "Internal server error";
     logServerError(req, error);
 
-    return res.status(statusCode).json({
-      success: false,
-      error: message,
-    } as ApiResponseDto<null>);
+    return res.status(statusCode).json(errBody(req, { success: false, error: message }));
   }
 
   // Unknown errors
-  return res.status(500).json({
-    success: false,
-    error: "Internal server error",
-  } as ApiResponseDto<null>);
+  return res.status(500).json(errBody(req, { success: false, error: "Internal server error" }));
 };
 
 // Wrapper for async route handlers

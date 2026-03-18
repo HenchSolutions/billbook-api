@@ -4,8 +4,9 @@ import { config } from "./config.js";
 import { RATE_LIMIT, UPLOAD } from "./constants/index.js";
 import { errorHandler } from "./middleware/error.js";
 import { rateLimit } from "./middleware/rateLimit.js";
+import { requestIdMiddleware } from "./middleware/requestId.js";
 import apiRoutes from "./routers.js";
-import swaggerDocument from "./swagger.js";
+import swaggerDocument from "./swagger/index.js";
 import { getClientIp, runWithRequestContext } from "./utils/request-context.js";
 
 export const createApp = (): Express => {
@@ -18,7 +19,8 @@ export const createApp = (): Express => {
   const corsOptions: cors.CorsOptions = {
     origin: config.isDev ? (allowedOrigins.length ? allowedOrigins : true) : allowedOrigins,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization", "Idempotency-Key"],
+    allowedHeaders: ["Content-Type", "Authorization", "Idempotency-Key", "X-Request-Id"],
+    exposedHeaders: ["X-Request-Id"],
     credentials: true,
   };
   app.use(cors(corsOptions));
@@ -30,6 +32,7 @@ export const createApp = (): Express => {
   // Rate limiting (higher limits in development to avoid hitting 429 during local testing)
   const maxRequests = config.isDev ? 2000 : RATE_LIMIT.MAX_REQUESTS;
   app.use(rateLimit(RATE_LIMIT.WINDOW_MS, maxRequests));
+  app.use(requestIdMiddleware);
 
   // Swagger API docs - serve spec as JSON
   app.get("/api/docs/swagger.json", (_req, res) => {

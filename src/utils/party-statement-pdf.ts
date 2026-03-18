@@ -2,27 +2,7 @@ import { fileURLToPath } from "node:url";
 import type { DocumentProps } from "@react-pdf/renderer";
 import { Document, Font, Page, StyleSheet, Text, View, pdf } from "@react-pdf/renderer";
 import React from "react";
-
-/**
- * Builds formatted address from structured fields (street, area, city, state, pincode).
- */
-function buildFormattedAddress(entity: {
-  street?: string | null;
-  area?: string | null;
-  city?: string | null;
-  state?: string | null;
-  pincode?: string | null;
-  country?: string | null;
-}): string {
-  const parts: string[] = [];
-  if (entity.street) parts.push(entity.street);
-  if (entity.area) parts.push(entity.area);
-  if (entity.city) parts.push(entity.city);
-  if (entity.state) parts.push(entity.state);
-  if (entity.pincode) parts.push(entity.pincode);
-  if (entity.country && entity.country !== "India") parts.push(entity.country);
-  return parts.length > 0 ? parts.join(", ") : "";
-}
+import { buildFormattedAddress } from "./format-address.js";
 
 interface StatementPdfBusiness {
   name: string;

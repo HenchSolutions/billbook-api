@@ -615,15 +615,19 @@ export class InvoiceService {
 
     const storagePath = `invoices/${businessId}/${invoice.invoice_number}.pdf`;
 
-    if (invoice.storage_path) {
-      if (invoice.storage_path === storagePath) {
+    if (invoice.storage_path && invoice.storage_path === storagePath) {
+      try {
         const signedUrl = await getSignedUrl(invoice.storage_path);
-        return {
-          invoice,
-          downloadUrl: signedUrl ?? invoice.storage_path,
-          generatedAt: new Date().toISOString(),
-          storageConfigured: true,
-        };
+        if (signedUrl) {
+          return {
+            invoice,
+            downloadUrl: signedUrl,
+            generatedAt: new Date().toISOString(),
+            storageConfigured: true,
+          };
+        }
+      } catch {
+        // DB path points to a missing bucket object (deleted, wrong env, etc.) — regenerate below.
       }
     }
 

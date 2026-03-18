@@ -1,27 +1,8 @@
 import { fileURLToPath } from "node:url";
 import { Document, Page, Text, View, StyleSheet, pdf, Font, Image } from "@react-pdf/renderer";
 import React from "react";
-
-/**
- * Builds formatted address from structured fields (street, area, city, state, pincode).
- */
-function buildFormattedAddress(business: {
-  street?: string | null;
-  area?: string | null;
-  city?: string | null;
-  state?: string | null;
-  pincode?: string | null;
-  country?: string | null;
-}): string {
-  const parts: string[] = [];
-  if (business.street) parts.push(business.street);
-  if (business.area) parts.push(business.area);
-  if (business.city) parts.push(business.city);
-  if (business.state) parts.push(business.state);
-  if (business.pincode) parts.push(business.pincode);
-  if (business.country && business.country !== "India") parts.push(business.country);
-  return parts.length > 0 ? parts.join(", ") : "";
-}
+import { buildFormattedAddress } from "./format-address.js";
+import { moneySum } from "./money.js";
 
 /** First 2 letters for logo fallback: first letter of first two words, or first two chars of name. */
 function getInitialsFromBusinessName(name: string): string {
@@ -451,6 +432,18 @@ export async function renderInvoicePdf(data: InvoicePdfData): Promise<Uint8Array
       flexDirection: "row",
       borderBottom: "1px solid #F3F4F6",
     },
+    trTotal: {
+      paddingVertical: 10,
+      paddingHorizontal: 10,
+      flexDirection: "row",
+      borderTop: "2px solid #9CA3AF",
+      backgroundColor: "#E5E7EB",
+    },
+    trTotalText: {
+      fontSize: 9,
+      fontWeight: 700,
+      color: "#111827",
+    },
     td: {
       fontSize: 9,
       color: "#111827",
@@ -634,8 +627,18 @@ export async function renderInvoicePdf(data: InvoicePdfData): Promise<Uint8Array
       })
     );
 
-  const ItemsTable = (items: InvoicePdfItem[]) =>
-    h(
+  /**
+   * @param items — rows on this page
+   * @param totalsBasis — when set, append a totals row summing Taxable / Tax / Net over these lines (all items on last items page, or same as items on single page)
+   */
+  const ItemsTable = (items: InvoicePdfItem[], totalsBasis?: InvoicePdfItem[]) => {
+    const basis = totalsBasis;
+    const showTotals = basis != null && basis.length > 0 && items.length > 0;
+    const sumTaxable = showTotals ? moneySum(basis.map((i) => i.taxableAmount)) : "0.00";
+    const sumTax = showTotals ? moneySum(basis.map((i) => i.taxAmount)) : "0.00";
+    const sumNet = showTotals ? moneySum(basis.map((i) => i.lineTotal)) : "0.00";
+
+    return h(
       View,
       { style: styles.table },
       h(
@@ -697,8 +700,22 @@ export async function renderInvoicePdf(data: InvoicePdfData): Promise<Uint8Array
           h(Text, { style: [styles.td, styles.colTaxAmt] }, formatMoney(item.taxAmount)),
           h(Text, { style: [styles.td, styles.colNet] }, formatMoney(item.lineTotal))
         );
-      })
+      }),
+      showTotals
+        ? h(
+            View,
+            { style: styles.trTotal },
+            h(Text, { style: [styles.trTotalText, styles.colItem] }, "Total"),
+            h(Text, { style: [styles.trTotalText, styles.colQty] }, "—"),
+            h(Text, { style: [styles.trTotalText, styles.colUnitPrice] }, "—"),
+            h(Text, { style: [styles.trTotalText, styles.colDiscPct] }, "—"),
+            h(Text, { style: [styles.trTotalText, styles.colTaxable] }, formatMoney(sumTaxable)),
+            h(Text, { style: [styles.trTotalText, styles.colTaxAmt] }, formatMoney(sumTax)),
+            h(Text, { style: [styles.trTotalText, styles.colNet] }, formatMoney(sumNet))
+          )
+        : null
     );
+  };
 
   const MetaCard = () =>
     h(
@@ -867,7 +884,7 @@ export async function renderInvoicePdf(data: InvoicePdfData): Promise<Uint8Array
         HeaderBar(),
         MetaCard(),
         BillCards(),
-        ItemsTable(data.items),
+        ItemsTable(data.items, data.items),
         TaxBreakdown(),
         TotalsCard(),
         NotesBlock(),
@@ -876,6 +893,7 @@ export async function renderInvoicePdf(data: InvoicePdfData): Promise<Uint8Array
       )
     );
   } else {
+    const lastChunkIdx = itemChunks.length - 1;
     itemChunks.forEach((chunk, idx) => {
       pages.push(
         h(
@@ -883,7 +901,7 @@ export async function renderInvoicePdf(data: InvoicePdfData): Promise<Uint8Array
           { key: `items-page-${idx}`, size: "A4", style: styles.page },
           HeaderBar(),
           idx === 0 ? h(React.Fragment, null, MetaCard(), BillCards()) : null,
-          ItemsTable(chunk),
+          ItemsTable(chunk, idx === lastChunkIdx ? data.items : undefined),
           Footer()
         )
       );

@@ -89,7 +89,7 @@ billbook-api/
 │   ├── app.ts                   # Express app configuration
 │   ├── config.ts                # Environment configuration
 │   ├── routers.ts               # Route aggregation
-│   ├── swagger.ts               # OpenAPI/Swagger definition
+│   ├── swagger/                 # OpenAPI (index, components, paths)
 │   ├── constants/               # Application constants
 │   │   ├── errors.ts            # ApiError class & ErrorCode enum
 │   │   └── index.ts
