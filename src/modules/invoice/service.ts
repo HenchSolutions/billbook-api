@@ -569,6 +569,47 @@ export class InvoiceService {
     return invoice;
   }
 
+  /**
+   * Next invoice number for the create-invoice form (same FY/prefix/sequence rules as create).
+   */
+  async previewNextInvoiceNumber(
+    businessId: number,
+    opts: { financialYear?: string; invoiceDate?: string }
+  ) {
+    const business = await businessRepository.findById(businessId);
+    if (!business) {
+      throw new ApiError(404, "Business not found", { code: ErrorCode.NOT_FOUND });
+    }
+
+    const settingsRows = await db
+      .select()
+      .from(businessSettings)
+      .where(eq(businessSettings.business_id, businessId))
+      .limit(1);
+    const settings = settingsRows[0] ?? null;
+    const fyStartMonth = settings?.financial_year_start_month ?? business.financial_year_start;
+
+    let financialYear: string;
+    if (opts.financialYear?.trim()) {
+      financialYear = opts.financialYear.trim();
+    } else {
+      const d = opts.invoiceDate ? new Date(opts.invoiceDate) : new Date();
+      if (Number.isNaN(d.getTime())) {
+        throw new ApiError(400, "Invalid invoiceDate", { code: ErrorCode.BAD_REQUEST });
+      }
+      financialYear = this.computeFinancialYear(d, fyStartMonth);
+    }
+
+    const prefix = (settings?.invoice_prefix ?? "INV").trim() || "INV";
+    const sequenceStart = settings?.invoice_sequence_start ?? 1;
+    const nextNumber = await invoiceRepository.getNextInvoiceNumber(businessId, financialYear, {
+      prefix,
+      sequenceStart,
+    });
+
+    return { nextNumber, financialYear };
+  }
+
   async getInvoicePdfMetadata(invoiceId: number, businessId: number) {
     const invoice = await this.getInvoice(invoiceId, businessId);
 

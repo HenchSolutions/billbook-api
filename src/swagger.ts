@@ -3072,6 +3072,93 @@ const swaggerDefinition = {
         },
       },
     },
+    "/api/invoices/next-number": {
+      get: {
+        summary: "Preview next invoice number (FY-scoped)",
+        description:
+          "Returns the next invoice number for the current or given financial year, using business prefix and sequence settings. Same numbering as when creating a draft.",
+        tags: ["Invoices"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "financialYear",
+            in: "query" as const,
+            schema: { type: "string" as const, example: "2025-2026" },
+            description: "Format YYYY-YYYY. Omit to derive from invoiceDate or today.",
+          },
+          {
+            name: "invoiceDate",
+            in: "query" as const,
+            schema: { type: "string" as const },
+            description: "ISO datetime or YYYY-MM-DD; used when financialYear is omitted.",
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Next number preview",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object" as const,
+                  properties: {
+                    success: { type: "boolean" as const },
+                    data: {
+                      type: "object" as const,
+                      properties: {
+                        nextNumber: { type: "string" as const, example: "INV-000003" },
+                        financialYear: { type: "string" as const, example: "2025-2026" },
+                      },
+                    },
+                    message: { type: "string" as const },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    "/api/invoices/next": {
+      get: {
+        summary: "Preview next invoice number (alias of /next-number)",
+        tags: ["Invoices"],
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          {
+            name: "financialYear",
+            in: "query" as const,
+            schema: { type: "string" as const },
+          },
+          {
+            name: "invoiceDate",
+            in: "query" as const,
+            schema: { type: "string" as const },
+          },
+        ],
+        responses: {
+          "200": {
+            description: "Same as GET /api/invoices/next-number",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object" as const,
+                  properties: {
+                    success: { type: "boolean" as const },
+                    data: {
+                      type: "object" as const,
+                      properties: {
+                        nextNumber: { type: "string" as const },
+                        financialYear: { type: "string" as const },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
     "/api/invoices/{invoiceId}": {
       get: {
         summary: "Get invoice with items & payments",

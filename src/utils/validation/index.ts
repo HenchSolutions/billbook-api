@@ -29,6 +29,7 @@ export {
   InvoiceTypeSchema,
   ListInvoicesQuerySchema,
   MarkInvoiceCommunicationSchema,
+  NextInvoiceNumberQuerySchema,
   RecordPaymentSchema,
   UpdateInvoiceSchema,
 } from "./invoice.js";

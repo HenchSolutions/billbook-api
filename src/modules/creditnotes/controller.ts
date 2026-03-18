@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { toCreditNoteResponseDto } from "../../dtos/index.js";
 import { getBusinessId, getUserId, getUser } from "../../utils/request.helpers.js";
 import { ResponseHelper } from "../../utils/response.helper.js";
+import { parsePathId } from "../../utils/route-params.js";
 import { CreditNoteSchema } from "../../utils/validation/index.js";
 import { creditNoteService } from "./service.js";
 
@@ -28,7 +29,10 @@ export class CreditNoteController {
 
   async getCreditNote(req: Request, res: Response) {
     const { creditNoteId } = req.params;
-    const cn = await creditNoteService.getCreditNote(parseInt(creditNoteId), getBusinessId(req));
+    const cn = await creditNoteService.getCreditNote(
+      parsePathId(creditNoteId, "creditNoteId"),
+      getBusinessId(req)
+    );
     return ResponseHelper.success(
       res,
       toCreditNoteResponseDto(cn),
@@ -42,7 +46,7 @@ export class CreditNoteController {
     let creditNotes;
     if (invoiceId) {
       creditNotes = await creditNoteService.listCreditNotesByInvoice(
-        parseInt(invoiceId as string),
+        parsePathId(String(invoiceId), "invoiceId"),
         getBusinessId(req)
       );
     } else {
@@ -59,7 +63,7 @@ export class CreditNoteController {
   async finalizeCreditNote(req: Request, res: Response) {
     const { creditNoteId } = req.params;
     const finalized = await creditNoteService.finalizeCreditNote(
-      parseInt(creditNoteId),
+      parsePathId(creditNoteId, "creditNoteId"),
       getBusinessId(req),
       getUserId(req),
       getUser(req).role
@@ -74,7 +78,7 @@ export class CreditNoteController {
   async deleteCreditNote(req: Request, res: Response) {
     const { creditNoteId } = req.params;
     const deleted = await creditNoteService.deleteCreditNote(
-      parseInt(creditNoteId),
+      parsePathId(creditNoteId, "creditNoteId"),
       getBusinessId(req),
       getUserId(req),
       getUser(req).role

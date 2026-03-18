@@ -4,6 +4,7 @@ import { renderPartyStatementPdf } from "../../utils/party-statement-pdf.js";
 import { getClientIp } from "../../utils/request-context.js";
 import { getBusinessId, getUserId, getUser } from "../../utils/request.helpers.js";
 import { ResponseHelper } from "../../utils/response.helper.js";
+import { parsePathId } from "../../utils/route-params.js";
 import { getSignedUrl, uploadFile } from "../../utils/storage.js";
 import {
   ListPartiesQuerySchema,
@@ -32,7 +33,7 @@ export class PartyController {
 
   async getParty(req: Request, res: Response) {
     const { partyId } = req.params;
-    const party = await partyService.getParty(parseInt(partyId), getBusinessId(req));
+    const party = await partyService.getParty(parsePathId(partyId, "partyId"), getBusinessId(req));
     return ResponseHelper.success(res, toPartyResponseDto(party), "Party retrieved successfully");
   }
 
@@ -56,7 +57,7 @@ export class PartyController {
     const { partyId } = req.params;
     const validated = PartySchema.partial().parse(req.body);
     const updated = await partyService.updateParty(
-      parseInt(partyId),
+      parsePathId(partyId, "partyId"),
       getBusinessId(req),
       validated,
       getUserId(req),
@@ -68,13 +69,19 @@ export class PartyController {
 
   async getPartyLedger(req: Request, res: Response) {
     const { partyId } = req.params;
-    const ledger = await partyLedgerService.getPartyLedger(parseInt(partyId), getBusinessId(req));
+    const ledger = await partyLedgerService.getPartyLedger(
+      parsePathId(partyId, "partyId"),
+      getBusinessId(req)
+    );
     return ResponseHelper.success(res, ledger, "Party ledger retrieved successfully");
   }
 
   async getPartyBalance(req: Request, res: Response) {
     const { partyId } = req.params;
-    const balance = await partyLedgerService.getPartyBalance(parseInt(partyId), getBusinessId(req));
+    const balance = await partyLedgerService.getPartyBalance(
+      parsePathId(partyId, "partyId"),
+      getBusinessId(req)
+    );
     return ResponseHelper.success(res, balance, "Party balance retrieved successfully");
   }
 
@@ -84,7 +91,7 @@ export class PartyController {
 
     const payment = await partyService.recordAdvancePayment(
       getBusinessId(req),
-      parseInt(partyId),
+      parsePathId(partyId, "partyId"),
       getUserId(req),
       validated.amount,
       validated.paymentMethod,
@@ -122,12 +129,12 @@ export class PartyController {
     // Ownership checks + metadata for PDF.
     const [business, party] = await Promise.all([
       businessService.getBusinessProfile(businessId),
-      partyService.getParty(parseInt(partyId), businessId),
+      partyService.getParty(parsePathId(partyId, "partyId"), businessId),
     ]);
 
     const statement = await partyLedgerService.getStatementRange(
       businessId,
-      parseInt(partyId),
+      parsePathId(partyId, "partyId"),
       start,
       end
     );
@@ -216,7 +223,7 @@ export class PartyController {
     return ResponseHelper.success(
       res,
       {
-        partyId: parseInt(partyId),
+        partyId: parsePathId(partyId, "partyId"),
         openingBalance: statement.openingBalance,
         closingBalance: statement.closingBalance,
         totals: statement.totals,
