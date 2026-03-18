@@ -9,6 +9,7 @@ import {
   units,
 } from "../../db/schema/index.js";
 import { BaseRepository, type DrizzleTx } from "../../utils/base-repository.js";
+import { findPgDriverError } from "../../utils/map-db-error.js";
 import { likePattern } from "../../utils/search.js";
 
 /**
@@ -28,6 +29,8 @@ function itemSearchCondition(term: string) {
 
 const ITEM_CODE_PREFIX = "ITM-";
 const ITEM_CODE_PAD = 5;
+const UQ_ITEMS_BUSINESS_ITEM_CODE = "uq_items_business_item_code";
+const ITEM_CODE_RETRY_ATTEMPTS = 12;
 
 export class ItemRepository extends BaseRepository<typeof items> {
   constructor() {
@@ -38,16 +41,24 @@ export class ItemRepository extends BaseRepository<typeof items> {
     return eq(items.is_active, true);
   }
 
-  /** Get next item code for business (e.g. ITM-00001). */
+  /**
+   * Next item code for business (e.g. ITM-00002). Uses regex so only `ITM-<digits>` rows
+   * count; includes inactive items so codes never reuse. Caller should retry on unique
+   * violation to handle concurrent creates.
+   */
   async getNextItemCode(businessId: number, tx?: DrizzleTx): Promise<string> {
     const executor = tx ?? db;
     const rows = await executor
       .select({
-        maxNum: sql<string>`MAX(CAST(SUBSTRING(${items.item_code} FROM ${ITEM_CODE_PREFIX.length + 1}) AS INTEGER))`,
+        maxNum: sql<number>`COALESCE(
+          MAX((regexp_match(${items.item_code}, '^ITM-([0-9]+)$'))[1]::integer),
+          0
+        )`,
       })
       .from(items)
       .where(eq(items.business_id, businessId));
-    const next = (parseInt(rows[0]?.maxNum ?? "0", 10) + 1).toString().padStart(ITEM_CODE_PAD, "0");
+    const max = Number(rows[0]?.maxNum ?? 0);
+    const next = (max + 1).toString().padStart(ITEM_CODE_PAD, "0");
     return `${ITEM_CODE_PREFIX}${next}`;
   }
 
@@ -76,34 +87,45 @@ export class ItemRepository extends BaseRepository<typeof items> {
     },
     tx?: DrizzleTx
   ) {
-    const itemCode = await this.getNextItemCode(data.businessId, tx);
-    return this.create(
-      {
-        business_id: data.businessId,
-        item_code: itemCode,
-        name: data.name,
-        type: data.type,
-        hsn_code: data.hsnCode,
-        sac_code: data.sacCode,
-        category_id: data.categoryId ?? null,
-        unit: data.unit || "nos",
-        description: data.description,
-        is_taxable: data.isTaxable ?? true,
-        tax_type: data.taxType ?? "GST",
-        cgst_rate: data.cgstRate ?? "0",
-        sgst_rate: data.sgstRate ?? "0",
-        igst_rate: data.igstRate ?? "0",
-        other_tax_name: data.otherTaxName ?? null,
-        other_tax_rate: data.otherTaxRate ?? "0",
-        min_stock_threshold: data.minStockThreshold ?? null,
-        is_active: true,
-        created_by: data.createdBy ?? null,
-        updated_by: data.updatedBy ?? null,
-        created_ip: data.createdIp ?? null,
-        updated_ip: data.updatedIp ?? null,
-      },
-      tx
-    );
+    const payload = {
+      business_id: data.businessId,
+      name: data.name,
+      type: data.type,
+      hsn_code: data.hsnCode,
+      sac_code: data.sacCode,
+      category_id: data.categoryId ?? null,
+      unit: data.unit || "nos",
+      description: data.description,
+      is_taxable: data.isTaxable ?? true,
+      tax_type: data.taxType ?? "GST",
+      cgst_rate: data.cgstRate ?? "0",
+      sgst_rate: data.sgstRate ?? "0",
+      igst_rate: data.igstRate ?? "0",
+      other_tax_name: data.otherTaxName ?? null,
+      other_tax_rate: data.otherTaxRate ?? "0",
+      min_stock_threshold: data.minStockThreshold ?? null,
+      is_active: true,
+      created_by: data.createdBy ?? null,
+      updated_by: data.updatedBy ?? null,
+      created_ip: data.createdIp ?? null,
+      updated_ip: data.updatedIp ?? null,
+    };
+
+    for (let attempt = 0; attempt < ITEM_CODE_RETRY_ATTEMPTS; attempt++) {
+      const itemCode = await this.getNextItemCode(data.businessId, tx);
+      try {
+        return await this.create({ ...payload, item_code: itemCode }, tx);
+      } catch (e) {
+        const pg = findPgDriverError(e);
+        const isCodeCollision =
+          pg?.code === "23505" && pg?.constraint === UQ_ITEMS_BUSINESS_ITEM_CODE;
+        if (isCodeCollision && attempt < ITEM_CODE_RETRY_ATTEMPTS - 1) {
+          continue;
+        }
+        throw e;
+      }
+    }
+    throw new Error("Could not allocate a unique item code after several attempts");
   }
 
   /** Get item by id and business. By default only active (is_active = true). Set includeInactive: true to fetch for update/GET single. */
@@ -647,6 +669,7 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
           items,
           and(eq(items.id, stockEntries.item_id), eq(items.business_id, businessId))
         )
+        .leftJoin(categories, eq(items.category_id, categories.id))
         .where(where),
       db
         .select({

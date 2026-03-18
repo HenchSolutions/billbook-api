@@ -19,6 +19,16 @@ router.get(
   asyncHandler((req, res) => invoiceController.listInvoices(req, res))
 );
 
+/** Must be registered before /:invoiceId so "next" is not parsed as an id. */
+router.get(
+  "/next-number",
+  asyncHandler((req, res) => invoiceController.getNextInvoiceNumber(req, res))
+);
+router.get(
+  "/next",
+  asyncHandler((req, res) => invoiceController.getNextInvoiceNumber(req, res))
+);
+
 router.get(
   "/:invoiceId",
   asyncHandler((req, res) => invoiceController.getInvoice(req, res))

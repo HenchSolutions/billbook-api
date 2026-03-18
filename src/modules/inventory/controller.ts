@@ -10,6 +10,7 @@ import {
 import { getClientIp } from "../../utils/request-context.js";
 import { getBusinessId, getUserId, getUser } from "../../utils/request.helpers.js";
 import { ResponseHelper } from "../../utils/response.helper.js";
+import { parsePathId } from "../../utils/route-params.js";
 import {
   CategorySchema,
   ItemSchema,
@@ -39,7 +40,10 @@ export class InventoryController {
 
   async getItem(req: Request, res: Response) {
     const { itemId } = req.params;
-    const result = await inventoryService.getItem(parseInt(itemId), getBusinessId(req));
+    const result = await inventoryService.getItem(
+      parsePathId(itemId, "itemId"),
+      getBusinessId(req)
+    );
     return ResponseHelper.success(
       res,
       toItemDetailResponseDto(result.item, result.currentStock, result.categoryName),
@@ -74,7 +78,7 @@ export class InventoryController {
     const { itemId } = req.params;
     const validated = ItemSchema.partial().parse(req.body);
     const updated = await inventoryService.updateItem(
-      parseInt(itemId),
+      parsePathId(itemId, "itemId"),
       getBusinessId(req),
       validated,
       getUserId(req),
@@ -87,7 +91,7 @@ export class InventoryController {
   async deleteItem(req: Request, res: Response) {
     const { itemId } = req.params;
     const deleted = await inventoryService.deleteItem(
-      parseInt(itemId),
+      parsePathId(itemId, "itemId"),
       getBusinessId(req),
       getUserId(req),
       getUser(req).role
@@ -175,7 +179,7 @@ export class InventoryController {
     const validated = StockAdjustmentSchema.parse(req.body);
     const adjustment = await inventoryService.adjustStock(
       getBusinessId(req),
-      parseInt(itemId),
+      parsePathId(itemId, "itemId"),
       validated.quantity,
       getUserId(req),
       validated.reason,
@@ -191,7 +195,10 @@ export class InventoryController {
 
   async getStockLedger(req: Request, res: Response) {
     const { itemId } = req.params;
-    const ledger = await inventoryService.getStockLedger(parseInt(itemId), getBusinessId(req));
+    const ledger = await inventoryService.getStockLedger(
+      parsePathId(itemId, "itemId"),
+      getBusinessId(req)
+    );
     return ResponseHelper.success(
       res,
       { ledger: ledger.map(toStockMovementResponseDto), count: ledger.length },
@@ -217,7 +224,10 @@ export class InventoryController {
 
   async getStockEntry(req: Request, res: Response) {
     const { entryId } = req.params;
-    const result = await inventoryService.getStockEntry(parseInt(entryId), getBusinessId(req));
+    const result = await inventoryService.getStockEntry(
+      parsePathId(entryId, "entryId"),
+      getBusinessId(req)
+    );
     return ResponseHelper.success(
       res,
       toStockEntryResponseDto(result.entry, result.computed),
@@ -229,7 +239,7 @@ export class InventoryController {
     const { entryId } = req.params;
     const validated = UpdateStockEntrySchema.parse(req.body);
     const updated = await inventoryService.updateStockEntry(
-      parseInt(entryId),
+      parsePathId(entryId, "entryId"),
       getBusinessId(req),
       validated,
       getUserId(req),
@@ -245,7 +255,7 @@ export class InventoryController {
   async listStockEntriesByItem(req: Request, res: Response) {
     const { itemId } = req.params;
     const list = await inventoryService.listStockEntriesByItem(
-      parseInt(itemId),
+      parsePathId(itemId, "itemId"),
       getBusinessId(req)
     );
     const entries = list.map(({ entry, computed }) => toStockEntryResponseDto(entry, computed));
@@ -387,7 +397,7 @@ export class InventoryController {
     const { unitId } = req.params;
     const validated = UpdateUnitSchema.parse(req.body);
     const unit = await inventoryService.updateUnit(
-      parseInt(unitId),
+      parsePathId(unitId, "unitId"),
       getBusinessId(req),
       validated,
       getUserId(req),
@@ -403,7 +413,7 @@ export class InventoryController {
   async deleteUnit(req: Request, res: Response) {
     const { unitId } = req.params;
     await inventoryService.deleteUnit(
-      parseInt(unitId),
+      parsePathId(unitId, "unitId"),
       getBusinessId(req),
       getUserId(req),
       getUser(req).role
@@ -413,7 +423,10 @@ export class InventoryController {
 
   async getCategory(req: Request, res: Response) {
     const { categoryId } = req.params;
-    const category = await inventoryService.getCategory(parseInt(categoryId), getBusinessId(req));
+    const category = await inventoryService.getCategory(
+      parsePathId(categoryId, "categoryId"),
+      getBusinessId(req)
+    );
     return ResponseHelper.success(
       res,
       toCategoryResponseDto(category),
@@ -425,7 +438,7 @@ export class InventoryController {
     const { categoryId } = req.params;
     const validated = CategorySchema.parse(req.body);
     const updated = await inventoryService.updateCategory(
-      parseInt(categoryId),
+      parsePathId(categoryId, "categoryId"),
       getBusinessId(req),
       getUserId(req),
       validated,
@@ -441,7 +454,7 @@ export class InventoryController {
   async deleteCategory(req: Request, res: Response) {
     const { categoryId } = req.params;
     const deleted = await inventoryService.deleteCategory(
-      parseInt(categoryId),
+      parsePathId(categoryId, "categoryId"),
       getBusinessId(req),
       getUserId(req),
       getUser(req).role

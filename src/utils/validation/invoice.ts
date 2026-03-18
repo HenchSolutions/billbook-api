@@ -95,3 +95,17 @@ export const ListInvoicesQuerySchema = z
     message: "startDate is required when endDate is provided",
     path: ["startDate"],
   });
+
+/** Query for GET /invoices/next-number (and /next). */
+export const NextInvoiceNumberQuerySchema = z.object({
+  /** Explicit FY e.g. 2025-2026; if omitted, derived from invoiceDate or today. */
+  financialYear: z
+    .string()
+    .regex(/^\d{4}-\d{4}$/, "Use format YYYY-YYYY e.g. 2025-2026")
+    .optional(),
+  invoiceDate: z
+    .string()
+    .datetime()
+    .or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/))
+    .optional(),
+});

@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { getBusinessId } from "../../utils/request.helpers.js";
 import { ResponseHelper } from "../../utils/response.helper.js";
+import { parsePathId } from "../../utils/route-params.js";
 import { AuditActionSchema, PaginationSchema } from "../../utils/validation/index.js";
 import { auditService } from "./service.js";
 
@@ -27,7 +28,7 @@ export class AuditController {
     const result = await auditService.getAuditLogsByResource(
       getBusinessId(req),
       resourceType,
-      parseInt(resourceId)
+      parsePathId(resourceId, "resourceId")
     );
     return ResponseHelper.success(res, result, "Audit logs for resource retrieved successfully");
   }

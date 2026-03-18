@@ -10,10 +10,12 @@ import {
 } from "../../dtos/index.js";
 import { getBusinessId, getUserId, getUser } from "../../utils/request.helpers.js";
 import { ResponseHelper } from "../../utils/response.helper.js";
+import { parsePathId } from "../../utils/route-params.js";
 import {
   CreateInvoiceSchema,
   ListInvoicesQuerySchema,
   MarkInvoiceCommunicationSchema,
+  NextInvoiceNumberQuerySchema,
   RecordPaymentSchema,
   UpdateInvoiceSchema,
 } from "../../utils/validation/index.js";
@@ -46,9 +48,25 @@ export class InvoiceController {
     );
   }
 
+  async getNextInvoiceNumber(req: Request, res: Response) {
+    const validated = NextInvoiceNumberQuerySchema.parse(req.query);
+    const result = await invoiceService.previewNextInvoiceNumber(getBusinessId(req), {
+      financialYear: validated.financialYear,
+      invoiceDate: validated.invoiceDate,
+    });
+    return ResponseHelper.success(
+      res,
+      { nextNumber: result.nextNumber, financialYear: result.financialYear },
+      "Next invoice number"
+    );
+  }
+
   async getInvoice(req: Request, res: Response) {
     const { invoiceId } = req.params;
-    const invoice = await invoiceService.getInvoice(parseInt(invoiceId), getBusinessId(req));
+    const invoice = await invoiceService.getInvoice(
+      parsePathId(invoiceId, "invoiceId"),
+      getBusinessId(req)
+    );
     return ResponseHelper.success(
       res,
       toInvoiceDetailResponseDto(invoice),
@@ -86,7 +104,7 @@ export class InvoiceController {
     const { invoiceId } = req.params;
     const validated = UpdateInvoiceSchema.parse(req.body);
     const updated = await invoiceService.updateInvoice(
-      parseInt(invoiceId),
+      parsePathId(invoiceId, "invoiceId"),
       getBusinessId(req),
       validated,
       getUserId(req),
@@ -102,7 +120,7 @@ export class InvoiceController {
   async finalizeInvoice(req: Request, res: Response) {
     const { invoiceId } = req.params;
     const finalized = await invoiceService.finalizeInvoice(
-      parseInt(invoiceId),
+      parsePathId(invoiceId, "invoiceId"),
       getBusinessId(req),
       getUserId(req),
       getUser(req).role
@@ -119,7 +137,7 @@ export class InvoiceController {
     const validated = RecordPaymentSchema.parse(req.body);
 
     const payment = await invoiceService.recordPayment(
-      parseInt(invoiceId),
+      parsePathId(invoiceId, "invoiceId"),
       getBusinessId(req),
       validated.amount,
       validated.paymentMethod,
@@ -147,7 +165,7 @@ export class InvoiceController {
 
     const comm = await invoiceCommunicationsService.mark(
       getBusinessId(req),
-      parseInt(invoiceId),
+      parsePathId(invoiceId, "invoiceId"),
       INVOICE_COMMUNICATION_ACTION_SENT,
       validated.channel,
       validated.metadata ?? null,
@@ -169,7 +187,7 @@ export class InvoiceController {
 
     const comm = await invoiceCommunicationsService.mark(
       getBusinessId(req),
-      parseInt(invoiceId),
+      parsePathId(invoiceId, "invoiceId"),
       INVOICE_COMMUNICATION_ACTION_REMINDER,
       validated.channel,
       validated.metadata ?? null,
@@ -189,7 +207,7 @@ export class InvoiceController {
 
     const status = await invoiceCommunicationsService.getStatus(
       getBusinessId(req),
-      parseInt(invoiceId)
+      parsePathId(invoiceId, "invoiceId")
     );
 
     return ResponseHelper.success(res, status, "Invoice communications retrieved successfully");
@@ -198,7 +216,7 @@ export class InvoiceController {
   async cancelInvoice(req: Request, res: Response) {
     const { invoiceId } = req.params;
     const cancelled = await invoiceService.cancelInvoice(
-      parseInt(invoiceId),
+      parsePathId(invoiceId, "invoiceId"),
       getBusinessId(req),
       getUserId(req),
       getUser(req).role
@@ -219,7 +237,7 @@ export class InvoiceController {
   async getInvoicePDF(req: Request, res: Response) {
     const { invoiceId } = req.params;
     const result = await invoiceService.getInvoicePdfMetadata(
-      parseInt(invoiceId),
+      parsePathId(invoiceId, "invoiceId"),
       getBusinessId(req)
     );
 
