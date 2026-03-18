@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import { toPartyResponseDto } from "../../dtos/index.js";
+import { moneyAdd, moneySubtract, toMoneyString } from "../../utils/money.js";
 import { renderPartyStatementPdf } from "../../utils/party-statement-pdf.js";
 import { getClientIp } from "../../utils/request-context.js";
 import { getBusinessId, getUserId, getUser } from "../../utils/request.helpers.js";
@@ -89,7 +90,7 @@ export class PartyController {
     const { partyId } = req.params;
     const validated = RecordPaymentSchema.parse(req.body);
 
-    const payment = await partyService.recordAdvancePayment(
+    const receipt = await partyService.recordAdvancePayment(
       getBusinessId(req),
       parsePathId(partyId, "partyId"),
       getUserId(req),
@@ -100,19 +101,28 @@ export class PartyController {
       getUser(req).role
     );
 
+    let allocSum = "0.00";
+    for (const a of receipt.allocations ?? []) {
+      allocSum = moneyAdd(allocSum, toMoneyString(a.amount));
+    }
+    const total = toMoneyString(receipt.total_amount);
+
     return ResponseHelper.created(
       res,
       {
-        id: payment.id,
-        partyId: payment.party_id,
-        invoiceId: payment.invoice_id,
-        amount: payment.amount,
-        paymentMethod: payment.payment_method,
-        referenceNumber: payment.reference_number,
-        notes: payment.notes,
-        createdAt: payment.created_at,
+        id: receipt.id,
+        receiptNumber: receipt.receipt_number,
+        partyId: receipt.party_id,
+        totalAmount: total,
+        allocatedAmount: allocSum,
+        unallocatedAmount: moneySubtract(total, allocSum),
+        paymentMethod: receipt.payment_method,
+        referenceNumber: receipt.reference_number,
+        notes: receipt.notes,
+        receivedAt: receipt.received_at,
+        createdAt: receipt.created_at,
       },
-      "Advance payment recorded successfully"
+      "Advance recorded as receipt (tag to invoices later)"
     );
   }
 

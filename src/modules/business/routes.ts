@@ -29,6 +29,23 @@ router.put(
 );
 
 /**
+ * GET /business/settings — document numbering, default due days, FY for sequences
+ */
+router.get(
+  "/settings",
+  asyncHandler((req, res) => businessController.getSettings(req, res))
+);
+
+/**
+ * PUT /business/settings — partial update, OWNER only
+ */
+router.put(
+  "/settings",
+  authorizeRole("OWNER"),
+  asyncHandler((req, res) => businessController.updateSettings(req, res))
+);
+
+/**
  * GET /business/users
  * @returns { users: [{ id, userId, email, firstName, lastName, role, isActive, createdAt }], count }
  */

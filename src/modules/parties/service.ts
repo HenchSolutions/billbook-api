@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { ApiError, ErrorCode } from "../../constants/index.js";
-import { payments } from "../../db/schema/index.js";
 import {
   moneyCompare,
   moneyIsZero,
@@ -11,6 +10,7 @@ import {
 } from "../../utils/money.js";
 import { PartySchema } from "../../utils/validation/index.js";
 import { auditService } from "../audit/service.js";
+import { receiptService } from "../receipt/service.js";
 import { partyLedgerService } from "./ledger.service.js";
 import { partyRepository } from "./repository.js";
 
@@ -252,56 +252,19 @@ export class PartyService {
     notes?: string,
     actorRole?: string
   ) {
-    const party = await this.getParty(partyId, businessId);
-
-    const payment = await partyRepository.transaction(async (tx) => {
-      const inserted = await tx
-        .insert(payments)
-        .values({
-          business_id: businessId,
-          party_id: party.id,
-          invoice_id: null,
-          amount,
-          payment_method: paymentMethod,
-          reference_number: referenceNumber,
-          notes,
-        })
-        .returning();
-
-      const p = inserted[0];
-
-      await partyLedgerService.appendEntry(
-        {
-          businessId,
-          partyId: party.id,
-          entryType: "PAYMENT",
-          referenceType: "PAYMENT",
-          referenceId: p.id,
-          creditAmount: amount,
-          createdAt: p.created_at,
-        },
-        tx
-      );
-
-      return p;
-    });
-
-    await auditService.logAction(
+    await this.getParty(partyId, businessId);
+    return receiptService.createReceipt(
       businessId,
+      partyId,
       userId,
-      "CREATE",
-      "PAYMENT",
-      payment.id,
       {
-        partyId,
-        amount,
+        totalAmount: amount,
         paymentMethod,
-        invoiceId: null,
+        referenceNumber,
+        notes,
       },
       actorRole
     );
-
-    return payment;
   }
 }
 

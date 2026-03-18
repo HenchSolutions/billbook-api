@@ -2,6 +2,7 @@ import {
   INVOICE_STATUSES,
   INVOICE_TYPES,
   ITEM_TYPES,
+  OUTBOUND_PAYMENT_CATEGORIES,
   PARTY_TYPES,
   REPORT_FORMATS,
 } from "../constants/index.js";
@@ -321,6 +322,48 @@ export const swaggerPaths = {
       },
       responses: {
         "200": { description: "Profile updated" },
+        "400": { $ref: "#/components/responses/ValidationError" },
+        "401": { $ref: "#/components/responses/Unauthorized" },
+        "403": { $ref: "#/components/responses/Forbidden" },
+      },
+    },
+  },
+  "/api/business/settings": {
+    get: {
+      summary: "Get business document settings (effective values)",
+      description:
+        "Invoice/receipt/outbound prefixes & sequence baselines, optional default due days, FY month for numbering. Any authenticated business member.",
+      tags: ["Business"],
+      security: [{ BearerAuth: [] }],
+      responses: {
+        "200": {
+          description: "Effective settings (merged with defaults / business profile)",
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/BusinessSettings" } },
+          },
+        },
+        "401": { $ref: "#/components/responses/Unauthorized" },
+      },
+    },
+    put: {
+      summary: "Update business document settings (partial)",
+      description:
+        "OWNER only. Send at least one field. Use `null` to clear an override (prefix → default INV/REC/PAY; sequence → 1; defaultDueDays → off; financialYearStartMonth → use business profile).",
+      tags: ["Business"],
+      security: [{ BearerAuth: [] }],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": { schema: { $ref: "#/components/schemas/UpdateBusinessSettings" } },
+        },
+      },
+      responses: {
+        "200": {
+          description: "Updated effective settings",
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/BusinessSettings" } },
+          },
+        },
         "400": { $ref: "#/components/responses/ValidationError" },
         "401": { $ref: "#/components/responses/Unauthorized" },
         "403": { $ref: "#/components/responses/Forbidden" },
@@ -1157,7 +1200,9 @@ export const swaggerPaths = {
   },
   "/api/parties/{partyId}/payments": {
     post: {
-      summary: "Record an advance/on-account payment (no invoice linkage)",
+      summary: "Record party advance (creates receipt, no invoice allocation)",
+      description:
+        "Creates a **receipt** for the party with the full amount **unallocated**. Tag to invoices later via `PUT /api/receipts/{receiptId}/allocations`. Party ledger credits on receipt total.",
       tags: ["Parties"],
       security: [{ BearerAuth: [] }],
       parameters: [
@@ -1265,7 +1310,7 @@ export const swaggerPaths = {
     get: {
       summary: "List invoices with optional filters",
       description:
-        "Date filtering uses an inclusive YYYY-MM-DD range and requires both startDate and endDate together.",
+        "Sorted by **createdAt** descending (newest first), then by id. Date filtering uses an inclusive YYYY-MM-DD range and requires both startDate and endDate together.",
       tags: ["Invoices"],
       security: [{ BearerAuth: [] }],
       parameters: [
@@ -1543,7 +1588,9 @@ export const swaggerPaths = {
   },
   "/api/invoices/{invoiceId}/payments": {
     post: {
-      summary: "Record a payment against an invoice",
+      summary: "Record payment on invoice (receipt + allocation)",
+      description:
+        "Creates a **receipt** for the invoice’s party. Applies up to the invoice **due** to this invoice; any excess remains **unallocated** on the same receipt (usable via allocations API).",
       tags: ["Invoices"],
       security: [{ BearerAuth: [] }],
       parameters: [
@@ -1562,12 +1609,278 @@ export const swaggerPaths = {
       },
       responses: {
         "201": {
-          description: "Payment recorded",
-          content: { "application/json": { schema: { $ref: "#/components/schemas/Payment" } } },
+          description: "Receipt created; allocation to this invoice (if any)",
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/InvoicePaymentRecorded" } },
+          },
         },
-        "400": { description: "Validation error or payment exceeds invoice total amount" },
+        "400": {
+          description: "Validation error, already fully paid, or amount/party mismatch",
+        },
         "404": { $ref: "#/components/responses/NotFound" },
-        "409": { description: "Payments can only be recorded on FINAL invoices" },
+        "409": {
+          description: "Invoice not FINAL or cancelled — payment not allowed",
+        },
+      },
+    },
+  },
+
+  // ── Receipts (money-in) ─────────────────────────────
+  "/api/receipts": {
+    post: {
+      summary: "Create receipt (optional invoice allocations)",
+      description:
+        "Money-in for a party. Optional `allocations` tag amounts to FINAL invoices of that party (sum ≤ total). Ledger credits receipt total.",
+      tags: ["Receipts"],
+      security: [{ BearerAuth: [] }],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": { schema: { $ref: "#/components/schemas/CreateReceiptRequest" } },
+        },
+      },
+      responses: {
+        "201": {
+          description: "Receipt created",
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/ReceiptDetail" } },
+          },
+        },
+        "400": { $ref: "#/components/responses/ValidationError" },
+        "404": { description: "Party or invoice not found" },
+        "409": { description: "Invoice not FINAL or allocation exceeds due" },
+        "401": { $ref: "#/components/responses/Unauthorized" },
+      },
+    },
+    get: {
+      summary: "List receipts",
+      tags: ["Receipts"],
+      security: [{ BearerAuth: [] }],
+      parameters: [
+        { name: "page", in: "query" as const, schema: { type: "integer" as const, default: 1 } },
+        {
+          name: "pageSize",
+          in: "query" as const,
+          schema: { type: "integer" as const, default: 20 },
+        },
+        {
+          name: "partyId",
+          in: "query" as const,
+          schema: { type: "integer" as const },
+          description: "Filter by party",
+        },
+      ],
+      responses: {
+        "200": {
+          description: "Paginated receipts",
+          content: {
+            "application/json": {
+              schema: {
+                type: "object" as const,
+                properties: {
+                  receipts: {
+                    type: "array" as const,
+                    items: { $ref: "#/components/schemas/ReceiptSummary" },
+                  },
+                  page: { type: "integer" as const },
+                  pageSize: { type: "integer" as const },
+                  count: { type: "integer" as const, description: "Total matching receipts" },
+                },
+              },
+            },
+          },
+        },
+        "401": { $ref: "#/components/responses/Unauthorized" },
+      },
+    },
+  },
+  "/api/receipts/{receiptId}": {
+    get: {
+      summary: "Get receipt by ID",
+      description:
+        "Includes `openInvoicesForParty` (FINAL invoices with balance) for allocation UI.",
+      tags: ["Receipts"],
+      security: [{ BearerAuth: [] }],
+      parameters: [
+        {
+          name: "receiptId",
+          in: "path" as const,
+          required: true,
+          schema: { type: "integer" as const },
+        },
+      ],
+      responses: {
+        "200": {
+          description: "Receipt detail",
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/ReceiptDetailWithOpenInvoices" },
+            },
+          },
+        },
+        "404": { $ref: "#/components/responses/NotFound" },
+        "401": { $ref: "#/components/responses/Unauthorized" },
+      },
+    },
+  },
+  "/api/receipts/{receiptId}/allocations": {
+    put: {
+      summary: "Replace receipt allocations",
+      description:
+        "Sets all invoice tags for this receipt. Updates invoice `paid_amount`. Sum of allocations must not exceed receipt total.",
+      tags: ["Receipts"],
+      security: [{ BearerAuth: [] }],
+      parameters: [
+        {
+          name: "receiptId",
+          in: "path" as const,
+          required: true,
+          schema: { type: "integer" as const },
+        },
+      ],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: { $ref: "#/components/schemas/SetReceiptAllocationsRequest" },
+          },
+        },
+      },
+      responses: {
+        "200": {
+          description: "Allocations updated (includes openInvoicesForParty)",
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/ReceiptDetailWithOpenInvoices" },
+            },
+          },
+        },
+        "400": { $ref: "#/components/responses/ValidationError" },
+        "404": { $ref: "#/components/responses/NotFound" },
+        "409": { description: "Target invoice not FINAL" },
+        "401": { $ref: "#/components/responses/Unauthorized" },
+      },
+    },
+  },
+  "/api/receipts/{receiptId}/pdf": {
+    get: {
+      summary: "Get receipt PDF (signed URL)",
+      description:
+        "Generates/uploads PDF when needed. Returns signed `downloadUrl` when storage is configured.",
+      tags: ["Receipts"],
+      security: [{ BearerAuth: [] }],
+      parameters: [
+        {
+          name: "receiptId",
+          in: "path" as const,
+          required: true,
+          schema: { type: "integer" as const },
+        },
+      ],
+      responses: {
+        "200": {
+          description: "PDF metadata",
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/PdfSignedUrlResponse" } },
+          },
+        },
+        "404": { $ref: "#/components/responses/NotFound" },
+        "401": { $ref: "#/components/responses/Unauthorized" },
+      },
+    },
+  },
+
+  // ── Outbound payments (money-out) ────────────────────
+  "/api/payments/outbound": {
+    post: {
+      summary: "Record outbound payment (voucher)",
+      description:
+        "**SALE_RETURN_REFUND** — partyId + invoiceId required (debits party ledger). **PARTY_PAYMENT** — partyId required. **EXPENSE** — payeeName required. Generates payment number (e.g. PAY-…).",
+      tags: ["Payments"],
+      security: [{ BearerAuth: [] }],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: { $ref: "#/components/schemas/CreateOutboundPaymentRequest" },
+          },
+        },
+      },
+      responses: {
+        "201": {
+          description: "Outbound payment recorded",
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/OutboundPayment" } },
+          },
+        },
+        "400": { $ref: "#/components/responses/ValidationError" },
+        "401": { $ref: "#/components/responses/Unauthorized" },
+      },
+    },
+    get: {
+      summary: "List outbound payments",
+      tags: ["Payments"],
+      security: [{ BearerAuth: [] }],
+      parameters: [
+        { name: "page", in: "query" as const, schema: { type: "integer" as const, default: 1 } },
+        {
+          name: "pageSize",
+          in: "query" as const,
+          schema: { type: "integer" as const, default: 20 },
+        },
+        {
+          name: "category",
+          in: "query" as const,
+          schema: { type: "string" as const, enum: OUTBOUND_PAYMENT_CATEGORIES },
+        },
+        { name: "partyId", in: "query" as const, schema: { type: "integer" as const } },
+      ],
+      responses: {
+        "200": {
+          description: "Paginated outbound payments",
+          content: {
+            "application/json": {
+              schema: {
+                type: "object" as const,
+                properties: {
+                  payments: {
+                    type: "array" as const,
+                    items: { $ref: "#/components/schemas/OutboundPayment" },
+                  },
+                  page: { type: "integer" as const },
+                  pageSize: { type: "integer" as const },
+                  count: { type: "integer" as const },
+                },
+              },
+            },
+          },
+        },
+        "401": { $ref: "#/components/responses/Unauthorized" },
+      },
+    },
+  },
+  "/api/payments/outbound/{paymentId}/pdf": {
+    get: {
+      summary: "Get outbound payment voucher PDF (signed URL)",
+      tags: ["Payments"],
+      security: [{ BearerAuth: [] }],
+      parameters: [
+        {
+          name: "paymentId",
+          in: "path" as const,
+          required: true,
+          schema: { type: "integer" as const },
+        },
+      ],
+      responses: {
+        "200": {
+          description: "PDF metadata",
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/PdfSignedUrlResponse" } },
+          },
+        },
+        "404": { $ref: "#/components/responses/NotFound" },
+        "401": { $ref: "#/components/responses/Unauthorized" },
       },
     },
   },

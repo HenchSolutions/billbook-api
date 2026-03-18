@@ -1,9 +1,13 @@
 import { eq, and, desc, sql, gte, lte, count, or, ilike } from "drizzle-orm";
 import { INVOICE_STATUS_CANCELLED, INVOICE_STATUS_FINAL } from "../../constants/index.js";
 import { db } from "../../db/client.js";
-import { invoices, parties, payments } from "../../db/schema/index.js";
+import { invoices, parties } from "../../db/schema/index.js";
 import { BaseRepository, type DrizzleTx } from "../../utils/base-repository.js";
 import { likePattern } from "../../utils/search.js";
+import {
+  formatNextSequencedNumber,
+  normalizeDocumentPrefix,
+} from "../../utils/sequenced-document-number.js";
 
 export class InvoiceRepository extends BaseRepository<typeof invoices> {
   constructor() {
@@ -88,7 +92,7 @@ export class InvoiceRepository extends BaseRepository<typeof invoices> {
           .from(invoices)
           .innerJoin(parties, eq(invoices.party_id, parties.id))
           .where(whereClause)
-          .orderBy(desc(invoices.invoice_date))
+          .orderBy(desc(invoices.created_at), desc(invoices.id))
           .limit(limit)
           .offset(offset),
         db
@@ -105,7 +109,7 @@ export class InvoiceRepository extends BaseRepository<typeof invoices> {
       db.query.invoices.findMany({
         where: whereClause,
         with: { party: true },
-        orderBy: desc(invoices.invoice_date),
+        orderBy: [desc(invoices.created_at), desc(invoices.id)],
         limit,
         offset,
       }),
@@ -132,48 +136,6 @@ export class InvoiceRepository extends BaseRepository<typeof invoices> {
     return result[0];
   }
 
-  async recordPayment(
-    businessId: number,
-    partyId: number,
-    invoiceId: number,
-    amount: string,
-    paymentMethod: string,
-    referenceNumber?: string,
-    notes?: string,
-    tx?: DrizzleTx
-  ) {
-    const exec = this.executor(tx);
-    const result = await exec
-      .insert(payments)
-      .values({
-        business_id: businessId,
-        party_id: partyId,
-        invoice_id: invoiceId,
-        amount,
-        payment_method: paymentMethod,
-        reference_number: referenceNumber,
-        notes,
-      })
-      .returning();
-
-    return result[0];
-  }
-
-  async updateInvoicePaidAmount(invoiceId: number, paidAmount: string, tx?: DrizzleTx) {
-    const exec = this.executor(tx);
-    const result = await exec
-      .update(invoices)
-      .set({
-        paid_amount: paidAmount,
-        storage_path: null,
-        updated_at: new Date(),
-      })
-      .where(eq(invoices.id, invoiceId))
-      .returning();
-
-    return result[0];
-  }
-
   /**
    * Generate the next invoice number scoped by (business, financial_year).
    * Numbers reset at FY rollover: INV-000001, INV-000002, etc.
@@ -194,13 +156,10 @@ export class InvoiceRepository extends BaseRepository<typeof invoices> {
       .orderBy(desc(invoices.id))
       .limit(1);
 
-    const rawPrefix = (opts?.prefix ?? "INV").trim() || "INV";
-    const prefix = rawPrefix.endsWith("-") ? rawPrefix.slice(0, -1) : rawPrefix;
+    const prefix = normalizeDocumentPrefix(opts?.prefix, "INV");
     const sequenceStart = Math.max(1, Number(opts?.sequenceStart ?? 1) || 1);
-
     const maxNumber = result[0]?.maxNumber as number | null | undefined;
-    const lastNumber = maxNumber == null ? sequenceStart - 1 : maxNumber;
-    return `${prefix}-${String(lastNumber + 1).padStart(6, "0")}`;
+    return formatNextSequencedNumber(prefix, maxNumber, sequenceStart);
   }
 
   /**

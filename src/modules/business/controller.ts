@@ -2,7 +2,10 @@ import { Request, Response } from "express";
 import { toBusinessProfileResponseDto, toBusinessUserResponseDto } from "../../dtos/index.js";
 import { getBusinessId } from "../../utils/request.helpers.js";
 import { ResponseHelper } from "../../utils/response.helper.js";
-import { BusinessProfileSchema } from "../../utils/validation/index.js";
+import {
+  BusinessProfileSchema,
+  UpdateBusinessSettingsSchema,
+} from "../../utils/validation/index.js";
 import { businessService } from "./service.js";
 
 export class BusinessController {
@@ -37,6 +40,17 @@ export class BusinessController {
   async getDashboard(req: Request, res: Response) {
     const dashboard = await businessService.getBusinessDashboard(getBusinessId(req));
     return ResponseHelper.success(res, dashboard, "Dashboard data retrieved successfully");
+  }
+
+  async getSettings(req: Request, res: Response) {
+    const data = await businessService.getBusinessSettings(getBusinessId(req));
+    return ResponseHelper.success(res, data, "Business settings retrieved successfully");
+  }
+
+  async updateSettings(req: Request, res: Response) {
+    const validated = UpdateBusinessSettingsSchema.parse(req.body);
+    const data = await businessService.updateBusinessSettings(getBusinessId(req), validated);
+    return ResponseHelper.success(res, data, "Business settings updated successfully");
   }
 }
 

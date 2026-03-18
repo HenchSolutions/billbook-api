@@ -15,7 +15,6 @@ import {
   parties,
   invoiceItems,
   partyLedgerEntries,
-  payments,
 } from "../../db/schema/index.js";
 import { BaseRepository } from "../../utils/base-repository.js";
 
@@ -141,19 +140,19 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
    * Sum of PAYMENT ledger credits that are linked to invoices.
    * Prevents double-counting and avoids relying on invoices.paid_amount.
    */
+  /**
+   * Sum of all PAYMENT ledger credits (per-invoice payments, receipts, and party advance).
+   */
   async getTotalPaidFromLedger(businessId: number) {
     const result = await db
       .select({
         totalPaid: sql<string>`COALESCE(SUM(CAST(${partyLedgerEntries.credit_amount} AS numeric)), 0)`,
       })
       .from(partyLedgerEntries)
-      .innerJoin(payments, eq(payments.id, partyLedgerEntries.reference_id))
       .where(
         and(
           eq(partyLedgerEntries.business_id, businessId),
-          eq(partyLedgerEntries.entry_type, "PAYMENT"),
-          eq(partyLedgerEntries.reference_type, "PAYMENT"),
-          sql`${payments.invoice_id} IS NOT NULL`
+          eq(partyLedgerEntries.entry_type, "PAYMENT")
         )
       );
 

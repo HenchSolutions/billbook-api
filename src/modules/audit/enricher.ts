@@ -182,7 +182,10 @@ async function loadLookupMaps(businessId: number, ids: IdSetBucket): Promise<Loo
 
   const paymentLabels = new Map<number, string>();
   for (const row of paymentRows) {
-    const partyName = partyNames.get(row.partyId) ?? `Party #${row.partyId}`;
+    const partyName =
+      row.partyId != null
+        ? (partyNames.get(row.partyId) ?? `Party #${row.partyId}`)
+        : "Expense (no party)";
     paymentLabels.set(row.id, `${partyName} | ${row.method} | ${row.amount}`);
   }
 

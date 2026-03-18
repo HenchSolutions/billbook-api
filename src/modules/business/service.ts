@@ -1,7 +1,36 @@
 import { z } from "zod";
 import { ApiError, ErrorCode } from "../../constants/index.js";
-import { BusinessProfileSchema } from "../../utils/validation/index.js";
+import {
+  BusinessProfileSchema,
+  type UpdateBusinessSettingsInput,
+} from "../../utils/validation/index.js";
 import { businessRepository } from "./repository.js";
+import {
+  findBusinessSettings,
+  upsertBusinessSettingsPatch,
+  type BusinessSettingsPatch,
+  type BusinessSettingsRow,
+} from "./settings.repository.js";
+
+function normalizeSettingsPrefix(v: string | null | undefined): string | null {
+  if (v == null) return null;
+  const t = v.trim();
+  return t === "" ? null : t.slice(0, 20);
+}
+
+export type BusinessSettingsResponseDto = {
+  invoicePrefix: string;
+  invoiceSequenceStart: number;
+  receiptPrefix: string;
+  receiptSequenceStart: number;
+  paymentPrefix: string;
+  paymentSequenceStart: number;
+  defaultDueDays: number | null;
+  /** Month (1–12) when financial year starts — used for INV/REC/PAY FY scoping. */
+  financialYearStartMonth: number;
+  financialYearStartMonthSource: "business_settings" | "business_profile";
+  businessProfileFinancialYearStart: number;
+};
 
 export class BusinessService {
   async getBusinessProfile(businessId: number) {
@@ -169,6 +198,68 @@ export class BusinessService {
         status: item.status,
       })),
     };
+  }
+
+  private buildSettingsDto(
+    business: { financial_year_start: number },
+    row: BusinessSettingsRow | null
+  ): BusinessSettingsResponseDto {
+    const fySetting = row?.financial_year_start_month ?? null;
+    const fy = fySetting ?? business.financial_year_start;
+    return {
+      invoicePrefix: (row?.invoice_prefix ?? "INV").trim() || "INV",
+      invoiceSequenceStart: row?.invoice_sequence_start ?? 1,
+      receiptPrefix: (row?.receipt_prefix ?? "REC").trim() || "REC",
+      receiptSequenceStart: row?.receipt_sequence_start ?? 1,
+      paymentPrefix: (row?.payment_prefix ?? "PAY").trim() || "PAY",
+      paymentSequenceStart: row?.payment_sequence_start ?? 1,
+      defaultDueDays: row?.default_due_days ?? null,
+      financialYearStartMonth: fy,
+      financialYearStartMonthSource: fySetting != null ? "business_settings" : "business_profile",
+      businessProfileFinancialYearStart: business.financial_year_start,
+    };
+  }
+
+  /** Effective document numbering + optional default due days (any authenticated member). */
+  async getBusinessSettings(businessId: number): Promise<BusinessSettingsResponseDto> {
+    const business = await this.getBusinessProfile(businessId);
+    const row = await findBusinessSettings(businessId);
+    return this.buildSettingsDto(business, row);
+  }
+
+  /** Partial update; OWNER only (enforced on route). Null clears override. */
+  async updateBusinessSettings(
+    businessId: number,
+    input: UpdateBusinessSettingsInput
+  ): Promise<BusinessSettingsResponseDto> {
+    await this.getBusinessProfile(businessId);
+    const patch: BusinessSettingsPatch = {};
+    if (input.invoicePrefix !== undefined) {
+      patch.invoice_prefix = normalizeSettingsPrefix(input.invoicePrefix);
+    }
+    if (input.invoiceSequenceStart !== undefined) {
+      patch.invoice_sequence_start = input.invoiceSequenceStart;
+    }
+    if (input.receiptPrefix !== undefined) {
+      patch.receipt_prefix = normalizeSettingsPrefix(input.receiptPrefix);
+    }
+    if (input.receiptSequenceStart !== undefined) {
+      patch.receipt_sequence_start = input.receiptSequenceStart;
+    }
+    if (input.paymentPrefix !== undefined) {
+      patch.payment_prefix = normalizeSettingsPrefix(input.paymentPrefix);
+    }
+    if (input.paymentSequenceStart !== undefined) {
+      patch.payment_sequence_start = input.paymentSequenceStart;
+    }
+    if (input.defaultDueDays !== undefined) {
+      patch.default_due_days = input.defaultDueDays;
+    }
+    if (input.financialYearStartMonth !== undefined) {
+      patch.financial_year_start_month = input.financialYearStartMonth;
+    }
+    await upsertBusinessSettingsPatch(businessId, patch);
+    return this.getBusinessSettings(businessId);
   }
 }
 

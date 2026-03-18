@@ -13,6 +13,14 @@ export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
 export const PAYMENT_METHODS = ["CASH", "CHEQUE", "UPI", "BANK_TRANSFER", "CARD"] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
+/** Outbound: refunds for sale returns, supplier/other party payouts, internal expenses. */
+export const OUTBOUND_PAYMENT_CATEGORIES = [
+  "SALE_RETURN_REFUND",
+  "PARTY_PAYMENT",
+  "EXPENSE",
+] as const;
+export type OutboundPaymentCategory = (typeof OUTBOUND_PAYMENT_CATEGORIES)[number];
+
 export const INVOICE_COMMUNICATION_CHANNELS = ["EMAIL", "WHATSAPP", "SMS", "MANUAL"] as const;
 export type InvoiceCommunicationChannel = (typeof INVOICE_COMMUNICATION_CHANNELS)[number];
 
