@@ -28,6 +28,7 @@ export {
 } from "./business-settings.js";
 
 export {
+  CancelInvoiceSchema,
   CreateInvoiceSchema,
   InvoiceItemSchema,
   InvoiceTypeSchema,

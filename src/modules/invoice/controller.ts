@@ -8,6 +8,7 @@ import { getBusinessId, getUserId, getUser } from "../../utils/request.helpers.j
 import { ResponseHelper } from "../../utils/response.helper.js";
 import { parsePathId } from "../../utils/route-params.js";
 import {
+  CancelInvoiceSchema,
   CreateInvoiceSchema,
   ListInvoicesQuerySchema,
   MarkInvoiceCommunicationSchema,
@@ -221,9 +222,11 @@ export class InvoiceController {
 
   async cancelInvoice(req: Request, res: Response) {
     const { invoiceId } = req.params;
+    const body = CancelInvoiceSchema.parse(req.body);
     const cancelled = await invoiceService.cancelInvoice(
       parsePathId(invoiceId, "invoiceId"),
       getBusinessId(req),
+      body.reason,
       getUserId(req),
       getUser(req).role
     );

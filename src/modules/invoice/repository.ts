@@ -167,13 +167,14 @@ export class InvoiceRepository extends BaseRepository<typeof invoices> {
    * Per Swagger spec: DRAFT invoices are cancelled directly.
    * FINAL invoices cannot be cancelled (enforced in service layer).
    */
-  async deleteInvoice(id: number, tx?: DrizzleTx) {
+  async deleteInvoice(id: number, cancellationReason: string, tx?: DrizzleTx) {
     return this.update(
       id,
       {
         status: INVOICE_STATUS_CANCELLED,
         is_deleted: true,
         deleted_at: new Date(),
+        cancellation_reason: cancellationReason,
         storage_path: null,
         updated_at: new Date(),
       },
