@@ -52,8 +52,18 @@ function formatMoney(value: string | null | undefined): string {
 
 function formatDate(value: Date): string {
   const months = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
   ];
   return `${value.getDate()} ${months[value.getMonth()]} ${value.getFullYear()}`;
 }
@@ -125,7 +135,13 @@ const styles = StyleSheet.create({
     backgroundColor: "#FAFAFA",
     alignItems: "center",
   },
-  amountLabel: { fontSize: 9, color: "#6B7280", textTransform: "uppercase", letterSpacing: 1.2, marginBottom: 8 },
+  amountLabel: {
+    fontSize: 9,
+    color: "#6B7280",
+    textTransform: "uppercase",
+    letterSpacing: 1.2,
+    marginBottom: 8,
+  },
   amountBig: { fontSize: 28, fontWeight: 700, color: "#111827", letterSpacing: 0.5 },
   twoCol: { flexDirection: "row", gap: 14, marginBottom: 18 },
   card: {
@@ -187,7 +203,8 @@ const styles = StyleSheet.create({
   footerPage: { fontSize: 7, color: "#9CA3AF" },
 });
 
-function ReceiptDoc({ data }: { data: ReceiptPdfData }) {
+/** Returns the PDF document root (required by `pdf()` typings). */
+function buildReceiptPdfDocument(data: ReceiptPdfData) {
   const h = React.createElement;
   const businessContact = [data.businessPhone, data.businessEmail].filter(Boolean).join(" • ");
 
@@ -244,75 +261,93 @@ function ReceiptDoc({ data }: { data: ReceiptPdfData }) {
       h(Text, { style: styles.detailValue }, value)
     );
 
-  return (
-    <Document>
-      <Page size="A4" style={styles.page}>
-        {HeaderBar()}
-        <Text style={styles.acknowledgment}>
-          This document acknowledges that the below amount has been received from the payer. It is
-          issued solely as proof of payment.
-        </Text>
-        <View style={styles.amountBand}>
-          <Text style={styles.amountLabel}>Amount received</Text>
-          <Text style={styles.amountBig}>{formatMoney(data.totalAmount)}</Text>
-        </View>
-        <View style={styles.twoCol}>
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>Received from</Text>
-            <Text style={styles.cardName}>{data.partyName}</Text>
-            {data.partyPhone ? (
-              <Text style={styles.muted}>{data.partyPhone}</Text>
-            ) : null}
-            {data.partyAddress ? (
-              <Text style={styles.muted}>{data.partyAddress}</Text>
-            ) : null}
-          </View>
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>Transaction details</Text>
-            {detail("Receipt no.", data.receiptNumber)}
-            {detail("Date", formatDate(data.receivedAt))}
-            {detail("Payment mode", humanizePaymentMethod(data.paymentMethod))}
-            {data.referenceNumber
-              ? detail("Reference", data.referenceNumber)
-              : detail("Reference", "—")}
-          </View>
-        </View>
-        <View style={styles.issuerCard}>
-          <Text style={styles.issuerTitle}>Received for and on behalf of</Text>
-          <Text style={styles.issuerName}>{data.businessName}</Text>
-          {data.businessGstin ? (
-            <Text style={styles.muted}>GSTIN: {data.businessGstin}</Text>
-          ) : null}
-          {data.businessAddressLine ? (
-            <Text style={styles.muted}>{data.businessAddressLine}</Text>
-          ) : null}
-          {businessContact ? <Text style={styles.muted}>{businessContact}</Text> : null}
-        </View>
-        {data.notes ? (
-          <View style={{ marginBottom: 12 }}>
-            <Text style={styles.notesTitle}>Remarks</Text>
-            <Text style={styles.notesText}>{data.notes}</Text>
-          </View>
-        ) : null}
-        <View style={styles.footer} fixed>
-          <View style={styles.footerLeft}>
-            <Text style={styles.footerText}>
-              Computer-generated receipt. Valid as proof of payment unless disputed in writing.
-              This is not a tax invoice.
-            </Text>
-          </View>
-          <Text
-            style={styles.footerPage}
-            render={({ pageNumber, totalPages }) => `Page ${pageNumber} / ${totalPages}`}
-          />
-        </View>
-      </Page>
-    </Document>
+  return h(
+    Document,
+    null,
+    h(
+      Page,
+      { size: "A4", style: styles.page },
+      HeaderBar(),
+      h(
+        Text,
+        { style: styles.acknowledgment },
+        "This document acknowledges that the below amount has been received from the payer. It is issued solely as proof of payment."
+      ),
+      h(
+        View,
+        { style: styles.amountBand },
+        h(Text, { style: styles.amountLabel }, "Amount received"),
+        h(Text, { style: styles.amountBig }, formatMoney(data.totalAmount))
+      ),
+      h(
+        View,
+        { style: styles.twoCol },
+        h(
+          View,
+          { style: styles.card },
+          h(Text, { style: styles.cardTitle }, "Received from"),
+          h(Text, { style: styles.cardName }, data.partyName),
+          data.partyPhone ? h(Text, { style: styles.muted }, data.partyPhone) : null,
+          data.partyAddress ? h(Text, { style: styles.muted }, data.partyAddress) : null
+        ),
+        h(
+          View,
+          { style: styles.card },
+          h(Text, { style: styles.cardTitle }, "Transaction details"),
+          detail("Receipt no.", data.receiptNumber),
+          detail("Date", formatDate(data.receivedAt)),
+          detail("Payment mode", humanizePaymentMethod(data.paymentMethod)),
+          data.referenceNumber
+            ? detail("Reference", data.referenceNumber)
+            : detail("Reference", "—")
+        )
+      ),
+      h(
+        View,
+        { style: styles.issuerCard },
+        h(Text, { style: styles.issuerTitle }, "Received for and on behalf of"),
+        h(Text, { style: styles.issuerName }, data.businessName),
+        data.businessGstin
+          ? h(Text, { style: styles.muted }, `GSTIN: ${data.businessGstin}`)
+          : null,
+        data.businessAddressLine
+          ? h(Text, { style: styles.muted }, data.businessAddressLine)
+          : null,
+        businessContact ? h(Text, { style: styles.muted }, businessContact) : null
+      ),
+      data.notes
+        ? h(
+            View,
+            { style: { marginBottom: 12 } },
+            h(Text, { style: styles.notesTitle }, "Remarks"),
+            h(Text, { style: styles.notesText }, data.notes)
+          )
+        : null,
+      h(
+        View,
+        { style: styles.footer, fixed: true },
+        h(
+          View,
+          { style: styles.footerLeft },
+          h(
+            Text,
+            { style: styles.footerText },
+            "Computer-generated receipt. Valid as proof of payment unless disputed in writing. This is not a tax invoice."
+          )
+        ),
+        h(Text, {
+          style: styles.footerPage,
+          render: ({ pageNumber, totalPages }: { pageNumber: number; totalPages: number }) =>
+            `Page ${pageNumber} / ${totalPages}`,
+        })
+      )
+    )
   );
 }
 
 export async function renderReceiptPdf(data: ReceiptPdfData): Promise<Uint8Array> {
   registerNotoSansForPdf();
-  const blob = await pdf(<ReceiptDoc data={data} />).toBlob();
+  const doc = buildReceiptPdfDocument(data);
+  const blob = await pdf(doc).toBlob();
   return new Uint8Array(await blob.arrayBuffer());
 }
