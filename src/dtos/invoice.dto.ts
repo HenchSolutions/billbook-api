@@ -98,6 +98,8 @@ export interface InvoiceResponseDto {
   storagePath: string | null;
   finalizedAt: Date | null;
   deletedAt: Date | null;
+  /** Present when status is CANCELLED (draft cancellation). */
+  cancellationReason: string | null;
   createdAt: Date;
   updatedAt: Date;
 
@@ -209,6 +211,7 @@ export function toInvoiceResponseDto(invoice: InvoiceRowWithParty): InvoiceRespo
     storagePath: invoice.storage_path,
     finalizedAt: invoice.finalized_at,
     deletedAt: invoice.deleted_at,
+    cancellationReason: invoice.cancellation_reason ?? null,
     createdAt: invoice.created_at,
     updatedAt: invoice.updated_at,
 

@@ -1361,6 +1361,19 @@ export const swaggerComponents = {
         },
       },
     },
+    CancelInvoice: {
+      type: "object" as const,
+      required: ["reason"],
+      properties: {
+        reason: {
+          type: "string" as const,
+          minLength: 3,
+          maxLength: 2000,
+          description: "Why this draft invoice is being cancelled",
+          example: "Customer requested to void before approval",
+        },
+      },
+    },
     CreateInvoice: {
       type: "object" as const,
       required: ["partyId", "invoiceDate", "items"],
@@ -1431,6 +1444,11 @@ export const swaggerComponents = {
         createdAt: { type: "string" as const, format: "date-time" },
         updatedAt: { type: "string" as const, format: "date-time" },
         deletedAt: { type: "string" as const, format: "date-time", nullable: true },
+        cancellationReason: {
+          type: "string" as const,
+          nullable: true,
+          description: "Set when the invoice was cancelled (draft only)",
+        },
 
         // Accounting-derived fields (computed)
         isOverdue: {

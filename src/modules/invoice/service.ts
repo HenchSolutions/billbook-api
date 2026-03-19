@@ -1277,7 +1277,13 @@ export class InvoiceService {
     return finalized;
   }
 
-  async cancelInvoice(invoiceId: number, businessId: number, userId: number, actorRole?: string) {
+  async cancelInvoice(
+    invoiceId: number,
+    businessId: number,
+    reason: string,
+    userId: number,
+    actorRole?: string
+  ) {
     const invoice = await this.getOwnedInvoice(invoiceId, businessId);
 
     if (invoice.status === "FINAL") {
@@ -1292,7 +1298,7 @@ export class InvoiceService {
       });
     }
 
-    const cancelled = await invoiceRepository.deleteInvoice(invoiceId);
+    const cancelled = await invoiceRepository.deleteInvoice(invoiceId, reason);
     if (!cancelled) throw new ApiError(404, "Invoice not found", { code: ErrorCode.NOT_FOUND });
 
     // Audit log
@@ -1304,6 +1310,7 @@ export class InvoiceService {
       invoiceId,
       {
         invoiceNumber: invoice.invoice_number,
+        cancellationReason: reason,
       },
       actorRole
     );

@@ -301,20 +301,20 @@ Benefits:
 
 ### OWNER-Only Routes
 
-| Route                                 | Action                    |
-| ------------------------------------- | ------------------------- |
-| `PUT /api/business/profile`           | Update business profile   |
-| `POST /api/invoices/:id/finalize`     | Finalize invoice          |
-| `DELETE /api/invoices/:id`            | Cancel/delete invoice     |
-| `DELETE /api/items/:id`               | Delete item               |
-| `POST /api/items/:id/adjust-stock`    | Stock adjustment          |
-| `POST/DELETE /api/items/units/*`      | Create/delete custom unit |
-| `DELETE /api/items/categories/:id`    | Delete category           |
-| `DELETE /api/parties/:id`             | Delete party              |
-| `POST /api/credit-notes/:id/finalize` | Finalize credit note      |
-| `DELETE /api/credit-notes/:id`        | Delete credit note        |
-| `POST /api/subscriptions`             | Create subscription       |
-| `GET /api/audit/*`                    | View audit logs           |
+| Route                                 | Action                                               |
+| ------------------------------------- | ---------------------------------------------------- |
+| `PUT /api/business/profile`           | Update business profile                              |
+| `POST /api/invoices/:id/finalize`     | Finalize invoice                                     |
+| `DELETE /api/invoices/:id`            | Cancel draft invoice (JSON body: `reason`, required) |
+| `DELETE /api/items/:id`               | Delete item                                          |
+| `POST /api/items/:id/adjust-stock`    | Stock adjustment                                     |
+| `POST/DELETE /api/items/units/*`      | Create/delete custom unit                            |
+| `DELETE /api/items/categories/:id`    | Delete category                                      |
+| `DELETE /api/parties/:id`             | Delete party                                         |
+| `POST /api/credit-notes/:id/finalize` | Finalize credit note                                 |
+| `DELETE /api/credit-notes/:id`        | Delete credit note                                   |
+| `POST /api/subscriptions`             | Create subscription                                  |
+| `GET /api/audit/*`                    | View audit logs                                      |
 
 ### Middleware Stack
 

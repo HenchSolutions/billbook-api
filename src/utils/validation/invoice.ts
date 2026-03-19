@@ -50,6 +50,14 @@ export const MarkInvoiceCommunicationSchema = z.object({
   metadata: z.unknown().optional(),
 });
 
+export const CancelInvoiceSchema = z.object({
+  reason: z
+    .string()
+    .trim()
+    .min(3, "Cancellation reason must be at least 3 characters")
+    .max(2000, "Cancellation reason must be at most 2000 characters"),
+});
+
 export const UpdateInvoiceSchema = z.object({
   partyId: z.number().int().positive().optional(),
   invoiceType: InvoiceTypeSchema.optional(),

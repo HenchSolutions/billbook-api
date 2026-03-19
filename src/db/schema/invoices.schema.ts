@@ -49,6 +49,8 @@ export const invoices = pgTable(
     total_amount: decimal("total_amount", { precision: 15, scale: 2 }).notNull(),
     paid_amount: decimal("paid_amount", { precision: 15, scale: 2 }).default("0"),
     notes: text("notes"),
+    /** Set when status becomes CANCELLED (draft cancellation). */
+    cancellation_reason: text("cancellation_reason"),
     storage_path: varchar("storage_path", { length: 255 }),
     is_deleted: boolean("is_deleted").default(false).notNull(),
     deleted_at: timestamp("deleted_at"),

@@ -1525,7 +1525,7 @@ export const swaggerPaths = {
     delete: {
       summary: "Cancel/delete an invoice",
       description:
-        "Requires OWNER role. DRAFT invoices are cancelled directly. FINAL invoices cannot be deleted — issue a credit note instead.",
+        "Requires OWNER role. DRAFT invoices are cancelled directly. **Body:** `reason` (required, 3–2000 chars). FINAL invoices cannot be deleted — issue a credit note instead.",
       tags: ["Invoices"],
       security: [{ BearerAuth: [] }],
       parameters: [
@@ -1536,8 +1536,17 @@ export const swaggerPaths = {
           schema: { type: "integer" as const },
         },
       ],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: { $ref: "#/components/schemas/CancelInvoice" },
+          },
+        },
+      },
       responses: {
         "200": { description: "Invoice cancelled" },
+        "400": { $ref: "#/components/responses/ValidationError" },
         "403": { $ref: "#/components/responses/Forbidden" },
         "404": { $ref: "#/components/responses/NotFound" },
         "409": { description: "Cannot cancel finalized invoice — use credit notes" },
