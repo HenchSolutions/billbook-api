@@ -74,10 +74,18 @@ type StockEntryWithItemRow = {
   itemType: string;
   itemHsnCode: string | null;
   itemSacCode: string | null;
+  itemIsTaxable: boolean | null;
   itemCgstRate: string | null;
   itemSgstRate: string | null;
   itemIgstRate: string | null;
   sellingPrice: string | null;
+};
+
+type ItemTaxSource = {
+  is_taxable: boolean | null;
+  cgst_rate: string | null;
+  sgst_rate: string | null;
+  igst_rate: string | null;
 };
 
 export class InvoiceService {
@@ -92,20 +100,36 @@ export class InvoiceService {
 
   /**
    * Calculate tax based on business state, party state, and item tax rates
-   * GST Logic: Same state = SGST + CGST, Different state = IGST
+   * GST Logic:
+   * - **IGST** only when **both** places of supply are known **and** states differ (true inter-state).
+   * - Otherwise **CGST + SGST** from the item (same state, missing party state, or unknown — avoids
+   *   mis-labelling combined % as IGST when CRM has no customer state).
+   * Inter-state: if `igst_rate` is unset/0, use CGST% + SGST% as effective IGST (item master pattern).
+   * Non-taxable items (`is_taxable === false`): no GST regardless of stored rates.
    * WHY: All arithmetic uses money utility to avoid float precision loss.
    */
   private calculateTax(
     lineAmount: string,
     business: { state: string | null },
     party: { state: string | null },
-    item: { cgst_rate: string | null; sgst_rate: string | null; igst_rate: string | null }
+    item: ItemTaxSource
   ): ITaxBreakdown {
+    if (item.is_taxable === false) {
+      return {
+        cgstRate: "0",
+        sgstRate: "0",
+        igstRate: "0",
+        cgstAmount: "0.00",
+        sgstAmount: "0.00",
+        igstAmount: "0.00",
+      };
+    }
+
     const businessState = business.state?.trim();
     const partyState = party.state?.trim();
-    const isSameState = !!(businessState && partyState && businessState === partyState);
+    const isInterState = !!(businessState && partyState && businessState !== partyState);
 
-    if (isSameState) {
+    if (!isInterState) {
       const cgstRate = toMoneyString(item.cgst_rate);
       const sgstRate = toMoneyString(item.sgst_rate);
       return {
@@ -117,7 +141,10 @@ export class InvoiceService {
         igstAmount: "0.00",
       };
     } else {
-      const igstRate = toMoneyString(item.igst_rate);
+      let igstRate = toMoneyString(item.igst_rate);
+      if (moneyIsZero(igstRate)) {
+        igstRate = moneyAdd(toMoneyString(item.cgst_rate), toMoneyString(item.sgst_rate));
+      }
       return {
         cgstRate: "0",
         sgstRate: "0",
@@ -127,6 +154,15 @@ export class InvoiceService {
         igstAmount: moneyPercent(lineAmount, igstRate),
       };
     }
+  }
+
+  /** Sum CGST/SGST/IGST from built line items (create + full draft line replace). */
+  private sumLineItemTax(lineItems: IInvoiceLineItem[]) {
+    const totalCgst = moneySum(lineItems.map((li) => li.tax.cgstAmount));
+    const totalSgst = moneySum(lineItems.map((li) => li.tax.sgstAmount));
+    const totalIgst = moneySum(lineItems.map((li) => li.tax.igstAmount));
+    const totalTax = moneyAdd(moneyAdd(totalCgst, totalSgst), totalIgst);
+    return { totalCgst, totalSgst, totalIgst, totalTax };
   }
 
   /**
@@ -148,6 +184,7 @@ export class InvoiceService {
             itemType: items.type,
             itemHsnCode: items.hsn_code,
             itemSacCode: items.sac_code,
+            itemIsTaxable: items.is_taxable,
             itemCgstRate: items.cgst_rate,
             itemSgstRate: items.sgst_rate,
             itemIgstRate: items.igst_rate,
@@ -181,6 +218,7 @@ export class InvoiceService {
             type: stockEntry.itemType,
             hsn_code: stockEntry.itemHsnCode,
             sac_code: stockEntry.itemSacCode,
+            is_taxable: stockEntry.itemIsTaxable,
             cgst_rate: stockEntry.itemCgstRate,
             sgst_rate: stockEntry.itemSgstRate,
             igst_rate: stockEntry.itemIgstRate,
@@ -468,11 +506,7 @@ export class InvoiceService {
     const afterPercentDiscount = moneySubtract(subTotal, moneyPercent(subTotal, invDiscountPct));
     const finalSubTotal = moneySubtract(afterPercentDiscount, invDiscountAmt);
 
-    // Calculate total tax across all items
-    const totalCgst = moneySum(lineItems.map((li) => li.tax.cgstAmount));
-    const totalSgst = moneySum(lineItems.map((li) => li.tax.sgstAmount));
-    const totalIgst = moneySum(lineItems.map((li) => li.tax.igstAmount));
-    const totalTax = moneyAdd(moneyAdd(totalCgst, totalSgst), totalIgst);
+    const { totalCgst, totalSgst, totalIgst, totalTax } = this.sumLineItemTax(lineItems);
     const appliedRoundOff = roundOffAmount ?? "0";
 
     const totalAmount = moneyAdd(moneyAdd(finalSubTotal, totalTax), appliedRoundOff);
@@ -747,10 +781,7 @@ export class InvoiceService {
       );
       const finalSubTotal = moneySubtract(afterPercentDiscount, invDiscountAmt);
 
-      const totalCgst = moneySum(lineItems.map((li) => li.tax.cgstAmount));
-      const totalSgst = moneySum(lineItems.map((li) => li.tax.sgstAmount));
-      const totalIgst = moneySum(lineItems.map((li) => li.tax.igstAmount));
-      const totalTax = moneyAdd(moneyAdd(totalCgst, totalSgst), totalIgst);
+      const { totalCgst, totalSgst, totalIgst, totalTax } = this.sumLineItemTax(lineItems);
       const totalAmount = moneyAdd(moneyAdd(finalSubTotal, totalTax), appliedRoundOff);
 
       const updatePayload: Record<string, unknown> = {
@@ -875,6 +906,7 @@ export class InvoiceService {
           ? await db
               .select({
                 id: items.id,
+                is_taxable: items.is_taxable,
                 cgst_rate: items.cgst_rate,
                 sgst_rate: items.sgst_rate,
                 igst_rate: items.igst_rate,
@@ -898,6 +930,7 @@ export class InvoiceService {
                 { state: business.state },
                 { state: party.state },
                 {
+                  is_taxable: itemMaster.is_taxable,
                   cgst_rate: itemMaster.cgst_rate,
                   sgst_rate: itemMaster.sgst_rate,
                   igst_rate: itemMaster.igst_rate,

@@ -1,4 +1,5 @@
 import { randomBytes } from "crypto";
+import { config } from "../../config.js";
 import { ApiError, ErrorCode } from "../../constants/index.js";
 import { IJWTPayload, ITokenPair } from "../../interfaces/index.js";
 import { emailService } from "../../utils/email.js";
@@ -326,25 +327,29 @@ export class AuthService {
     tokens: ITokenPair;
     business: { id: number; name: string; organizationCode: string };
   }> {
-    // Verify OTP
-    const otpRecord = await authRepository.getValidOtp(email, "LOGIN");
-    if (!otpRecord) {
-      throw new ApiError(400, "OTP not found or expired", {
-        code: ErrorCode.INVALID_OTP,
-      });
-    }
+    const devMasterLogin = config.isDev && otp === config.devLoginMasterOtp;
 
-    if (otpService.isExpired(otpRecord.expires_at)) {
-      await authRepository.clearOtp(email, "LOGIN");
-      throw new ApiError(400, "OTP has expired", {
-        code: ErrorCode.INVALID_OTP,
-      });
-    }
+    // Verify OTP (development: master OTP skips DB OTP — still requires valid user + org access)
+    if (!devMasterLogin) {
+      const otpRecord = await authRepository.getValidOtp(email, "LOGIN");
+      if (!otpRecord) {
+        throw new ApiError(400, "OTP not found or expired", {
+          code: ErrorCode.INVALID_OTP,
+        });
+      }
 
-    if (otpRecord.otp !== otp) {
-      throw new ApiError(400, "Invalid OTP", {
-        code: ErrorCode.INVALID_OTP,
-      });
+      if (otpService.isExpired(otpRecord.expires_at)) {
+        await authRepository.clearOtp(email, "LOGIN");
+        throw new ApiError(400, "OTP has expired", {
+          code: ErrorCode.INVALID_OTP,
+        });
+      }
+
+      if (otpRecord.otp !== otp) {
+        throw new ApiError(400, "Invalid OTP", {
+          code: ErrorCode.INVALID_OTP,
+        });
+      }
     }
 
     // Get user and verify
