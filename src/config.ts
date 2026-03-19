@@ -10,6 +10,12 @@ export const config = {
   nodeEnv: process.env.NODE_ENV || "development",
   isDev: process.env.NODE_ENV !== "production",
 
+  /**
+   * Development-only: entering this OTP on login verify skips the emailed OTP check.
+   * Ignored when `NODE_ENV=production`.
+   */
+  devLoginMasterOtp: "888888",
+
   // JWT
   jwtSecret: process.env.JWT_SECRET || "dev-secret-min-32-characters-long",
   jwtRefreshSecret: process.env.JWT_REFRESH_SECRET || "dev-refresh-secret-min-32-characters",
