@@ -9,6 +9,17 @@ import { otpService } from "../../utils/otp.js";
 import { subscriptionRepository } from "../subscription/repository.js";
 import { authRepository } from "./repository.js";
 
+/** Request OTP: invalid org, unknown/inactive email, or user not in org — same copy (cannot tell which). */
+const PASSWORD_RESET_REQUEST_INVALID_MSG = "The email or organization code is incorrect.";
+
+/** One message for all password-reset verify failures — never imply org vs email vs OTP. */
+const PASSWORD_RESET_VERIFY_FAILED_MSG =
+  "The email, organization code, or verification code is incorrect or has expired.";
+
+/** Email delivery failed (details were valid) — avoid implying only the mailbox is wrong. */
+const PASSWORD_RESET_SEND_FAILED_MSG =
+  "We could not send a verification code. Check your email and organization code, then try again.";
+
 export class AuthService {
   /**
    * Rotate a refresh token: validate the old token against DB, issue a new pair,
@@ -417,7 +428,7 @@ export class AuthService {
 
   /**
    * Forgot password - request OTP.
-   * Never leaks whether the account/org exists.
+   * Unknown org, unknown/inactive user, or user not in org → **400** with the same message (cannot tell which).
    */
   async requestPasswordResetOtp(
     email: string,
@@ -425,18 +436,28 @@ export class AuthService {
     expiresInMinutes: number = 10
   ): Promise<{ email: string; expiresIn: number }> {
     const expiresAt = otpService.getOtpExpiry(expiresInMinutes);
-
-    // Always return the same shape; do not reveal existence.
     const result = { email, expiresIn: expiresInMinutes * 60 * 1000 };
 
     const business = await authRepository.getBusinessByOrgCode(organizationCode);
-    if (!business) return result;
+    if (!business) {
+      throw new ApiError(400, PASSWORD_RESET_REQUEST_INVALID_MSG, {
+        code: ErrorCode.PASSWORD_RESET_FAILED,
+      });
+    }
 
     const user = await authRepository.getUserByEmail(email);
-    if (!user || !user.is_active) return result;
+    if (!user || !user.is_active) {
+      throw new ApiError(400, PASSWORD_RESET_REQUEST_INVALID_MSG, {
+        code: ErrorCode.PASSWORD_RESET_FAILED,
+      });
+    }
 
     const businessUser = await authRepository.getBusinessUser(business.id, user.id);
-    if (!businessUser) return result;
+    if (!businessUser) {
+      throw new ApiError(400, PASSWORD_RESET_REQUEST_INVALID_MSG, {
+        code: ErrorCode.PASSWORD_RESET_FAILED,
+      });
+    }
 
     const otp = otpService.generateOtp();
 
@@ -448,11 +469,9 @@ export class AuthService {
         expiresInMinutes,
       });
     } catch {
-      throw new ApiError(
-        400,
-        "We couldn't send the password reset code to this email. Please check the address and try again.",
-        { code: ErrorCode.BAD_REQUEST }
-      );
+      throw new ApiError(400, PASSWORD_RESET_SEND_FAILED_MSG, {
+        code: ErrorCode.PASSWORD_RESET_FAILED,
+      });
     }
 
     // Replace any previous reset OTP
@@ -464,6 +483,7 @@ export class AuthService {
 
   /**
    * Forgot password - verify OTP and issue a short-lived reset token.
+   * All failure paths use the same message and `PASSWORD_RESET_FAILED` (no org vs email vs OTP hints).
    */
   async verifyPasswordResetOtp(
     email: string,
@@ -473,29 +493,39 @@ export class AuthService {
   ): Promise<{ resetToken: string; expiresIn: number }> {
     const otpRecord = await authRepository.getValidOtp(email, "RESET_PASSWORD");
     if (!otpRecord) {
-      throw new ApiError(400, "OTP not found or expired", { code: ErrorCode.INVALID_OTP });
+      throw new ApiError(400, PASSWORD_RESET_VERIFY_FAILED_MSG, {
+        code: ErrorCode.PASSWORD_RESET_FAILED,
+      });
     }
 
     if (otpService.isExpired(otpRecord.expires_at)) {
       await authRepository.clearOtp(email, "RESET_PASSWORD");
-      throw new ApiError(400, "OTP has expired", { code: ErrorCode.INVALID_OTP });
+      throw new ApiError(400, PASSWORD_RESET_VERIFY_FAILED_MSG, {
+        code: ErrorCode.PASSWORD_RESET_FAILED,
+      });
     }
 
     if (otpRecord.otp !== otp) {
-      throw new ApiError(400, "Invalid OTP", { code: ErrorCode.INVALID_OTP });
+      throw new ApiError(400, PASSWORD_RESET_VERIFY_FAILED_MSG, {
+        code: ErrorCode.PASSWORD_RESET_FAILED,
+      });
     }
 
     const business = await authRepository.getBusinessByOrgCode(organizationCode);
     const user = await authRepository.getUserByEmail(email);
     if (!business || !user || !user.is_active) {
       await authRepository.clearOtp(email, "RESET_PASSWORD");
-      throw new ApiError(400, "Invalid OTP", { code: ErrorCode.INVALID_OTP });
+      throw new ApiError(400, PASSWORD_RESET_VERIFY_FAILED_MSG, {
+        code: ErrorCode.PASSWORD_RESET_FAILED,
+      });
     }
 
     const businessUser = await authRepository.getBusinessUser(business.id, user.id);
     if (!businessUser) {
       await authRepository.clearOtp(email, "RESET_PASSWORD");
-      throw new ApiError(400, "Invalid OTP", { code: ErrorCode.INVALID_OTP });
+      throw new ApiError(400, PASSWORD_RESET_VERIFY_FAILED_MSG, {
+        code: ErrorCode.PASSWORD_RESET_FAILED,
+      });
     }
 
     await authRepository.clearOtp(email, "RESET_PASSWORD");

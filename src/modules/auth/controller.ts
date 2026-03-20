@@ -139,11 +139,11 @@ export class AuthController {
       res,
       {
         success: true,
-        message: "If the account exists, an OTP has been sent.",
+        message: "A verification code has been sent to your email.",
         email: result.email,
         expiresIn: result.expiresIn,
       },
-      "Password reset OTP requested"
+      "Password reset OTP sent"
     );
   }
 

@@ -142,7 +142,7 @@ export const swaggerPaths = {
     post: {
       summary: "Request password reset OTP",
       description:
-        "Requests a 6-digit OTP for password reset. Response is generic to avoid user enumeration.",
+        "Requests a 6-digit OTP for password reset. **400** with the same error when the organization code is unknown, the email is not registered (or inactive), or the user is not a member of that organization — message: email **or** organization code is incorrect (does not say which). **200** only after an OTP email is successfully sent.",
       tags: ["Auth"],
       requestBody: {
         required: true,
@@ -154,12 +154,17 @@ export const swaggerPaths = {
       },
       responses: {
         "200": {
-          description: "OTP requested (generic response)",
+          description: "OTP emailed; same response shape as other OTP request endpoints",
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/OtpRequestResponse" } },
+            "application/json": {
+              schema: { $ref: "#/components/schemas/PasswordResetOtpRequestResponse" },
+            },
           },
         },
-        "400": { $ref: "#/components/responses/ValidationError" },
+        "400": {
+          description:
+            "Invalid email/org/membership (unified `PASSWORD_RESET_FAILED`: *The email or organization code is incorrect.*), validation error, or email delivery failed (different message for send failure).",
+        },
         "429": { $ref: "#/components/responses/TooManyRequests" },
       },
     },
@@ -186,7 +191,10 @@ export const swaggerPaths = {
             },
           },
         },
-        "400": { description: "Invalid or expired OTP" },
+        "400": {
+          description:
+            "Same error for wrong OTP, expired OTP, wrong email, wrong organization code, or user not in org: message states email/organization/verification code may be wrong; `details.code` is `PASSWORD_RESET_FAILED`.",
+        },
         "429": { $ref: "#/components/responses/TooManyRequests" },
       },
     },
