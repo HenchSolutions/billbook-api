@@ -183,6 +183,23 @@ export const swaggerComponents = {
         },
       },
     },
+    /** Forgot password request-otp — **200** only after OTP email is sent successfully. */
+    PasswordResetOtpRequestResponse: {
+      type: "object" as const,
+      properties: {
+        success: { type: "boolean" as const, example: true },
+        message: {
+          type: "string" as const,
+          example: "A verification code has been sent to your email.",
+        },
+        email: { type: "string" as const, format: "email", example: "user@example.com" },
+        expiresIn: {
+          type: "integer" as const,
+          example: 600000,
+          description: "OTP expiry in milliseconds",
+        },
+      },
+    },
     VerifyOtpAuthResponse: {
       type: "object" as const,
       properties: {
