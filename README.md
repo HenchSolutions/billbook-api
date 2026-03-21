@@ -13,7 +13,7 @@ docker-compose up -d                 # PostgreSQL
 bun run db:generate && bun run db:migrate && bun run dev   # generate migrations, run them, then start
 ```
 
-Then open **http://localhost:8000/api/docs** for the interactive API reference.
+Then open **http://localhost:8000/api/docs** for the interactive API reference (or whatever `PORT` is in `.env`; default is **8000**).
 
 ---
 
@@ -225,7 +225,7 @@ billbook-api/
    bun run dev
    ```
 
-The server will start on `http://localhost:8000` (or the `PORT` from your `.env`).
+The server will start on `http://localhost:8000` unless you set `PORT` in `.env`.
 
 **API Documentation (Swagger UI):** `http://localhost:8000/api/docs`
 
@@ -500,7 +500,7 @@ Interactive UI for exploring database
 
 ## 📚 API Documentation
 
-Use **Swagger UI** at [http://localhost:8000/api/docs](http://localhost:8000/api/docs) (when the server is running) for all endpoints, request/response schemas, and try-it-now. OpenAPI spec: `/api/docs/swagger.json`.
+Use **Swagger UI** at [http://localhost:8000/api/docs](http://localhost:8000/api/docs) (when the server is running; port matches `PORT` in `.env`) for all endpoints, request/response schemas, and try-it-now. OpenAPI spec: `/api/docs/swagger.json`.
 
 ## 🎯 Key Design Decisions
 

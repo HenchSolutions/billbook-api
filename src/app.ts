@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import cors from "cors";
 import express, { Express } from "express";
 import { config } from "./config.js";
@@ -8,6 +11,9 @@ import { requestIdMiddleware } from "./middleware/requestId.js";
 import apiRoutes from "./routers.js";
 import swaggerDocument from "./swagger/index.js";
 import { getClientIp, runWithRequestContext } from "./utils/request-context.js";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const swaggerUiHtml = readFileSync(join(__dirname, "static/swagger-ui.html"), "utf8");
 
 export const createApp = (): Express => {
   const app: Express = express();
@@ -39,35 +45,10 @@ export const createApp = (): Express => {
     res.json(swaggerDocument);
   });
 
-  // Swagger UI - custom HTML using CDN assets (works in serverless)
+  // Swagger UI — static HTML (CDN assets; works in serverless)
   app.get("/api/docs", (_req, res) => {
     res.setHeader("Content-Type", "text/html");
-    res.send(`
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <title>BillBook API Documentation</title>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/swagger-ui/5.11.0/swagger-ui.min.css" />
-  <style>.swagger-ui .topbar { display: none }</style>
-</head>
-<body>
-  <div id="swagger-ui"></div>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/swagger-ui/5.11.0/swagger-ui-bundle.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/swagger-ui/5.11.0/swagger-ui-standalone-preset.min.js"></script>
-  <script>
-    window.onload = () => {
-      SwaggerUIBundle({
-        url: '/api/docs/swagger.json',
-        dom_id: '#swagger-ui',
-        presets: [SwaggerUIBundle.presets.apis, SwaggerUIStandalonePreset],
-        layout: 'StandaloneLayout'
-      });
-    };
-  </script>
-</body>
-</html>
-    `);
+    res.send(swaggerUiHtml);
   });
 
   // Request context for audit IP and user-agent (must run before API routes that log audit)

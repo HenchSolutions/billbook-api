@@ -1,11 +1,22 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import { eq, and, asc, desc, count as drizzleCount, type SQL } from "drizzle-orm";
+/* eslint-disable @typescript-eslint/no-explicit-any -- select/from/update chains still use casts for generic table `T` */
+import {
+  eq,
+  and,
+  asc,
+  desc,
+  count as drizzleCount,
+  type InferInsertModel,
+  type InferSelectModel,
+  type SQL,
+} from "drizzle-orm";
 import type { PgTable, PgColumn } from "drizzle-orm/pg-core";
+import { db as appDb } from "../db/client.js";
 
-// ─── Public types ───
+/** Drizzle database instance type (shared pool + schema). */
+export type AppDatabase = typeof appDb;
 
-/** Drizzle transaction handle. */
-export type DrizzleTx = any;
+/** Transaction handle passed to `db.transaction` callbacks. */
+export type DrizzleTx = Parameters<Parameters<AppDatabase["transaction"]>[0]>[0];
 
 export interface OrderByOption {
   column: PgColumn;
@@ -48,10 +59,10 @@ export interface FindManyOptions {
  * }
  * ```
  */
-export abstract class BaseRepository<T extends PgTable & { $inferSelect: any; $inferInsert: any }> {
+export abstract class BaseRepository<T extends PgTable> {
   constructor(
     /** Drizzle database instance (e.g. `drizzle(pool)`) */
-    protected readonly db: any,
+    protected readonly db: AppDatabase,
     /** Drizzle table reference */
     protected readonly table: T,
     /** Primary-key column (e.g. `users.id`) */
@@ -100,29 +111,29 @@ export abstract class BaseRepository<T extends PgTable & { $inferSelect: any; $i
   // ─── Create ───
 
   /** Insert a single row and return it. */
-  async create(values: T["$inferInsert"], tx?: DrizzleTx): Promise<T["$inferSelect"]> {
+  async create(values: InferInsertModel<T>, tx?: DrizzleTx): Promise<InferSelectModel<T>> {
     const exec = this.executor(tx);
-    const result = await (exec.insert(this.table).values(values) as any).returning();
-    return result[0];
+    const result = await exec.insert(this.table).values(values).returning();
+    return result[0] as InferSelectModel<T>;
   }
 
   /** Insert multiple rows and return them. */
-  async createMany(values: T["$inferInsert"][], tx?: DrizzleTx): Promise<T["$inferSelect"][]> {
+  async createMany(values: InferInsertModel<T>[], tx?: DrizzleTx): Promise<InferSelectModel<T>[]> {
     if (values.length === 0) return [];
     const exec = this.executor(tx);
-    const result = await (exec.insert(this.table).values(values) as any).returning();
-    return result;
+    const result = await exec.insert(this.table).values(values).returning();
+    return result as InferSelectModel<T>[];
   }
 
   // ─── Read ───
 
   /** Find a single row by primary key (respects `defaultScope`). */
-  async findById(id: number | string): Promise<T["$inferSelect"] | undefined> {
+  async findById(id: number | string): Promise<InferSelectModel<T> | undefined> {
     return this.findOne(eq(this.primaryKey, id));
   }
 
   /** Find the first row matching the given condition(s) (respects `defaultScope`). */
-  async findOne(where: SQL | SQL[]): Promise<T["$inferSelect"] | undefined> {
+  async findOne(where: SQL | SQL[]): Promise<InferSelectModel<T> | undefined> {
     const condition = this.effectiveWhere(where);
     const result = await (
       this.db
@@ -137,7 +148,7 @@ export abstract class BaseRepository<T extends PgTable & { $inferSelect: any; $i
    * Find rows with optional filtering, ordering, and pagination.
    * Always respects `defaultScope`.
    */
-  async findMany(options: FindManyOptions = {}): Promise<T["$inferSelect"][]> {
+  async findMany(options: FindManyOptions = {}): Promise<InferSelectModel<T>[]> {
     const { limit = 100, offset = 0 } = options;
     const condition = this.effectiveWhere(options.where);
 
@@ -156,7 +167,7 @@ export abstract class BaseRepository<T extends PgTable & { $inferSelect: any; $i
   }
 
   /** Convenience: find all rows where a specific column equals a value. */
-  async findByColumn(column: PgColumn, value: unknown): Promise<T["$inferSelect"][]> {
+  async findByColumn(column: PgColumn, value: unknown): Promise<InferSelectModel<T>[]> {
     return this.findMany({ where: eq(column, value) });
   }
 
@@ -165,9 +176,9 @@ export abstract class BaseRepository<T extends PgTable & { $inferSelect: any; $i
   /** Update a row by primary key and return the updated row. */
   async update(
     id: number | string,
-    values: Partial<T["$inferInsert"]>,
+    values: Partial<InferInsertModel<T>>,
     tx?: DrizzleTx
-  ): Promise<T["$inferSelect"] | undefined> {
+  ): Promise<InferSelectModel<T> | undefined> {
     const exec = this.executor(tx);
     const result = await (
       exec
@@ -181,9 +192,9 @@ export abstract class BaseRepository<T extends PgTable & { $inferSelect: any; $i
   /** Update all rows matching a condition and return them. */
   async updateWhere(
     where: SQL,
-    values: Partial<T["$inferInsert"]>,
+    values: Partial<InferInsertModel<T>>,
     tx?: DrizzleTx
-  ): Promise<T["$inferSelect"][]> {
+  ): Promise<InferSelectModel<T>[]> {
     const exec = this.executor(tx);
     const result = await (
       exec
@@ -197,7 +208,7 @@ export abstract class BaseRepository<T extends PgTable & { $inferSelect: any; $i
   // ─── Delete ───
 
   /** Hard-delete a row by primary key and return it. */
-  async delete(id: number | string, tx?: DrizzleTx): Promise<T["$inferSelect"] | undefined> {
+  async delete(id: number | string, tx?: DrizzleTx): Promise<InferSelectModel<T> | undefined> {
     const exec = this.executor(tx);
     const result = await (
       exec.delete(this.table).where(eq(this.primaryKey, id)) as any
@@ -206,7 +217,7 @@ export abstract class BaseRepository<T extends PgTable & { $inferSelect: any; $i
   }
 
   /** Hard-delete all rows matching a condition and return them. */
-  async deleteWhere(where: SQL, tx?: DrizzleTx): Promise<T["$inferSelect"][]> {
+  async deleteWhere(where: SQL, tx?: DrizzleTx): Promise<InferSelectModel<T>[]> {
     const exec = this.executor(tx);
     const result = await (exec.delete(this.table).where(where) as any).returning();
     return result;
