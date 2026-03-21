@@ -1,0 +1,270 @@
+export const swaggerPathsAuth = {
+  "/api/auth/signup/request-otp": {
+    post: {
+      summary: "Request signup OTP",
+      description: "Sends a 6-digit OTP to the provided email for signup verification.",
+      tags: ["Auth"],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: { $ref: "#/components/schemas/RequestSignupOtpRequest" },
+          },
+        },
+      },
+      responses: {
+        "200": {
+          description: "OTP sent successfully",
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/OtpRequestResponse" } },
+          },
+        },
+        "400": { $ref: "#/components/responses/ValidationError" },
+        "409": { description: "User already exists" },
+        "429": { $ref: "#/components/responses/TooManyRequests" },
+      },
+    },
+  },
+  "/api/auth/signup/verify-otp": {
+    post: {
+      summary: "Verify signup OTP and register user",
+      description: "Verifies signup OTP, creates user + business, and returns tokens.",
+      tags: ["Auth"],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": { schema: { $ref: "#/components/schemas/VerifySignupOtpRequest" } },
+        },
+      },
+      responses: {
+        "201": {
+          description: "User registered successfully",
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/VerifyOtpAuthResponse" },
+            },
+          },
+        },
+        "400": { description: "Invalid or expired OTP" },
+        "409": { description: "User already exists" },
+        "429": { $ref: "#/components/responses/TooManyRequests" },
+      },
+    },
+  },
+  "/api/auth/login/request-otp": {
+    post: {
+      summary: "Request login OTP",
+      description: "Sends a 6-digit OTP to the user email after org membership validation.",
+      tags: ["Auth"],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": { schema: { $ref: "#/components/schemas/RequestLoginOtpRequest" } },
+        },
+      },
+      responses: {
+        "200": {
+          description: "OTP sent successfully",
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/OtpRequestResponse" } },
+          },
+        },
+        "400": { $ref: "#/components/responses/ValidationError" },
+        "401": { description: "Invalid credentials" },
+        "403": { description: "User does not have access to this organization" },
+        "404": { description: "Organization not found" },
+        "429": { $ref: "#/components/responses/TooManyRequests" },
+      },
+    },
+  },
+  "/api/auth/login/verify-otp": {
+    post: {
+      summary: "Verify login OTP and sign in",
+      description: "Verifies login OTP and returns access + refresh tokens.",
+      tags: ["Auth"],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": { schema: { $ref: "#/components/schemas/VerifyLoginOtpRequest" } },
+        },
+      },
+      responses: {
+        "200": {
+          description: "Login successful",
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/VerifyOtpAuthResponse" },
+            },
+          },
+        },
+        "400": { description: "Invalid or expired OTP" },
+        "401": { description: "Invalid credentials" },
+        "403": { description: "User does not have access to this organization" },
+        "404": { description: "Organization not found" },
+        "429": { $ref: "#/components/responses/TooManyRequests" },
+      },
+    },
+  },
+  "/api/auth/password/request-otp": {
+    post: {
+      summary: "Request password reset OTP",
+      description:
+        "Requests a 6-digit OTP for password reset. **400** with the same error when the organization code is unknown, the email is not registered (or inactive), or the user is not a member of that organization — message: email **or** organization code is incorrect (does not say which). **200** only after an OTP email is successfully sent.",
+      tags: ["Auth"],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: { $ref: "#/components/schemas/RequestPasswordResetOtpRequest" },
+          },
+        },
+      },
+      responses: {
+        "200": {
+          description: "OTP emailed; same response shape as other OTP request endpoints",
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/PasswordResetOtpRequestResponse" },
+            },
+          },
+        },
+        "400": {
+          description:
+            "Invalid email/org/membership (unified `PASSWORD_RESET_FAILED`: *The email or organization code is incorrect.*), validation error, or email delivery failed (different message for send failure).",
+        },
+        "429": { $ref: "#/components/responses/TooManyRequests" },
+      },
+    },
+  },
+  "/api/auth/password/verify-otp": {
+    post: {
+      summary: "Verify password reset OTP",
+      description: "Verifies OTP and returns a short-lived resetToken (no auto-login).",
+      tags: ["Auth"],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: { $ref: "#/components/schemas/VerifyPasswordResetOtpRequest" },
+          },
+        },
+      },
+      responses: {
+        "200": {
+          description: "OTP verified; resetToken issued",
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/VerifyPasswordResetOtpResponse" },
+            },
+          },
+        },
+        "400": {
+          description:
+            "Same error for wrong OTP, expired OTP, wrong email, wrong organization code, or user not in org: message states email/organization/verification code may be wrong; `details.code` is `PASSWORD_RESET_FAILED`.",
+        },
+        "429": { $ref: "#/components/responses/TooManyRequests" },
+      },
+    },
+  },
+  "/api/auth/password/reset": {
+    post: {
+      summary: "Reset password",
+      description: "Sets new password using resetToken (no auto-login).",
+      tags: ["Auth"],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": { schema: { $ref: "#/components/schemas/ResetPasswordRequest" } },
+        },
+      },
+      responses: {
+        "200": {
+          description: "Password reset successfully",
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/ResetPasswordResponse" },
+            },
+          },
+        },
+        "400": { description: "Invalid or expired reset token" },
+        "429": { $ref: "#/components/responses/TooManyRequests" },
+      },
+    },
+  },
+  "/api/auth/refresh-token": {
+    post: {
+      summary: "Refresh JWT tokens (rotation)",
+      description:
+        "Rotates refresh tokens on every use. The server stores a SHA-256 hash in the database — only one active refresh token per user exists at any time. If a previously-rotated token is reused the server revokes all tokens for the user as a security precaution (token reuse detection).",
+      tags: ["Auth"],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": { schema: { $ref: "#/components/schemas/RefreshTokenRequest" } },
+        },
+      },
+      responses: {
+        "200": {
+          description: "Tokens rotated successfully. Previous refresh token is now invalid.",
+          content: {
+            "application/json": {
+              schema: {
+                type: "object" as const,
+                properties: { tokens: { $ref: "#/components/schemas/TokenPair" } },
+              },
+            },
+          },
+        },
+        "401": {
+          description:
+            "Invalid or expired refresh token, or token reuse detected (all tokens revoked)",
+        },
+      },
+    },
+  },
+  "/api/auth/logout": {
+    post: {
+      summary: "Logout (server-side token invalidation)",
+      description:
+        "Invalidates the user's refresh token hash in the database. The access token remains valid until it expires (short-lived). Client should also discard both tokens locally.",
+      tags: ["Auth"],
+      security: [{ BearerAuth: [] }],
+      responses: {
+        "200": {
+          description: "Logged out — refresh token invalidated server-side",
+          content: {
+            "application/json": {
+              schema: {
+                type: "object" as const,
+                properties: {
+                  success: { type: "boolean" as const, example: true },
+                  message: {
+                    type: "string" as const,
+                    example: "Logged out successfully. Please discard your tokens.",
+                  },
+                },
+              },
+            },
+          },
+        },
+        "401": { $ref: "#/components/responses/Unauthorized" },
+      },
+    },
+  },
+  "/api/auth/me": {
+    get: {
+      summary: "Get current authenticated user",
+      tags: ["Auth"],
+      security: [{ BearerAuth: [] }],
+      responses: {
+        "200": {
+          description: "Current user info",
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/CurrentUser" } },
+          },
+        },
+        "401": { $ref: "#/components/responses/Unauthorized" },
+      },
+    },
+  },
+} as const;

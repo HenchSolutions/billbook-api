@@ -1,6 +1,6 @@
 import jwt, { Secret, SignOptions } from "jsonwebtoken";
 import { config } from "../config.js";
-import { ApiError } from "../constants/index.js";
+import { ApiError, ErrorCode } from "../constants/index.js";
 import { IJWTPayload, ITokenPair } from "../interfaces/index.js";
 
 export const createTokenPair = (payload: IJWTPayload): ITokenPair => {
@@ -31,7 +31,9 @@ export const verifyAccessToken = (token: string): IJWTPayload => {
     const decoded = jwt.verify(token, config.jwtSecret);
     return decoded as IJWTPayload;
   } catch {
-    throw new ApiError(401, "Invalid or expired access token");
+    throw new ApiError(401, "Invalid or expired access token", {
+      code: ErrorCode.UNAUTHORIZED,
+    });
   }
 };
 
@@ -40,6 +42,8 @@ export const verifyRefreshToken = (token: string): IJWTPayload => {
     const decoded = jwt.verify(token, config.jwtRefreshSecret);
     return decoded as IJWTPayload;
   } catch {
-    throw new ApiError(401, "Invalid or expired refresh token");
+    throw new ApiError(401, "Invalid or expired refresh token", {
+      code: ErrorCode.UNAUTHORIZED,
+    });
   }
 };

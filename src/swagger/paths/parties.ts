@@ -1,0 +1,260 @@
+import { PARTY_TYPES, REPORT_FORMATS } from "../../constants/index.js";
+
+export const swaggerPathsParties = {
+  "/api/parties": {
+    post: {
+      summary: "Create a new party (customer/supplier)",
+      tags: ["Parties"],
+      security: [{ BearerAuth: [] }],
+      requestBody: {
+        required: true,
+        content: { "application/json": { schema: { $ref: "#/components/schemas/CreateParty" } } },
+      },
+      responses: {
+        "201": {
+          description: "Party created",
+          content: { "application/json": { schema: { $ref: "#/components/schemas/Party" } } },
+        },
+        "400": { $ref: "#/components/responses/ValidationError" },
+      },
+    },
+    get: {
+      summary: "List all parties",
+      tags: ["Parties"],
+      security: [{ BearerAuth: [] }],
+      parameters: [
+        {
+          name: "type",
+          in: "query" as const,
+          schema: { type: "string" as const, enum: PARTY_TYPES },
+        },
+        {
+          name: "includeInactive",
+          in: "query" as const,
+          schema: { type: "boolean" as const },
+          description: "Pass true to include inactive parties.",
+        },
+        {
+          name: "search",
+          in: "query" as const,
+          schema: { type: "string" as const },
+          description:
+            "Search by name, email, phone, GSTIN, address, city or state (case-insensitive)",
+        },
+        {
+          name: "limit",
+          in: "query" as const,
+          schema: { type: "integer" as const, default: 100 },
+          description: "Page size (max 200)",
+        },
+        {
+          name: "offset",
+          in: "query" as const,
+          schema: { type: "integer" as const, default: 0 },
+          description: "Skip N items",
+        },
+      ],
+      responses: {
+        "200": {
+          description: "List of parties",
+          content: {
+            "application/json": {
+              schema: {
+                type: "object" as const,
+                properties: {
+                  parties: {
+                    type: "array" as const,
+                    items: { $ref: "#/components/schemas/Party" },
+                  },
+                  count: { type: "integer" as const },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+  "/api/parties/{partyId}": {
+    get: {
+      summary: "Get party by ID",
+      tags: ["Parties"],
+      security: [{ BearerAuth: [] }],
+      parameters: [
+        {
+          name: "partyId",
+          in: "path" as const,
+          required: true,
+          schema: { type: "integer" as const },
+        },
+      ],
+      responses: {
+        "200": {
+          description: "Party details",
+          content: { "application/json": { schema: { $ref: "#/components/schemas/Party" } } },
+        },
+        "404": { $ref: "#/components/responses/NotFound" },
+      },
+    },
+    put: {
+      summary: "Update party",
+      tags: ["Parties"],
+      security: [{ BearerAuth: [] }],
+      parameters: [
+        {
+          name: "partyId",
+          in: "path" as const,
+          required: true,
+          schema: { type: "integer" as const },
+        },
+      ],
+      requestBody: {
+        required: true,
+        content: { "application/json": { schema: { $ref: "#/components/schemas/CreateParty" } } },
+      },
+      responses: {
+        "200": { description: "Party updated" },
+        "404": { $ref: "#/components/responses/NotFound" },
+      },
+    },
+  },
+
+  "/api/parties/{partyId}/ledger": {
+    get: {
+      summary: "Get party ledger (append-only)",
+      tags: ["Parties"],
+      security: [{ BearerAuth: [] }],
+      parameters: [
+        {
+          name: "partyId",
+          in: "path" as const,
+          required: true,
+          schema: { type: "integer" as const },
+        },
+      ],
+      responses: {
+        "200": {
+          description: "Party ledger",
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/PartyLedger" },
+            },
+          },
+        },
+        "404": { $ref: "#/components/responses/NotFound" },
+      },
+    },
+  },
+  "/api/parties/{partyId}/balance": {
+    get: {
+      summary: "Get party balance (receivable vs advance)",
+      tags: ["Parties"],
+      security: [{ BearerAuth: [] }],
+      parameters: [
+        {
+          name: "partyId",
+          in: "path" as const,
+          required: true,
+          schema: { type: "integer" as const },
+        },
+      ],
+      responses: {
+        "200": {
+          description: "Party balance",
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/PartyBalance" },
+            },
+          },
+        },
+        "404": { $ref: "#/components/responses/NotFound" },
+      },
+    },
+  },
+  "/api/parties/{partyId}/payments": {
+    post: {
+      summary: "Record party advance (creates receipt, no invoice allocation)",
+      description:
+        "Creates a **receipt** for the party with the full amount **unallocated**. Tag to invoices later via `PUT /api/receipts/{receiptId}/allocations`. Party ledger credits on receipt total.",
+      tags: ["Parties"],
+      security: [{ BearerAuth: [] }],
+      parameters: [
+        {
+          name: "partyId",
+          in: "path" as const,
+          required: true,
+          schema: { type: "integer" as const },
+        },
+        { $ref: "#/components/parameters/IdempotencyKey" },
+      ],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": { schema: { $ref: "#/components/schemas/RecordPayment" } },
+        },
+      },
+      responses: {
+        "201": {
+          description: "Advance payment recorded",
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/AdvancePayment" } },
+          },
+        },
+        "400": { $ref: "#/components/responses/ValidationError" },
+        "404": { $ref: "#/components/responses/NotFound" },
+      },
+    },
+  },
+  "/api/parties/{partyId}/statement": {
+    get: {
+      summary: "Get party statement (JSON) or generate PDF",
+      description:
+        "Query params: startDate/endDate as YYYY-MM-DD (optional). format=json|pdf. When format=pdf, response contains downloadUrl metadata.",
+      tags: ["Parties"],
+      security: [{ BearerAuth: [] }],
+      parameters: [
+        {
+          name: "partyId",
+          in: "path" as const,
+          required: true,
+          schema: { type: "integer" as const },
+        },
+        {
+          name: "startDate",
+          in: "query" as const,
+          required: false,
+          schema: { type: "string" as const, format: "date", example: "2026-01-01" },
+        },
+        {
+          name: "endDate",
+          in: "query" as const,
+          required: false,
+          schema: { type: "string" as const, format: "date", example: "2026-01-31" },
+        },
+        {
+          name: "format",
+          in: "query" as const,
+          required: false,
+          schema: { type: "string" as const, enum: REPORT_FORMATS, default: "json" },
+        },
+      ],
+      responses: {
+        "200": {
+          description: "Party statement",
+          content: {
+            "application/json": {
+              schema: {
+                oneOf: [
+                  { $ref: "#/components/schemas/PartyStatement" },
+                  { $ref: "#/components/schemas/PartyStatementPdf" },
+                ],
+              },
+            },
+          },
+        },
+        "400": { $ref: "#/components/responses/ValidationError" },
+        "404": { $ref: "#/components/responses/NotFound" },
+      },
+    },
+  },
+} as const;

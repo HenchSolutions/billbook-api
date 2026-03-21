@@ -1,6 +1,6 @@
 import { config } from "../config.js";
 import { swaggerComponents } from "./components.js";
-import { swaggerPaths } from "./paths.js";
+import { swaggerPaths } from "./paths/index.js";
 
 const swaggerDefinition = {
   openapi: "3.0.3",

@@ -9,6 +9,7 @@ export function requestIdMiddleware(req: Request, res: Response, next: NextFunct
   const incoming = req.get(HEADER)?.trim();
   const id = incoming && UUID_RE.test(incoming) ? incoming : randomUUID();
   req.requestId = id;
+  res.locals.requestId = id;
   res.setHeader("X-Request-Id", id);
   next();
 }
