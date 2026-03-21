@@ -1,0 +1,139 @@
+import { and, eq, inArray } from "drizzle-orm";
+import type { InferSelectModel } from "drizzle-orm";
+import { ApiError, ErrorCode } from "../../constants/index.js";
+import { db } from "../../db/client.js";
+import { invoiceItems, items } from "../../db/schema/index.js";
+import { moneyAdd, moneyIsZero, moneySubtract, toMoneyString } from "../../utils/money.js";
+import { businessRepository } from "../business/repository.js";
+import { partyRepository } from "../parties/repository.js";
+import { invoiceRepository } from "./repository.js";
+import { buildRateLabel } from "./tax.js";
+
+type InvoiceWithItems = NonNullable<
+  Awaited<ReturnType<typeof invoiceRepository.getInvoiceWithItems>>
+>;
+type InvoiceItemRow = InferSelectModel<typeof invoiceItems>;
+
+export async function buildInvoicePdfData(invoice: InvoiceWithItems, businessId: number) {
+  const business = await businessRepository.findById(businessId);
+  if (!business) {
+    throw new ApiError(404, "Business not found", { code: ErrorCode.NOT_FOUND });
+  }
+
+  const party = await partyRepository.findById(invoice.party_id);
+  if (!party || party.business_id !== businessId) {
+    throw new ApiError(404, "Party not found", { code: ErrorCode.NOT_FOUND });
+  }
+
+  const itemRows: InvoiceItemRow[] = invoice.items || [];
+  const itemIds: number[] = Array.from(new Set(itemRows.map((row) => row.item_id)));
+  const itemMasterRows: Array<{
+    id: number;
+    name: string;
+    hsnCode: string | null;
+    sacCode: string | null;
+  }> = itemIds.length
+    ? ((await db
+        .select({
+          id: items.id,
+          name: items.name,
+          hsnCode: items.hsn_code,
+          sacCode: items.sac_code,
+        })
+        .from(items)
+        .where(and(eq(items.business_id, businessId), inArray(items.id, itemIds)))) as Array<{
+        id: number;
+        name: string;
+        hsnCode: string | null;
+        sacCode: string | null;
+      }>)
+    : [];
+  const itemMap = new Map<number, { name: string; hsnCode: string | null; sacCode: string | null }>(
+    itemMasterRows.map((row) => [
+      row.id,
+      { name: row.name, hsnCode: row.hsnCode, sacCode: row.sacCode },
+    ])
+  );
+
+  const itemsForPdf = itemRows.map((row) => {
+    const cgst = toMoneyString(row.cgst_amount);
+    const sgst = toMoneyString(row.sgst_amount);
+    const igst = toMoneyString(row.igst_amount);
+    const taxAmount = moneyAdd(moneyAdd(cgst, sgst), igst);
+    const lineTotal = toMoneyString(row.line_total);
+    const taxableAmount = moneySubtract(lineTotal, taxAmount);
+    const master = itemMap.get(row.item_id);
+    const discountPercent = row.discount_percent ?? "0";
+    const discountAmount = toMoneyString(row.discount_amount ?? "0");
+    const batchLabel = row.stock_entry_id != null ? `Batch #${row.stock_entry_id}` : undefined;
+    return {
+      name: master?.name ?? `Item ${row.item_id}`,
+      batchLabel: batchLabel ?? null,
+      hsnCode: master?.hsnCode ?? null,
+      sacCode: master?.sacCode ?? null,
+      quantity: row.quantity,
+      unitPrice: row.unit_price,
+      discountPercent,
+      discountAmount,
+      taxableAmount,
+      taxAmount,
+      lineTotal,
+    };
+  });
+
+  const balanceDue = moneySubtract(
+    toMoneyString(invoice.total_amount),
+    toMoneyString(invoice.paid_amount)
+  );
+  const isPaid = moneyIsZero(balanceDue);
+
+  const cgstRateLabel = buildRateLabel(itemRows.map((i) => i.cgst_rate));
+  const sgstRateLabel = buildRateLabel(itemRows.map((i) => i.sgst_rate));
+  const igstRateLabel = buildRateLabel(itemRows.map((i) => i.igst_rate));
+  return {
+    invoiceNumber: invoice.invoice_number,
+    invoiceDate: invoice.invoice_date,
+    dueDate: invoice.due_date,
+    invoiceType: invoice.invoice_type ?? undefined,
+    roundOffAmount: invoice.round_off_amount ?? undefined,
+    business: {
+      name: business.name,
+      gstin: business.gstin,
+      email: business.email,
+      phone: business.phone,
+      street: business.street,
+      area: business.area,
+      city: business.city,
+      state: business.state,
+      pincode: business.pincode,
+      country: business.country,
+      signatureUrl: business.signature_url,
+      logoUrl: business.logo_url,
+    },
+    party: {
+      name: party.name,
+      gstin: party.gstin,
+      email: party.email,
+      phone: party.phone,
+      address: party.address,
+      city: party.city,
+      state: party.state,
+      postalCode: party.postal_code,
+    },
+    items: itemsForPdf,
+    subTotal: invoice.sub_total,
+    discountAmount: invoice.discount_amount,
+    discountPercent: invoice.discount_percent,
+    totalTax: invoice.total_tax,
+    taxSummary: {
+      cgst: { rate: cgstRateLabel, amount: toMoneyString(invoice.cgst_amount) },
+      sgst: { rate: sgstRateLabel, amount: toMoneyString(invoice.sgst_amount) },
+      igst: { rate: igstRateLabel, amount: toMoneyString(invoice.igst_amount) },
+    },
+    totalAmount: invoice.total_amount,
+    paidAmount: invoice.paid_amount,
+    balanceDue,
+    isPaid,
+    notes: invoice.notes,
+  };
+}

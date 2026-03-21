@@ -14,26 +14,18 @@ import {
   invoices,
   invoiceItems,
   items,
-  stockEntries,
   stockLedger,
 } from "../../db/schema/index.js";
-import {
-  ICreateInvoiceItem,
-  IInvoiceLineItem,
-  IInvoiceListFilters,
-  ITaxBreakdown,
-} from "../../interfaces/index.js";
+import { ICreateInvoiceItem, IInvoiceListFilters } from "../../interfaces/index.js";
 import { computeFinancialYear } from "../../utils/financial-year.js";
 import { renderInvoicePdf } from "../../utils/invoice-pdf.js";
 import {
   moneyAdd,
   moneySubtract,
-  moneyMultiply,
   moneyPercent,
   moneySum,
   moneyNegate,
   moneyCompare,
-  moneyIsZero,
   toMoneyString,
 } from "../../utils/money.js";
 import {
@@ -48,45 +40,14 @@ import { businessRepository } from "../business/repository.js";
 import { partyLedgerService } from "../parties/ledger.service.js";
 import { partyRepository } from "../parties/repository.js";
 import { subscriptionService } from "../subscription/service.js";
+import { buildLineItemsFromStockInput } from "./line-items.js";
+import { buildInvoicePdfData } from "./pdf-data.js";
 import { invoiceRepository } from "./repository.js";
+import { calculateInvoiceLineTax, sumInvoiceLineItemTax } from "./tax.js";
 
-type InvoiceWithItems = NonNullable<
-  Awaited<ReturnType<typeof invoiceRepository.getInvoiceWithItems>>
->;
 type InvoiceItemRow = InferSelectModel<typeof invoiceItems>;
 
-function buildRateLabel(values: Array<string | null | undefined>): string {
-  const rates = new Set<string>();
-  for (const v of values) {
-    const normalized = toMoneyString(v);
-    if (normalized !== "0.00") rates.add(normalized);
-  }
-  if (rates.size === 0) return "0%";
-  if (rates.size === 1) return `${Array.from(rates)[0]}%`;
-  return "Varies";
-}
-
 type StockItemRow = { id: number; name: string; type: string };
-type StockEntryWithItemRow = {
-  entryId: number;
-  itemId: number;
-  itemName: string;
-  itemType: string;
-  itemHsnCode: string | null;
-  itemSacCode: string | null;
-  itemIsTaxable: boolean | null;
-  itemCgstRate: string | null;
-  itemSgstRate: string | null;
-  itemIgstRate: string | null;
-  sellingPrice: string | null;
-};
-
-type ItemTaxSource = {
-  is_taxable: boolean | null;
-  cgst_rate: string | null;
-  sgst_rate: string | null;
-  igst_rate: string | null;
-};
 
 export class InvoiceService {
   private async getOwnedInvoice(invoiceId: number, businessId: number) {
@@ -96,294 +57,6 @@ export class InvoiceService {
     ]);
     if (!invoice) throw new ApiError(404, "Invoice not found", { code: ErrorCode.NOT_FOUND });
     return invoice;
-  }
-
-  /**
-   * Calculate tax based on business state, party state, and item tax rates
-   * GST Logic:
-   * - **IGST** only when **both** places of supply are known **and** states differ (true inter-state).
-   * - Otherwise **CGST + SGST** from the item (same state, missing party state, or unknown — avoids
-   *   mis-labelling combined % as IGST when CRM has no customer state).
-   * Inter-state: if `igst_rate` is unset/0, use CGST% + SGST% as effective IGST (item master pattern).
-   * Non-taxable items (`is_taxable === false`): no GST regardless of stored rates.
-   * WHY: All arithmetic uses money utility to avoid float precision loss.
-   */
-  private calculateTax(
-    lineAmount: string,
-    business: { state: string | null },
-    party: { state: string | null },
-    item: ItemTaxSource
-  ): ITaxBreakdown {
-    if (item.is_taxable === false) {
-      return {
-        cgstRate: "0",
-        sgstRate: "0",
-        igstRate: "0",
-        cgstAmount: "0.00",
-        sgstAmount: "0.00",
-        igstAmount: "0.00",
-      };
-    }
-
-    const businessState = business.state?.trim();
-    const partyState = party.state?.trim();
-    const isInterState = !!(businessState && partyState && businessState !== partyState);
-
-    if (!isInterState) {
-      const cgstRate = toMoneyString(item.cgst_rate);
-      const sgstRate = toMoneyString(item.sgst_rate);
-      return {
-        cgstRate,
-        sgstRate,
-        igstRate: "0",
-        cgstAmount: moneyPercent(lineAmount, cgstRate),
-        sgstAmount: moneyPercent(lineAmount, sgstRate),
-        igstAmount: "0.00",
-      };
-    } else {
-      let igstRate = toMoneyString(item.igst_rate);
-      if (moneyIsZero(igstRate)) {
-        igstRate = moneyAdd(toMoneyString(item.cgst_rate), toMoneyString(item.sgst_rate));
-      }
-      return {
-        cgstRate: "0",
-        sgstRate: "0",
-        igstRate,
-        cgstAmount: "0.00",
-        sgstAmount: "0.00",
-        igstAmount: moneyPercent(lineAmount, igstRate),
-      };
-    }
-  }
-
-  /** Sum CGST/SGST/IGST from built line items (create + full draft line replace). */
-  private sumLineItemTax(lineItems: IInvoiceLineItem[]) {
-    const totalCgst = moneySum(lineItems.map((li) => li.tax.cgstAmount));
-    const totalSgst = moneySum(lineItems.map((li) => li.tax.sgstAmount));
-    const totalIgst = moneySum(lineItems.map((li) => li.tax.igstAmount));
-    const totalTax = moneyAdd(moneyAdd(totalCgst, totalSgst), totalIgst);
-    return { totalCgst, totalSgst, totalIgst, totalTax };
-  }
-
-  /**
-   * Resolve stock entries and build tax-aware line items (create + draft update).
-   */
-  private async buildLineItemsFromStockInput(
-    businessId: number,
-    business: { state: string | null },
-    party: { state: string | null },
-    invoiceItemsInput: ICreateInvoiceItem[]
-  ): Promise<IInvoiceLineItem[]> {
-    const stockEntryIds = [...new Set(invoiceItemsInput.map((i) => i.stockEntryId))];
-    const stockEntryRows: StockEntryWithItemRow[] = stockEntryIds.length
-      ? ((await db
-          .select({
-            entryId: stockEntries.id,
-            itemId: items.id,
-            itemName: items.name,
-            itemType: items.type,
-            itemHsnCode: items.hsn_code,
-            itemSacCode: items.sac_code,
-            itemIsTaxable: items.is_taxable,
-            itemCgstRate: items.cgst_rate,
-            itemSgstRate: items.sgst_rate,
-            itemIgstRate: items.igst_rate,
-            sellingPrice: stockEntries.selling_price,
-          })
-          .from(stockEntries)
-          .innerJoin(items, eq(items.id, stockEntries.item_id))
-          .where(
-            and(
-              eq(stockEntries.business_id, businessId),
-              eq(items.business_id, businessId),
-              eq(items.is_active, true),
-              inArray(stockEntries.id, stockEntryIds)
-            )
-          )) as StockEntryWithItemRow[])
-      : [];
-    const stockEntryMap = new Map(stockEntryRows.map((r) => [r.entryId, r]));
-    for (const id of stockEntryIds) {
-      if (!stockEntryMap.has(id)) {
-        throw new ApiError(404, `Stock entry ${id} not found`, { code: ErrorCode.NOT_FOUND });
-      }
-    }
-
-    const lineItems: IInvoiceLineItem[] = [];
-    for (const item of invoiceItemsInput) {
-      const stockEntry = stockEntryMap.get(item.stockEntryId);
-      const master = stockEntry
-        ? {
-            id: stockEntry.itemId,
-            name: stockEntry.itemName,
-            type: stockEntry.itemType,
-            hsn_code: stockEntry.itemHsnCode,
-            sac_code: stockEntry.itemSacCode,
-            is_taxable: stockEntry.itemIsTaxable,
-            cgst_rate: stockEntry.itemCgstRate,
-            sgst_rate: stockEntry.itemSgstRate,
-            igst_rate: stockEntry.itemIgstRate,
-          }
-        : null;
-      if (!master) {
-        throw new ApiError(404, `Stock entry ${item.stockEntryId} not found`, {
-          code: ErrorCode.NOT_FOUND,
-        });
-      }
-
-      const lineUnitPrice = item.unitPrice ?? stockEntry?.sellingPrice ?? "0.00";
-
-      const itemDiscountPct = item.discountPercent ?? "0";
-      const grossAmount = moneyMultiply(lineUnitPrice, item.quantity);
-      const discountFraction = moneySubtract("100.00", toMoneyString(itemDiscountPct));
-      const lineTotal = moneyPercent(grossAmount, discountFraction);
-      const itemDiscountAmount = moneySubtract(grossAmount, lineTotal);
-
-      const tax = this.calculateTax(lineTotal, business, party, master);
-
-      lineItems.push({
-        item: {
-          id: master.id,
-          name: master.name,
-          hsn_code: master.hsn_code,
-          sac_code: master.sac_code,
-        },
-        stockEntryId: item.stockEntryId,
-        quantity: item.quantity,
-        unitPrice: lineUnitPrice,
-        discountPercent: itemDiscountPct,
-        discountAmount: itemDiscountAmount,
-        lineTotal,
-        tax,
-      });
-    }
-    return lineItems;
-  }
-
-  private async buildInvoicePdfData(invoice: InvoiceWithItems, businessId: number) {
-    const business = await businessRepository.findById(businessId);
-    if (!business) {
-      throw new ApiError(404, "Business not found", { code: ErrorCode.NOT_FOUND });
-    }
-
-    const party = await partyRepository.findById(invoice.party_id);
-    if (!party || party.business_id !== businessId) {
-      throw new ApiError(404, "Party not found", { code: ErrorCode.NOT_FOUND });
-    }
-
-    const itemRows: InvoiceItemRow[] = invoice.items || [];
-    const itemIds: number[] = Array.from(new Set(itemRows.map((row) => row.item_id)));
-    const itemMasterRows: Array<{
-      id: number;
-      name: string;
-      hsnCode: string | null;
-      sacCode: string | null;
-    }> = itemIds.length
-      ? ((await db
-          .select({
-            id: items.id,
-            name: items.name,
-            hsnCode: items.hsn_code,
-            sacCode: items.sac_code,
-          })
-          .from(items)
-          .where(and(eq(items.business_id, businessId), inArray(items.id, itemIds)))) as Array<{
-          id: number;
-          name: string;
-          hsnCode: string | null;
-          sacCode: string | null;
-        }>)
-      : [];
-    const itemMap = new Map<
-      number,
-      { name: string; hsnCode: string | null; sacCode: string | null }
-    >(
-      itemMasterRows.map((row) => [
-        row.id,
-        { name: row.name, hsnCode: row.hsnCode, sacCode: row.sacCode },
-      ])
-    );
-
-    const itemsForPdf = itemRows.map((row) => {
-      const cgst = toMoneyString(row.cgst_amount);
-      const sgst = toMoneyString(row.sgst_amount);
-      const igst = toMoneyString(row.igst_amount);
-      const taxAmount = moneyAdd(moneyAdd(cgst, sgst), igst);
-      const lineTotal = toMoneyString(row.line_total);
-      const taxableAmount = moneySubtract(lineTotal, taxAmount);
-      const master = itemMap.get(row.item_id);
-      const discountPercent = row.discount_percent ?? "0";
-      const discountAmount = toMoneyString(row.discount_amount ?? "0");
-      const batchLabel = row.stock_entry_id != null ? `Batch #${row.stock_entry_id}` : undefined;
-      return {
-        name: master?.name ?? `Item ${row.item_id}`,
-        batchLabel: batchLabel ?? null,
-        hsnCode: master?.hsnCode ?? null,
-        sacCode: master?.sacCode ?? null,
-        quantity: row.quantity,
-        unitPrice: row.unit_price,
-        discountPercent,
-        discountAmount,
-        taxableAmount,
-        taxAmount,
-        lineTotal,
-      };
-    });
-
-    const balanceDue = moneySubtract(
-      toMoneyString(invoice.total_amount),
-      toMoneyString(invoice.paid_amount)
-    );
-    const isPaid = moneyIsZero(balanceDue);
-
-    const cgstRateLabel = buildRateLabel(itemRows.map((i) => i.cgst_rate));
-    const sgstRateLabel = buildRateLabel(itemRows.map((i) => i.sgst_rate));
-    const igstRateLabel = buildRateLabel(itemRows.map((i) => i.igst_rate));
-    return {
-      invoiceNumber: invoice.invoice_number,
-      invoiceDate: invoice.invoice_date,
-      dueDate: invoice.due_date,
-      invoiceType: invoice.invoice_type ?? undefined,
-      roundOffAmount: invoice.round_off_amount ?? undefined,
-      business: {
-        name: business.name,
-        gstin: business.gstin,
-        email: business.email,
-        phone: business.phone,
-        street: business.street,
-        area: business.area,
-        city: business.city,
-        state: business.state,
-        pincode: business.pincode,
-        country: business.country,
-        signatureUrl: business.signature_url,
-        logoUrl: business.logo_url,
-      },
-      party: {
-        name: party.name,
-        gstin: party.gstin,
-        email: party.email,
-        phone: party.phone,
-        address: party.address,
-        city: party.city,
-        state: party.state,
-        postalCode: party.postal_code,
-      },
-      items: itemsForPdf,
-      subTotal: invoice.sub_total,
-      discountAmount: invoice.discount_amount,
-      discountPercent: invoice.discount_percent,
-      totalTax: invoice.total_tax,
-      taxSummary: {
-        cgst: { rate: cgstRateLabel, amount: toMoneyString(invoice.cgst_amount) },
-        sgst: { rate: sgstRateLabel, amount: toMoneyString(invoice.sgst_amount) },
-        igst: { rate: igstRateLabel, amount: toMoneyString(invoice.igst_amount) },
-      },
-      totalAmount: invoice.total_amount,
-      paidAmount: invoice.paid_amount,
-      balanceDue,
-      isPaid,
-      notes: invoice.notes,
-    };
   }
 
   async createInvoice(
@@ -491,7 +164,7 @@ export class InvoiceService {
       }
     }
 
-    const lineItems = await this.buildLineItemsFromStockInput(
+    const lineItems = await buildLineItemsFromStockInput(
       businessId,
       business,
       party,
@@ -506,7 +179,7 @@ export class InvoiceService {
     const afterPercentDiscount = moneySubtract(subTotal, moneyPercent(subTotal, invDiscountPct));
     const finalSubTotal = moneySubtract(afterPercentDiscount, invDiscountAmt);
 
-    const { totalCgst, totalSgst, totalIgst, totalTax } = this.sumLineItemTax(lineItems);
+    const { totalCgst, totalSgst, totalIgst, totalTax } = sumInvoiceLineItemTax(lineItems);
     const appliedRoundOff = roundOffAmount ?? "0";
 
     const totalAmount = moneyAdd(moneyAdd(finalSubTotal, totalTax), appliedRoundOff);
@@ -669,7 +342,7 @@ export class InvoiceService {
       }
     }
 
-    const pdfData = await this.buildInvoicePdfData(invoice, businessId);
+    const pdfData = await buildInvoicePdfData(invoice, businessId);
     const pdfBytes = await renderInvoicePdf(pdfData);
 
     const storedPath = await uploadFile(storagePath, Buffer.from(pdfBytes), "application/pdf");
@@ -754,7 +427,7 @@ export class InvoiceService {
         throw new ApiError(404, "Business not found", { code: ErrorCode.NOT_FOUND });
       }
 
-      const lineItems = await this.buildLineItemsFromStockInput(
+      const lineItems = await buildLineItemsFromStockInput(
         businessId,
         business,
         party,
@@ -781,7 +454,7 @@ export class InvoiceService {
       );
       const finalSubTotal = moneySubtract(afterPercentDiscount, invDiscountAmt);
 
-      const { totalCgst, totalSgst, totalIgst, totalTax } = this.sumLineItemTax(lineItems);
+      const { totalCgst, totalSgst, totalIgst, totalTax } = sumInvoiceLineItemTax(lineItems);
       const totalAmount = moneyAdd(moneyAdd(finalSubTotal, totalTax), appliedRoundOff);
 
       const updatePayload: Record<string, unknown> = {
@@ -925,7 +598,7 @@ export class InvoiceService {
             for (const line of invoiceDetail.items) {
               const itemMaster = itemMap.get(line.item_id);
               if (!itemMaster) continue;
-              const tax = this.calculateTax(
+              const tax = calculateInvoiceLineTax(
                 toMoneyString(line.line_total),
                 { state: business.state },
                 { state: party.state },

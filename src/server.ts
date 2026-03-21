@@ -6,7 +6,7 @@ const startServer = async () => {
   validateConfig();
 
   const app = createApp();
-  const PORT = config.port || 3000;
+  const PORT = config.port || 8000;
 
   // Verify database connection
   try {
