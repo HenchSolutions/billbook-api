@@ -118,4 +118,6 @@ export const NextInvoiceNumberQuerySchema = z.object({
     .datetime()
     .or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/))
     .optional(),
+  /** Which document type to preview (uses that type's prefix/sequence from business settings). */
+  invoiceType: InvoiceTypeSchema.optional(),
 });

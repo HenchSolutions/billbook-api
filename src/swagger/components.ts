@@ -362,14 +362,32 @@ export const swaggerComponents = {
     BusinessSettings: {
       type: "object" as const,
       description:
-        "Effective values used for new invoices, receipts, outbound payments. Prefixes default INV/REC/PAY when unset in DB.",
+        "Effective values for document numbering. Invoice types each have their own prefix and FY start sequence; sale invoice uses invoicePrefix. Receipts/payments use receipt/payment fields.",
       properties: {
-        invoicePrefix: { type: "string" as const, example: "INV" },
+        invoicePrefix: {
+          type: "string" as const,
+          example: "INV",
+          description: "SALE_INVOICE",
+        },
         invoiceSequenceStart: {
           type: "integer" as const,
           minimum: 1,
-          description: "Baseline for first number in a new FY (e.g. 1 → INV-000001)",
+          description: "Baseline for first SALE_INVOICE number in a new FY (e.g. 1 → INV-000001)",
         },
+        saleReturnPrefix: { type: "string" as const, example: "SR", description: "SALE_RETURN" },
+        saleReturnSequenceStart: { type: "integer" as const, minimum: 1 },
+        purchaseInvoicePrefix: {
+          type: "string" as const,
+          example: "PINV",
+          description: "PURCHASE_INVOICE",
+        },
+        purchaseInvoiceSequenceStart: { type: "integer" as const, minimum: 1 },
+        purchaseReturnPrefix: {
+          type: "string" as const,
+          example: "PRT",
+          description: "PURCHASE_RETURN",
+        },
+        purchaseReturnSequenceStart: { type: "integer" as const, minimum: 1 },
         receiptPrefix: { type: "string" as const, example: "REC" },
         receiptSequenceStart: { type: "integer" as const, minimum: 1 },
         paymentPrefix: { type: "string" as const, example: "PAY" },
@@ -404,6 +422,27 @@ export const swaggerComponents = {
       properties: {
         invoicePrefix: { type: "string" as const, maxLength: 20, nullable: true },
         invoiceSequenceStart: {
+          type: "integer" as const,
+          minimum: 1,
+          maximum: 999999,
+          nullable: true,
+        },
+        saleReturnPrefix: { type: "string" as const, maxLength: 20, nullable: true },
+        saleReturnSequenceStart: {
+          type: "integer" as const,
+          minimum: 1,
+          maximum: 999999,
+          nullable: true,
+        },
+        purchaseInvoicePrefix: { type: "string" as const, maxLength: 20, nullable: true },
+        purchaseInvoiceSequenceStart: {
+          type: "integer" as const,
+          minimum: 1,
+          maximum: 999999,
+          nullable: true,
+        },
+        purchaseReturnPrefix: { type: "string" as const, maxLength: 20, nullable: true },
+        purchaseReturnSequenceStart: {
           type: "integer" as const,
           minimum: 1,
           maximum: 999999,

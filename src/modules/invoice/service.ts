@@ -18,6 +18,7 @@ import {
 } from "../../db/schema/index.js";
 import { ICreateInvoiceItem, IInvoiceListFilters } from "../../interfaces/index.js";
 import { computeFinancialYear } from "../../utils/financial-year.js";
+import { resolveInvoiceNumberingFromSettings } from "../../utils/invoice-numbering.js";
 import { renderInvoicePdf } from "../../utils/invoice-pdf.js";
 import {
   moneyAdd,
@@ -146,11 +147,11 @@ export class InvoiceService {
     const fyStartMonth = settings?.financial_year_start_month ?? business.financial_year_start;
     const financialYear = computeFinancialYear(new Date(invoiceDate), fyStartMonth);
 
-    const prefix = (settings?.invoice_prefix ?? "INV").trim() || "INV";
-    const sequenceStart = settings?.invoice_sequence_start ?? 1;
+    const { prefix, sequenceStart } = resolveInvoiceNumberingFromSettings(settings, invoiceType);
     const invoiceNumber = await invoiceRepository.getNextInvoiceNumber(businessId, financialYear, {
       prefix,
       sequenceStart,
+      invoiceType,
     });
 
     // Default due date (opt-in): only when default_due_days is set.
@@ -285,7 +286,7 @@ export class InvoiceService {
    */
   async previewNextInvoiceNumber(
     businessId: number,
-    opts: { financialYear?: string; invoiceDate?: string }
+    opts: { financialYear?: string; invoiceDate?: string; invoiceType?: InvoiceType }
   ) {
     const business = await businessRepository.findById(businessId);
     if (!business) {
@@ -311,14 +312,15 @@ export class InvoiceService {
       financialYear = computeFinancialYear(d, fyStartMonth);
     }
 
-    const prefix = (settings?.invoice_prefix ?? "INV").trim() || "INV";
-    const sequenceStart = settings?.invoice_sequence_start ?? 1;
+    const invoiceType = opts.invoiceType ?? INVOICE_TYPE_SALE_INVOICE;
+    const { prefix, sequenceStart } = resolveInvoiceNumberingFromSettings(settings, invoiceType);
     const nextNumber = await invoiceRepository.getNextInvoiceNumber(businessId, financialYear, {
       prefix,
       sequenceStart,
+      invoiceType,
     });
 
-    return { nextNumber, financialYear };
+    return { nextNumber, financialYear, invoiceType };
   }
 
   async getInvoicePdfMetadata(invoiceId: number, businessId: number) {

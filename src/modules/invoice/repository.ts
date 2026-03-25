@@ -137,28 +137,33 @@ export class InvoiceRepository extends BaseRepository<typeof invoices> {
   }
 
   /**
-   * Generate the next invoice number scoped by (business, financial_year).
-   * Numbers reset at FY rollover: INV-000001, INV-000002, etc.
-   * The unique constraint on (business_id, financial_year, invoice_number)
-   * prevents collisions even under concurrent inserts.
+   * Generate the next invoice number scoped by (business, financial_year, invoice_type).
+   * Each type has its own prefix/sequence from business settings; max suffix is taken across
+   * all rows for that type in the FY (including soft-deleted), so numbers are not reused.
    */
   async getNextInvoiceNumber(
     businessId: number,
     financialYear: string,
-    opts?: { prefix?: string; sequenceStart?: number }
+    opts: { prefix: string; sequenceStart: number; invoiceType: string }
   ): Promise<string> {
     const result = await db
       .select({
-        maxNumber: sql`CAST(SUBSTRING(${invoices.invoice_number}, '[0-9]+$') AS INTEGER)`,
+        maxNumber: sql<number | null>`MAX(
+          (regexp_match(${invoices.invoice_number}, '([0-9]+)$'))[1]::integer
+        )`,
       })
       .from(invoices)
-      .where(and(eq(invoices.business_id, businessId), eq(invoices.financial_year, financialYear)))
-      .orderBy(desc(invoices.id))
-      .limit(1);
+      .where(
+        and(
+          eq(invoices.business_id, businessId),
+          eq(invoices.financial_year, financialYear),
+          eq(invoices.invoice_type, opts.invoiceType)
+        )
+      );
 
-    const prefix = normalizeDocumentPrefix(opts?.prefix, "INV");
-    const sequenceStart = Math.max(1, Number(opts?.sequenceStart ?? 1) || 1);
-    const maxNumber = result[0]?.maxNumber as number | null | undefined;
+    const prefix = normalizeDocumentPrefix(opts.prefix, "INV");
+    const sequenceStart = Math.max(1, Number(opts.sequenceStart ?? 1) || 1);
+    const maxNumber = result[0]?.maxNumber ?? null;
     return formatNextSequencedNumber(prefix, maxNumber, sequenceStart);
   }
 

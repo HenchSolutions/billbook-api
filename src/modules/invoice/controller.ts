@@ -51,10 +51,15 @@ export class InvoiceController {
     const result = await invoiceService.previewNextInvoiceNumber(getBusinessId(req), {
       financialYear: validated.financialYear,
       invoiceDate: validated.invoiceDate,
+      invoiceType: validated.invoiceType,
     });
     return ResponseHelper.success(
       res,
-      { nextNumber: result.nextNumber, financialYear: result.financialYear },
+      {
+        nextNumber: result.nextNumber,
+        financialYear: result.financialYear,
+        invoiceType: result.invoiceType,
+      },
       "Next invoice number"
     );
   }

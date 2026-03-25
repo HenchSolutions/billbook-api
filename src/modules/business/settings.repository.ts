@@ -15,6 +15,12 @@ export async function seedDefaultBusinessSettings(
     business_id: businessId,
     invoice_prefix: "INV",
     invoice_sequence_start: 1,
+    sale_return_prefix: "SR",
+    sale_return_sequence_start: 1,
+    purchase_invoice_prefix: "PINV",
+    purchase_invoice_sequence_start: 1,
+    purchase_return_prefix: "PRT",
+    purchase_return_sequence_start: 1,
     receipt_prefix: "REC",
     receipt_sequence_start: 1,
     payment_prefix: "PAY",
@@ -30,6 +36,12 @@ export type BusinessSettingsPatch = Partial<{
   default_due_days: number | null;
   invoice_prefix: string | null;
   invoice_sequence_start: number | null;
+  sale_return_prefix: string | null;
+  sale_return_sequence_start: number | null;
+  purchase_invoice_prefix: string | null;
+  purchase_invoice_sequence_start: number | null;
+  purchase_return_prefix: string | null;
+  purchase_return_sequence_start: number | null;
   receipt_prefix: string | null;
   receipt_sequence_start: number | null;
   payment_prefix: string | null;
@@ -64,6 +76,12 @@ export async function upsertBusinessSettingsPatch(
       default_due_days: patch.default_due_days ?? null,
       invoice_prefix: patch.invoice_prefix ?? null,
       invoice_sequence_start: patch.invoice_sequence_start ?? null,
+      sale_return_prefix: patch.sale_return_prefix ?? null,
+      sale_return_sequence_start: patch.sale_return_sequence_start ?? null,
+      purchase_invoice_prefix: patch.purchase_invoice_prefix ?? null,
+      purchase_invoice_sequence_start: patch.purchase_invoice_sequence_start ?? null,
+      purchase_return_prefix: patch.purchase_return_prefix ?? null,
+      purchase_return_sequence_start: patch.purchase_return_sequence_start ?? null,
       receipt_prefix: patch.receipt_prefix ?? null,
       receipt_sequence_start: patch.receipt_sequence_start ?? null,
       payment_prefix: patch.payment_prefix ?? null,

@@ -9,8 +9,15 @@ export const businessSettings = pgTable(
       .primaryKey()
       .references(() => businesses.id, { onDelete: "cascade" }),
     default_due_days: integer("default_due_days"),
+    /** Prefix for SALE_INVOICE (default INV). */
     invoice_prefix: varchar("invoice_prefix", { length: 20 }),
     invoice_sequence_start: integer("invoice_sequence_start"),
+    sale_return_prefix: varchar("sale_return_prefix", { length: 20 }),
+    sale_return_sequence_start: integer("sale_return_sequence_start"),
+    purchase_invoice_prefix: varchar("purchase_invoice_prefix", { length: 20 }),
+    purchase_invoice_sequence_start: integer("purchase_invoice_sequence_start"),
+    purchase_return_prefix: varchar("purchase_return_prefix", { length: 20 }),
+    purchase_return_sequence_start: integer("purchase_return_sequence_start"),
     receipt_prefix: varchar("receipt_prefix", { length: 20 }),
     receipt_sequence_start: integer("receipt_sequence_start"),
     payment_prefix: varchar("payment_prefix", { length: 20 }),

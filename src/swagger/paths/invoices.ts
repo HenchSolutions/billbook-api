@@ -97,7 +97,7 @@ export const swaggerPathsInvoices = {
     get: {
       summary: "Preview next invoice number (FY-scoped)",
       description:
-        "Returns the next invoice number for the current or given financial year, using business prefix and sequence settings. Same numbering as when creating a draft.",
+        "Returns the next document number for the current or given financial year, using the prefix and sequence for the requested invoice type in business settings. Same numbering as when creating a draft of that type.",
       tags: ["Invoices"],
       security: [{ BearerAuth: [] }],
       parameters: [
@@ -112,6 +112,16 @@ export const swaggerPathsInvoices = {
           in: "query" as const,
           schema: { type: "string" as const },
           description: "ISO datetime or YYYY-MM-DD; used when financialYear is omitted.",
+        },
+        {
+          name: "invoiceType",
+          in: "query" as const,
+          schema: {
+            type: "string" as const,
+            enum: ["SALE_INVOICE", "SALE_RETURN", "PURCHASE_INVOICE", "PURCHASE_RETURN"],
+            default: "SALE_INVOICE",
+          },
+          description: "Which document type to preview (defaults to SALE_INVOICE).",
         },
       ],
       responses: {
@@ -128,6 +138,15 @@ export const swaggerPathsInvoices = {
                     properties: {
                       nextNumber: { type: "string" as const, example: "INV-000003" },
                       financialYear: { type: "string" as const, example: "2025-2026" },
+                      invoiceType: {
+                        type: "string" as const,
+                        enum: [
+                          "SALE_INVOICE",
+                          "SALE_RETURN",
+                          "PURCHASE_INVOICE",
+                          "PURCHASE_RETURN",
+                        ],
+                      },
                     },
                   },
                   message: { type: "string" as const },
@@ -155,6 +174,14 @@ export const swaggerPathsInvoices = {
           in: "query" as const,
           schema: { type: "string" as const },
         },
+        {
+          name: "invoiceType",
+          in: "query" as const,
+          schema: {
+            type: "string" as const,
+            enum: ["SALE_INVOICE", "SALE_RETURN", "PURCHASE_INVOICE", "PURCHASE_RETURN"],
+          },
+        },
       ],
       responses: {
         "200": {
@@ -170,6 +197,15 @@ export const swaggerPathsInvoices = {
                     properties: {
                       nextNumber: { type: "string" as const },
                       financialYear: { type: "string" as const },
+                      invoiceType: {
+                        type: "string" as const,
+                        enum: [
+                          "SALE_INVOICE",
+                          "SALE_RETURN",
+                          "PURCHASE_INVOICE",
+                          "PURCHASE_RETURN",
+                        ],
+                      },
                     },
                   },
                 },

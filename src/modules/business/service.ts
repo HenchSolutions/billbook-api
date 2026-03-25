@@ -19,8 +19,15 @@ function normalizeSettingsPrefix(v: string | null | undefined): string | null {
 }
 
 export type BusinessSettingsResponseDto = {
+  /** SALE_INVOICE */
   invoicePrefix: string;
   invoiceSequenceStart: number;
+  saleReturnPrefix: string;
+  saleReturnSequenceStart: number;
+  purchaseInvoicePrefix: string;
+  purchaseInvoiceSequenceStart: number;
+  purchaseReturnPrefix: string;
+  purchaseReturnSequenceStart: number;
   receiptPrefix: string;
   receiptSequenceStart: number;
   paymentPrefix: string;
@@ -209,6 +216,12 @@ export class BusinessService {
     return {
       invoicePrefix: (row?.invoice_prefix ?? "INV").trim() || "INV",
       invoiceSequenceStart: row?.invoice_sequence_start ?? 1,
+      saleReturnPrefix: (row?.sale_return_prefix ?? "SR").trim() || "SR",
+      saleReturnSequenceStart: row?.sale_return_sequence_start ?? 1,
+      purchaseInvoicePrefix: (row?.purchase_invoice_prefix ?? "PINV").trim() || "PINV",
+      purchaseInvoiceSequenceStart: row?.purchase_invoice_sequence_start ?? 1,
+      purchaseReturnPrefix: (row?.purchase_return_prefix ?? "PRT").trim() || "PRT",
+      purchaseReturnSequenceStart: row?.purchase_return_sequence_start ?? 1,
       receiptPrefix: (row?.receipt_prefix ?? "REC").trim() || "REC",
       receiptSequenceStart: row?.receipt_sequence_start ?? 1,
       paymentPrefix: (row?.payment_prefix ?? "PAY").trim() || "PAY",
@@ -239,6 +252,24 @@ export class BusinessService {
     }
     if (input.invoiceSequenceStart !== undefined) {
       patch.invoice_sequence_start = input.invoiceSequenceStart;
+    }
+    if (input.saleReturnPrefix !== undefined) {
+      patch.sale_return_prefix = normalizeSettingsPrefix(input.saleReturnPrefix);
+    }
+    if (input.saleReturnSequenceStart !== undefined) {
+      patch.sale_return_sequence_start = input.saleReturnSequenceStart;
+    }
+    if (input.purchaseInvoicePrefix !== undefined) {
+      patch.purchase_invoice_prefix = normalizeSettingsPrefix(input.purchaseInvoicePrefix);
+    }
+    if (input.purchaseInvoiceSequenceStart !== undefined) {
+      patch.purchase_invoice_sequence_start = input.purchaseInvoiceSequenceStart;
+    }
+    if (input.purchaseReturnPrefix !== undefined) {
+      patch.purchase_return_prefix = normalizeSettingsPrefix(input.purchaseReturnPrefix);
+    }
+    if (input.purchaseReturnSequenceStart !== undefined) {
+      patch.purchase_return_sequence_start = input.purchaseReturnSequenceStart;
     }
     if (input.receiptPrefix !== undefined) {
       patch.receipt_prefix = normalizeSettingsPrefix(input.receiptPrefix);

@@ -8,6 +8,12 @@ export const UpdateBusinessSettingsSchema = z
   .object({
     invoicePrefix: prefixField,
     invoiceSequenceStart: seqField,
+    saleReturnPrefix: prefixField,
+    saleReturnSequenceStart: seqField,
+    purchaseInvoicePrefix: prefixField,
+    purchaseInvoiceSequenceStart: seqField,
+    purchaseReturnPrefix: prefixField,
+    purchaseReturnSequenceStart: seqField,
     receiptPrefix: prefixField,
     receiptSequenceStart: seqField,
     paymentPrefix: prefixField,
