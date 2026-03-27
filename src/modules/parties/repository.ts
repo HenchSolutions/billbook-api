@@ -6,6 +6,7 @@ import { likePattern } from "../../utils/search.js";
 
 const PARTY_CODE_PREFIX = "P-";
 const PARTY_CODE_PAD = 5;
+const PARTY_CODE_LOCK_NAMESPACE = 5001;
 
 export class PartyRepository extends BaseRepository<typeof parties> {
   constructor() {
@@ -19,9 +20,15 @@ export class PartyRepository extends BaseRepository<typeof parties> {
   /** Get next party code for business (e.g. P-00001). */
   async getNextPartyCode(businessId: number, tx?: DrizzleTx): Promise<string> {
     const executor = tx ?? db;
+    if (tx) {
+      // Serialize code allocation per business within current transaction.
+      await executor.execute(
+        sql`SELECT pg_advisory_xact_lock(${PARTY_CODE_LOCK_NAMESPACE}, ${businessId})`
+      );
+    }
     const rows = await executor
       .select({
-        maxNum: sql<string>`MAX(CAST(SUBSTRING(${parties.party_code} FROM ${PARTY_CODE_PREFIX.length + 1}) AS INTEGER))`,
+        maxNum: sql<string>`MAX(COALESCE(NULLIF(regexp_replace(${parties.party_code}, '\\D', '', 'g'), ''), '0')::INTEGER)`,
       })
       .from(parties)
       .where(eq(parties.business_id, businessId));
