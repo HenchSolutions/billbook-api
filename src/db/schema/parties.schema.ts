@@ -56,10 +56,48 @@ export const parties = pgTable(
   })
 );
 
+/**
+ * Alternate delivery / consignee locations for a party (multiple addresses/contacts per customer).
+ */
+export const partyConsignees = pgTable(
+  "party_consignees",
+  {
+    id: serial("id").primaryKey(),
+    party_id: integer("party_id")
+      .notNull()
+      .references(() => parties.id, { onDelete: "cascade" }),
+    /** Optional tag e.g. "Home", "Office", "Warehouse". */
+    label: varchar("label", { length: 100 }),
+    /** Person receiving delivery at this location. */
+    consignee_name: varchar("consignee_name", { length: 255 }).notNull(),
+    phone: varchar("phone", { length: 20 }),
+    email: varchar("email", { length: 255 }),
+    address: text("address").notNull(),
+    city: varchar("city", { length: 100 }),
+    state: varchar("state", { length: 100 }),
+    postal_code: varchar("postal_code", { length: 10 }),
+    is_default: boolean("is_default").default(false).notNull(),
+    sort_order: integer("sort_order").default(0).notNull(),
+    created_at: timestamp("created_at").defaultNow().notNull(),
+    updated_at: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => ({
+    partyIdx: index("idx_party_consignees_party_id").on(table.party_id),
+  })
+);
+
 export const partiesRelations = relations(parties, ({ many, one }) => ({
   invoices: many(invoices),
+  consignees: many(partyConsignees),
   business: one(businesses, {
     fields: [parties.business_id],
     references: [businesses.id],
+  }),
+}));
+
+export const partyConsigneesRelations = relations(partyConsignees, ({ one }) => ({
+  party: one(parties, {
+    fields: [partyConsignees.party_id],
+    references: [parties.id],
   }),
 }));

@@ -27,6 +27,7 @@ export class InvoiceController {
     const invoice = await invoiceService.createInvoice(
       getBusinessId(req),
       validated.partyId,
+      validated.consigneeId ?? null,
       validated.invoiceType,
       validated.invoiceDate,
       validated.dueDate,

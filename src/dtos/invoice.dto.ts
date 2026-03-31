@@ -77,10 +77,22 @@ export interface InvoiceResponseDto {
   financialYear: string | null;
   invoiceType: string;
   partyId: number;
+  partyConsigneeId: number | null;
   partyName: string | null;
+  /** Helps frontend label customer/vendor based on invoice type. */
+  partyRoleLabel: "Customer" | "Vendor";
+  /** Helps frontend label address section based on invoice type. */
+  addressRoleLabel: "Delivery Address" | "Vendor Address";
   partyType: string | null;
   partyPhone: string | null;
   partyGstin: string | null;
+  consigneeName: string | null;
+  consigneePhone: string | null;
+  consigneeEmail: string | null;
+  consigneeAddress: string | null;
+  consigneeCity: string | null;
+  consigneeState: string | null;
+  consigneePostalCode: string | null;
   invoiceDate: Date;
   dueDate: Date | null;
   status: string;
@@ -183,6 +195,7 @@ export function toInvoiceResponseDto(invoice: InvoiceRowWithParty): InvoiceRespo
       ? Math.max(0, Math.floor((today.getTime() - dueDate.getTime()) / (24 * 60 * 60 * 1000)))
       : 0;
 
+  const isSale = invoice.invoice_type.startsWith("SALE");
   return {
     id: invoice.id,
     businessId: invoice.business_id,
@@ -190,10 +203,20 @@ export function toInvoiceResponseDto(invoice: InvoiceRowWithParty): InvoiceRespo
     financialYear: invoice.financial_year,
     invoiceType: invoice.invoice_type,
     partyId: invoice.party_id,
+    partyConsigneeId: invoice.party_consignee_id,
     partyName: invoice.party?.name ?? null,
+    partyRoleLabel: isSale ? "Customer" : "Vendor",
+    addressRoleLabel: isSale ? "Delivery Address" : "Vendor Address",
     partyType: invoice.party?.type ?? null,
     partyPhone: invoice.party?.phone ?? null,
     partyGstin: invoice.party?.gstin ?? null,
+    consigneeName: invoice.consignee_name ?? null,
+    consigneePhone: invoice.consignee_phone ?? null,
+    consigneeEmail: invoice.consignee_email ?? null,
+    consigneeAddress: invoice.consignee_address ?? null,
+    consigneeCity: invoice.consignee_city ?? null,
+    consigneeState: invoice.consignee_state ?? null,
+    consigneePostalCode: invoice.consignee_postal_code ?? null,
     invoiceDate: invoice.invoice_date,
     dueDate: invoice.due_date,
     status: invoice.status,

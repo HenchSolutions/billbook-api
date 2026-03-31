@@ -1,5 +1,5 @@
 import { Request, Response } from "express";
-import { toPartyResponseDto } from "../../dtos/index.js";
+import { toPartyConsigneeResponseDto, toPartyResponseDto } from "../../dtos/index.js";
 import { moneyAdd, moneySubtract, toMoneyString } from "../../utils/money.js";
 import { renderPartyStatementPdf } from "../../utils/party-statement-pdf.js";
 import { getClientIp } from "../../utils/request-context.js";
@@ -9,6 +9,7 @@ import { parsePathId } from "../../utils/route-params.js";
 import { getSignedUrl, uploadFile } from "../../utils/storage.js";
 import {
   ListPartiesQuerySchema,
+  PartyConsigneeSchema,
   PartySchema,
   PartyStatementQuerySchema,
   RecordPaymentSchema,
@@ -34,8 +35,14 @@ export class PartyController {
 
   async getParty(req: Request, res: Response) {
     const { partyId } = req.params;
-    const party = await partyService.getParty(parsePathId(partyId, "partyId"), getBusinessId(req));
-    return ResponseHelper.success(res, toPartyResponseDto(party), "Party retrieved successfully");
+    const id = parsePathId(partyId, "partyId");
+    const party = await partyService.getParty(id, getBusinessId(req));
+    const consignees = await partyService.listPartyConsignees(id, getBusinessId(req));
+    return ResponseHelper.success(
+      res,
+      toPartyResponseDto(party, consignees),
+      "Party retrieved successfully"
+    );
   }
 
   async listParties(req: Request, res: Response) {
@@ -49,7 +56,7 @@ export class PartyController {
     });
     return ResponseHelper.success(
       res,
-      { parties: parties.map(toPartyResponseDto), count: parties.length },
+      { parties: parties.map((p) => toPartyResponseDto(p)), count: parties.length },
       "Parties retrieved successfully"
     );
   }
@@ -66,6 +73,60 @@ export class PartyController {
       { updatedIp: getClientIp(req) }
     );
     return ResponseHelper.success(res, toPartyResponseDto(updated), "Party updated successfully");
+  }
+
+  async listPartyConsignees(req: Request, res: Response) {
+    const { partyId } = req.params;
+    const rows = await partyService.listPartyConsignees(
+      parsePathId(partyId, "partyId"),
+      getBusinessId(req)
+    );
+    return ResponseHelper.success(
+      res,
+      { consignees: rows.map(toPartyConsigneeResponseDto) },
+      "Consignees retrieved successfully"
+    );
+  }
+
+  async createPartyConsignee(req: Request, res: Response) {
+    const { partyId } = req.params;
+    const validated = PartyConsigneeSchema.parse(req.body);
+    const created = await partyService.createPartyConsignee(
+      parsePathId(partyId, "partyId"),
+      getBusinessId(req),
+      validated
+    );
+    return ResponseHelper.created(
+      res,
+      toPartyConsigneeResponseDto(created),
+      "Consignee created successfully"
+    );
+  }
+
+  async updatePartyConsignee(req: Request, res: Response) {
+    const { partyId, consigneeId } = req.params;
+    const validated = PartyConsigneeSchema.partial().parse(req.body);
+    const updated = await partyService.updatePartyConsignee(
+      parsePathId(partyId, "partyId"),
+      parsePathId(consigneeId, "consigneeId"),
+      getBusinessId(req),
+      validated
+    );
+    return ResponseHelper.success(
+      res,
+      toPartyConsigneeResponseDto(updated),
+      "Consignee updated successfully"
+    );
+  }
+
+  async deletePartyConsignee(req: Request, res: Response) {
+    const { partyId, consigneeId } = req.params;
+    await partyService.deletePartyConsignee(
+      parsePathId(partyId, "partyId"),
+      parsePathId(consigneeId, "consigneeId"),
+      getBusinessId(req)
+    );
+    return ResponseHelper.success(res, null, "Consignee deleted successfully");
   }
 
   async getPartyLedger(req: Request, res: Response) {

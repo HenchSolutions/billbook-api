@@ -14,7 +14,7 @@ import {
 import { INVOICE_STATUS_DRAFT, INVOICE_TYPE_SALE_INVOICE } from "../../constants/index.js";
 import { businesses } from "./business.schema.js";
 import { items } from "./items.schema.js";
-import { parties } from "./parties.schema.js";
+import { parties, partyConsignees } from "./parties.schema.js";
 import { stockEntries } from "./stock.schema.js";
 import { users } from "./users.schema.js";
 
@@ -28,6 +28,17 @@ export const invoices = pgTable(
     party_id: integer("party_id")
       .notNull()
       .references(() => parties.id, { onDelete: "restrict" }),
+    /** Optional selected alternate delivery/pickup address for this invoice. */
+    party_consignee_id: integer("party_consignee_id").references(() => partyConsignees.id, {
+      onDelete: "set null",
+    }),
+    consignee_name: varchar("consignee_name", { length: 255 }),
+    consignee_phone: varchar("consignee_phone", { length: 20 }),
+    consignee_email: varchar("consignee_email", { length: 255 }),
+    consignee_address: text("consignee_address"),
+    consignee_city: varchar("consignee_city", { length: 100 }),
+    consignee_state: varchar("consignee_state", { length: 100 }),
+    consignee_postal_code: varchar("consignee_postal_code", { length: 10 }),
     invoice_number: varchar("invoice_number", { length: 50 }).notNull(),
     invoice_date: timestamp("invoice_date").notNull(),
     due_date: timestamp("due_date"),
@@ -98,6 +109,10 @@ export const invoicesRelations = relations(invoices, ({ many, one }) => ({
   party: one(parties, {
     fields: [invoices.party_id],
     references: [parties.id],
+  }),
+  partyConsignee: one(partyConsignees, {
+    fields: [invoices.party_consignee_id],
+    references: [partyConsignees.id],
   }),
   createdBy: one(users, {
     fields: [invoices.created_by],

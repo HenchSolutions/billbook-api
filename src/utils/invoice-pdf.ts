@@ -86,6 +86,8 @@ interface InvoicePdfData {
   dueDate?: Date | null;
   /** SALE_INVOICE | SALE_RETURN | PURCHASE_INVOICE | PURCHASE_RETURN — used for document title in PDF. */
   invoiceType?: string | null;
+  /** Dynamic role title for counterparty card (e.g. Customer/Vendor based on invoice type). */
+  partyCardTitle?: string;
   business: InvoicePdfBusiness;
   party: InvoicePdfParty;
   items: InvoicePdfItem[];
@@ -741,7 +743,7 @@ export async function renderInvoicePdf(data: InvoicePdfData): Promise<Uint8Array
       h(
         View,
         { style: styles.card },
-        h(Text, { style: styles.cardTitle }, "Bill To"),
+        h(Text, { style: styles.cardTitle }, data.partyCardTitle ?? "Bill To"),
         h(Text, { style: styles.cardName }, data.party.name),
         h(Text, { style: styles.muted }, `GSTIN: ${data.party.gstin ?? "-"}`),
         partyContact ? h(Text, { style: styles.muted }, partyContact) : null,

@@ -86,6 +86,7 @@ export async function buildInvoicePdfData(invoice: InvoiceWithItems, businessId:
     toMoneyString(invoice.paid_amount)
   );
   const isPaid = moneyIsZero(balanceDue);
+  const isSale = invoice.invoice_type.startsWith("SALE");
 
   const cgstRateLabel = buildRateLabel(itemRows.map((i) => i.cgst_rate));
   const sgstRateLabel = buildRateLabel(itemRows.map((i) => i.sgst_rate));
@@ -111,15 +112,16 @@ export async function buildInvoicePdfData(invoice: InvoiceWithItems, businessId:
       logoUrl: business.logo_url,
     },
     party: {
-      name: party.name,
+      name: invoice.consignee_name ?? party.name,
       gstin: party.gstin,
-      email: party.email,
-      phone: party.phone,
-      address: party.address,
-      city: party.city,
-      state: party.state,
-      postalCode: party.postal_code,
+      email: invoice.consignee_email ?? party.email,
+      phone: invoice.consignee_phone ?? party.phone,
+      address: invoice.consignee_address ?? party.address,
+      city: invoice.consignee_city ?? party.city,
+      state: invoice.consignee_state ?? party.state,
+      postalCode: invoice.consignee_postal_code ?? party.postal_code,
     },
+    partyCardTitle: isSale ? "Customer (Ship To)" : "Vendor (Purchase From)",
     items: itemsForPdf,
     subTotal: invoice.sub_total,
     discountAmount: invoice.discount_amount,
