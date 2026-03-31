@@ -1,6 +1,20 @@
 import { z } from "zod";
 import { PARTY_TYPES, REPORT_FORMATS } from "../../constants/index.js";
-import { DateRangeSchema, limitQuery, offsetQuery, positiveMoneyString } from "./common.js";
+import { DateRangeSchema, limitQuery, moneyString, offsetQuery } from "./common.js";
+
+/** Delivery / consignee location (alternate address + contact) for a party; many per party. */
+export const PartyConsigneeSchema = z.object({
+  label: z.string().max(100).optional().nullable(),
+  consigneeName: z.string().trim().min(1, "Consignee name is required"),
+  phone: z.string().max(20).optional().nullable(),
+  email: z.string().email().optional().nullable(),
+  address: z.string().trim().min(1, "Delivery address is required"),
+  city: z.string().max(100).optional().nullable(),
+  state: z.string().max(100).optional().nullable(),
+  postalCode: z.string().max(10).optional().nullable(),
+  isDefault: z.boolean().optional(),
+  sortOrder: z.number().int().optional(),
+});
 
 export const PartySchema = z.object({
   name: z.string().min(1, "Party name is required"),
@@ -12,7 +26,7 @@ export const PartySchema = z.object({
   city: z.string().optional(),
   state: z.string().optional(),
   postalCode: z.string().optional(),
-  openingBalance: positiveMoneyString("openingBalance").default("0"),
+  openingBalance: moneyString("openingBalance").default("0"),
   isActive: z.boolean().optional(),
   contactPersonName: z.string().optional().nullable(),
   contactPersonMobile: z.string().optional().nullable(),

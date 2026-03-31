@@ -39,7 +39,12 @@ export {
   UpdateInvoiceSchema,
 } from "./invoice.js";
 
-export { ListPartiesQuerySchema, PartySchema, PartyStatementQuerySchema } from "./party.js";
+export {
+  ListPartiesQuerySchema,
+  PartyConsigneeSchema,
+  PartySchema,
+  PartyStatementQuerySchema,
+} from "./party.js";
 
 export {
   CategorySchema,

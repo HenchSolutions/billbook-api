@@ -19,6 +19,7 @@ export const InvoiceTypeSchema = z.enum(INVOICE_TYPES);
 
 export const CreateInvoiceSchema = z.object({
   partyId: z.number().int().positive(),
+  consigneeId: z.number().int().positive().nullable().optional(),
   invoiceType: InvoiceTypeSchema.default(INVOICE_TYPE_SALE_INVOICE),
   invoiceDate: z
     .string()
@@ -60,6 +61,7 @@ export const CancelInvoiceSchema = z.object({
 
 export const UpdateInvoiceSchema = z.object({
   partyId: z.number().int().positive().optional(),
+  consigneeId: z.number().int().positive().nullable().optional(),
   invoiceType: InvoiceTypeSchema.optional(),
   invoiceDate: z
     .string()

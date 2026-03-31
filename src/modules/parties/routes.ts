@@ -30,6 +30,40 @@ router.get(
 );
 
 /**
+ * GET /parties/:partyId/consignees
+ * @returns { consignees: [] }
+ */
+router.get(
+  "/:partyId/consignees",
+  asyncHandler((req, res) => partyController.listPartyConsignees(req, res))
+);
+
+/**
+ * POST /parties/:partyId/consignees
+ * @body { label?, consigneeName, phone?, email?, address, city?, state?, postalCode?, isDefault?, sortOrder? }
+ */
+router.post(
+  "/:partyId/consignees",
+  asyncHandler((req, res) => partyController.createPartyConsignee(req, res))
+);
+
+/**
+ * PUT /parties/:partyId/consignees/:consigneeId
+ */
+router.put(
+  "/:partyId/consignees/:consigneeId",
+  asyncHandler((req, res) => partyController.updatePartyConsignee(req, res))
+);
+
+/**
+ * DELETE /parties/:partyId/consignees/:consigneeId
+ */
+router.delete(
+  "/:partyId/consignees/:consigneeId",
+  asyncHandler((req, res) => partyController.deletePartyConsignee(req, res))
+);
+
+/**
  * GET /parties/:partyId
  * @returns { id, name, type, gstin, email, phone, address, city, state, postalCode, openingBalance, createdAt }
  */

@@ -39,6 +39,7 @@ import { checkLowStockAlert } from "../alerts/service.js";
 import { auditService } from "../audit/service.js";
 import { businessRepository } from "../business/repository.js";
 import { partyLedgerService } from "../parties/ledger.service.js";
+import { partyConsigneeRepository } from "../parties/party-consignee.repository.js";
 import { partyRepository } from "../parties/repository.js";
 import { subscriptionService } from "../subscription/service.js";
 import { buildLineItemsFromStockInput } from "./line-items.js";
@@ -51,6 +52,57 @@ type InvoiceItemRow = InferSelectModel<typeof invoiceItems>;
 type StockItemRow = { id: number; name: string; type: string };
 
 export class InvoiceService {
+  private async resolveConsigneeSelection(
+    partyId: number,
+    consigneeId: number | null | undefined
+  ): Promise<{
+    partyConsigneeId: number | null;
+    snapshot: {
+      consignee_name: string | null;
+      consignee_phone: string | null;
+      consignee_email: string | null;
+      consignee_address: string | null;
+      consignee_city: string | null;
+      consignee_state: string | null;
+      consignee_postal_code: string | null;
+    };
+  }> {
+    if (consigneeId == null) {
+      return {
+        partyConsigneeId: null,
+        snapshot: {
+          consignee_name: null,
+          consignee_phone: null,
+          consignee_email: null,
+          consignee_address: null,
+          consignee_city: null,
+          consignee_state: null,
+          consignee_postal_code: null,
+        },
+      };
+    }
+
+    const consignee = await partyConsigneeRepository.getByIdAndPartyId(consigneeId, partyId);
+    if (!consignee) {
+      throw new ApiError(400, "Selected consignee does not belong to this party", {
+        code: ErrorCode.BAD_REQUEST,
+      });
+    }
+
+    return {
+      partyConsigneeId: consignee.id,
+      snapshot: {
+        consignee_name: consignee.consignee_name,
+        consignee_phone: consignee.phone,
+        consignee_email: consignee.email,
+        consignee_address: consignee.address,
+        consignee_city: consignee.city,
+        consignee_state: consignee.state,
+        consignee_postal_code: consignee.postal_code,
+      },
+    };
+  }
+
   private async getOwnedInvoice(invoiceId: number, businessId: number) {
     const invoice = await invoiceRepository.findOne([
       eq(invoices.id, invoiceId),
@@ -63,6 +115,7 @@ export class InvoiceService {
   async createInvoice(
     businessId: number,
     partyId: number,
+    consigneeId: number | null,
     invoiceType: InvoiceType,
     invoiceDate: string,
     dueDate: string | undefined,
@@ -171,6 +224,7 @@ export class InvoiceService {
       party,
       invoiceItemsInput
     );
+    const consigneeSelection = await this.resolveConsigneeSelection(partyId, consigneeId);
 
     const subTotal = moneySum(lineItems.map((li) => li.lineTotal));
 
@@ -192,6 +246,8 @@ export class InvoiceService {
         .values({
           business_id: businessId,
           party_id: partyId,
+          party_consignee_id: consigneeSelection.partyConsigneeId,
+          ...consigneeSelection.snapshot,
           invoice_number: invoiceNumber,
           invoice_date: new Date(invoiceDate),
           due_date: effectiveDueDate ? new Date(effectiveDueDate) : null,
@@ -390,6 +446,7 @@ export class InvoiceService {
     businessId: number,
     updates: {
       partyId?: number;
+      consigneeId?: number | null;
       invoiceType?: InvoiceType;
       invoiceDate?: string;
       dueDate?: string | null;
@@ -477,6 +534,20 @@ export class InvoiceService {
         updatePayload.party_id = updates.partyId;
         updatePayload.party_code = party.party_code;
       }
+      if (updates.partyId !== undefined || updates.consigneeId !== undefined) {
+        const targetPartyId = updates.partyId ?? invoice.party_id;
+        const keepExistingForSameParty =
+          updates.consigneeId === undefined && targetPartyId === invoice.party_id
+            ? invoice.party_consignee_id
+            : null;
+        const selectedConsigneeId = updates.consigneeId ?? keepExistingForSameParty;
+        const consigneeSelection = await this.resolveConsigneeSelection(
+          targetPartyId,
+          selectedConsigneeId
+        );
+        updatePayload.party_consignee_id = consigneeSelection.partyConsigneeId;
+        Object.assign(updatePayload, consigneeSelection.snapshot);
+      }
       if (updates.invoiceType !== undefined) {
         updatePayload.invoice_type = updates.invoiceType;
         updatePayload.debit_credit_indicator = updates.invoiceType.startsWith("SALE") ? "D" : "C";
@@ -550,6 +621,20 @@ export class InvoiceService {
         throw new ApiError(404, "Party not found", { code: ErrorCode.NOT_FOUND });
       }
       updateData.party_code = party.party_code;
+    }
+    if (updates.partyId !== undefined || updates.consigneeId !== undefined) {
+      const targetPartyId = updates.partyId ?? invoice.party_id;
+      const keepExistingForSameParty =
+        updates.consigneeId === undefined && targetPartyId === invoice.party_id
+          ? invoice.party_consignee_id
+          : null;
+      const selectedConsigneeId = updates.consigneeId ?? keepExistingForSameParty;
+      const consigneeSelection = await this.resolveConsigneeSelection(
+        targetPartyId,
+        selectedConsigneeId
+      );
+      updateData.party_consignee_id = consigneeSelection.partyConsigneeId;
+      Object.assign(updateData, consigneeSelection.snapshot);
     }
 
     if (updates.invoiceType !== undefined) {

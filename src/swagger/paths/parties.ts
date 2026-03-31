@@ -75,6 +75,129 @@ export const swaggerPathsParties = {
       },
     },
   },
+  "/api/parties/{partyId}/consignees": {
+    get: {
+      summary: "List delivery / consignee addresses for a party",
+      tags: ["Parties"],
+      security: [{ BearerAuth: [] }],
+      parameters: [
+        {
+          name: "partyId",
+          in: "path" as const,
+          required: true,
+          schema: { type: "integer" as const },
+        },
+      ],
+      responses: {
+        "200": {
+          description: "Consignee list",
+          content: {
+            "application/json": {
+              schema: {
+                type: "object" as const,
+                properties: {
+                  consignees: {
+                    type: "array" as const,
+                    items: { $ref: "#/components/schemas/PartyConsignee" },
+                  },
+                },
+              },
+            },
+          },
+        },
+        "404": { $ref: "#/components/responses/NotFound" },
+      },
+    },
+    post: {
+      summary: "Add a consignee / delivery address",
+      tags: ["Parties"],
+      security: [{ BearerAuth: [] }],
+      parameters: [
+        {
+          name: "partyId",
+          in: "path" as const,
+          required: true,
+          schema: { type: "integer" as const },
+        },
+      ],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": { schema: { $ref: "#/components/schemas/CreatePartyConsignee" } },
+        },
+      },
+      responses: {
+        "201": {
+          description: "Consignee created",
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/PartyConsignee" } },
+          },
+        },
+        "400": { $ref: "#/components/responses/ValidationError" },
+        "404": { $ref: "#/components/responses/NotFound" },
+      },
+    },
+  },
+  "/api/parties/{partyId}/consignees/{consigneeId}": {
+    put: {
+      summary: "Update a consignee / delivery address",
+      tags: ["Parties"],
+      security: [{ BearerAuth: [] }],
+      parameters: [
+        {
+          name: "partyId",
+          in: "path" as const,
+          required: true,
+          schema: { type: "integer" as const },
+        },
+        {
+          name: "consigneeId",
+          in: "path" as const,
+          required: true,
+          schema: { type: "integer" as const },
+        },
+      ],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": { schema: { $ref: "#/components/schemas/UpdatePartyConsignee" } },
+        },
+      },
+      responses: {
+        "200": {
+          description: "Consignee updated",
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/PartyConsignee" } },
+          },
+        },
+        "400": { $ref: "#/components/responses/ValidationError" },
+        "404": { $ref: "#/components/responses/NotFound" },
+      },
+    },
+    delete: {
+      summary: "Remove a consignee / delivery address",
+      tags: ["Parties"],
+      security: [{ BearerAuth: [] }],
+      parameters: [
+        {
+          name: "partyId",
+          in: "path" as const,
+          required: true,
+          schema: { type: "integer" as const },
+        },
+        {
+          name: "consigneeId",
+          in: "path" as const,
+          required: true,
+          schema: { type: "integer" as const },
+        },
+      ],
+      responses: {
+        "200": { description: "Deleted" },
+        "404": { $ref: "#/components/responses/NotFound" },
+      },
+    },
+  },
   "/api/parties/{partyId}": {
     get: {
       summary: "Get party by ID",

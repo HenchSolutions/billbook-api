@@ -1017,7 +1017,9 @@ export const swaggerComponents = {
         openingBalance: {
           type: "string" as const,
           default: "0",
-          pattern: "^\\d+(\\.\\d{1,2})?$",
+          pattern: "^-?\\d+(\\.\\d{1,2})?$",
+          description:
+            "Signed opening balance. Positive means party owes us; negative means we owe the party.",
         },
         contactPersonName: {
           type: "string" as const,
@@ -1033,6 +1035,70 @@ export const swaggerComponents = {
           type: "boolean" as const,
           description: "PUT only. false = inactive, true = active.",
         },
+      },
+    },
+    PartyConsignee: {
+      type: "object" as const,
+      description:
+        "Delivery / consignee record: alternate address and contact for a party (multiple allowed).",
+      properties: {
+        id: { type: "integer" as const },
+        partyId: { type: "integer" as const },
+        label: {
+          type: "string" as const,
+          nullable: true,
+          description: 'Optional tag, e.g. "Home", "Office", "Site-2".',
+        },
+        consigneeName: {
+          type: "string" as const,
+          description: "Person receiving delivery at this location.",
+        },
+        phone: { type: "string" as const, nullable: true },
+        email: { type: "string" as const, format: "email", nullable: true },
+        address: { type: "string" as const },
+        city: { type: "string" as const, nullable: true },
+        state: { type: "string" as const, nullable: true },
+        postalCode: { type: "string" as const, nullable: true },
+        isDefault: {
+          type: "boolean" as const,
+          description:
+            "At most one default per party; first consignee becomes default automatically.",
+        },
+        sortOrder: { type: "integer" as const },
+        createdAt: { type: "string" as const, format: "date-time" },
+        updatedAt: { type: "string" as const, format: "date-time" },
+      },
+    },
+    CreatePartyConsignee: {
+      type: "object" as const,
+      required: ["consigneeName", "address"],
+      properties: {
+        label: { type: "string" as const, nullable: true },
+        consigneeName: { type: "string" as const },
+        phone: { type: "string" as const, nullable: true },
+        email: { type: "string" as const, format: "email", nullable: true },
+        address: { type: "string" as const },
+        city: { type: "string" as const, nullable: true },
+        state: { type: "string" as const, nullable: true },
+        postalCode: { type: "string" as const, nullable: true },
+        isDefault: { type: "boolean" as const },
+        sortOrder: { type: "integer" as const },
+      },
+    },
+    UpdatePartyConsignee: {
+      type: "object" as const,
+      description: "All fields optional; only supplied fields are updated.",
+      properties: {
+        label: { type: "string" as const, nullable: true },
+        consigneeName: { type: "string" as const },
+        phone: { type: "string" as const, nullable: true },
+        email: { type: "string" as const, format: "email", nullable: true },
+        address: { type: "string" as const },
+        city: { type: "string" as const, nullable: true },
+        state: { type: "string" as const, nullable: true },
+        postalCode: { type: "string" as const, nullable: true },
+        isDefault: { type: "boolean" as const },
+        sortOrder: { type: "integer" as const },
       },
     },
     Party: {
@@ -1060,6 +1126,12 @@ export const swaggerComponents = {
         isActive: {
           type: "boolean" as const,
           description: "Active parties are visible in default party lists.",
+        },
+        consignees: {
+          type: "array" as const,
+          items: { $ref: "#/components/schemas/PartyConsignee" },
+          description:
+            "Always present. Filled on GET /parties/{partyId}; defaults to empty array in list/create/update responses.",
         },
         createdAt: { type: "string" as const, format: "date-time" },
         updatedAt: { type: "string" as const, format: "date-time" },
@@ -1435,6 +1507,12 @@ export const swaggerComponents = {
       required: ["partyId", "invoiceDate", "items"],
       properties: {
         partyId: { type: "integer" as const, example: 1 },
+        consigneeId: {
+          type: "integer" as const,
+          nullable: true,
+          description:
+            "Optional alternate delivery/vendor address id from party consignees. Null/omitted uses party primary address.",
+        },
         invoiceType: {
           type: "string" as const,
           enum: INVOICE_TYPES,
@@ -1478,10 +1556,28 @@ export const swaggerComponents = {
         invoiceType: { type: "string" as const, enum: INVOICE_TYPES },
         status: { type: "string" as const, enum: INVOICE_STATUSES },
         partyId: { type: "integer" as const },
+        partyConsigneeId: { type: "integer" as const, nullable: true },
         partyName: { type: "string" as const, nullable: true },
+        partyRoleLabel: {
+          type: "string" as const,
+          enum: ["Customer", "Vendor"],
+          description: "Frontend label helper based on invoice type.",
+        },
+        addressRoleLabel: {
+          type: "string" as const,
+          enum: ["Delivery Address", "Vendor Address"],
+          description: "Frontend label helper based on invoice type.",
+        },
         partyType: { type: "string" as const, nullable: true },
         partyPhone: { type: "string" as const, nullable: true },
         partyGstin: { type: "string" as const, nullable: true },
+        consigneeName: { type: "string" as const, nullable: true },
+        consigneePhone: { type: "string" as const, nullable: true },
+        consigneeEmail: { type: "string" as const, nullable: true },
+        consigneeAddress: { type: "string" as const, nullable: true },
+        consigneeCity: { type: "string" as const, nullable: true },
+        consigneeState: { type: "string" as const, nullable: true },
+        consigneePostalCode: { type: "string" as const, nullable: true },
         invoiceDate: { type: "string" as const, format: "date-time" },
         dueDate: { type: "string" as const, format: "date-time", nullable: true },
         subTotal: { type: "string" as const },
@@ -1751,6 +1847,12 @@ export const swaggerComponents = {
       type: "object" as const,
       properties: {
         partyId: { type: "integer" as const },
+        consigneeId: {
+          type: "integer" as const,
+          nullable: true,
+          description:
+            "Set selected party consignee id. Use null to clear and fallback to party primary address.",
+        },
         invoiceType: { type: "string" as const, enum: INVOICE_TYPES },
         invoiceDate: {
           type: "string" as const,

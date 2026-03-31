@@ -1,5 +1,7 @@
+import type { InferInsertModel } from "drizzle-orm";
 import { z } from "zod";
 import { ApiError, ErrorCode } from "../../constants/index.js";
+import { partyConsignees } from "../../db/schema/index.js";
 import {
   moneyCompare,
   moneyIsZero,
@@ -8,10 +10,11 @@ import {
   toMoneyString,
   moneyIsNegative,
 } from "../../utils/money.js";
-import { PartySchema } from "../../utils/validation/index.js";
+import { PartyConsigneeSchema, PartySchema } from "../../utils/validation/index.js";
 import { auditService } from "../audit/service.js";
 import { receiptService } from "../receipt/service.js";
 import { partyLedgerService } from "./ledger.service.js";
+import { partyConsigneeRepository } from "./party-consignee.repository.js";
 import { partyRepository } from "./repository.js";
 
 export class PartyService {
@@ -123,6 +126,86 @@ export class PartyService {
     });
     if (!party) throw new ApiError(404, "Party not found", { code: ErrorCode.NOT_FOUND });
     return party;
+  }
+
+  async listPartyConsignees(partyId: number, businessId: number) {
+    await this.getParty(partyId, businessId);
+    return partyConsigneeRepository.listByPartyId(partyId);
+  }
+
+  async createPartyConsignee(
+    partyId: number,
+    businessId: number,
+    data: z.infer<typeof PartyConsigneeSchema>
+  ) {
+    await this.getParty(partyId, businessId);
+    const existingCount = await partyConsigneeRepository.countByPartyId(partyId);
+    const makeDefault = data.isDefault === true || existingCount === 0;
+
+    return partyConsigneeRepository.transaction(async (tx) => {
+      if (makeDefault) {
+        await partyConsigneeRepository.clearDefaultForParty(partyId, tx);
+      }
+      return partyConsigneeRepository.create(
+        {
+          party_id: partyId,
+          label: data.label ?? null,
+          consignee_name: data.consigneeName,
+          phone: data.phone ?? null,
+          email: data.email ?? null,
+          address: data.address,
+          city: data.city ?? null,
+          state: data.state ?? null,
+          postal_code: data.postalCode ?? null,
+          is_default: makeDefault,
+          sort_order: data.sortOrder ?? 0,
+          updated_at: new Date(),
+        },
+        tx
+      );
+    });
+  }
+
+  async updatePartyConsignee(
+    partyId: number,
+    consigneeId: number,
+    businessId: number,
+    updates: Partial<z.infer<typeof PartyConsigneeSchema>>
+  ) {
+    await this.getParty(partyId, businessId);
+    const existing = await partyConsigneeRepository.getByIdAndPartyId(consigneeId, partyId);
+    if (!existing) throw new ApiError(404, "Consignee not found", { code: ErrorCode.NOT_FOUND });
+
+    return partyConsigneeRepository.transaction(async (tx) => {
+      if (updates.isDefault === true) {
+        await partyConsigneeRepository.clearDefaultForParty(partyId, tx);
+      }
+
+      const patch: Partial<InferInsertModel<typeof partyConsignees>> = {
+        updated_at: new Date(),
+      };
+      if (updates.label !== undefined) patch.label = updates.label;
+      if (updates.consigneeName !== undefined) patch.consignee_name = updates.consigneeName;
+      if (updates.phone !== undefined) patch.phone = updates.phone;
+      if (updates.email !== undefined) patch.email = updates.email;
+      if (updates.address !== undefined) patch.address = updates.address;
+      if (updates.city !== undefined) patch.city = updates.city;
+      if (updates.state !== undefined) patch.state = updates.state;
+      if (updates.postalCode !== undefined) patch.postal_code = updates.postalCode;
+      if (updates.sortOrder !== undefined) patch.sort_order = updates.sortOrder;
+      if (updates.isDefault !== undefined) patch.is_default = updates.isDefault;
+
+      const saved = await partyConsigneeRepository.update(consigneeId, patch, tx);
+      if (!saved) throw new ApiError(404, "Consignee not found", { code: ErrorCode.NOT_FOUND });
+      return saved;
+    });
+  }
+
+  async deletePartyConsignee(partyId: number, consigneeId: number, businessId: number) {
+    await this.getParty(partyId, businessId);
+    const existing = await partyConsigneeRepository.getByIdAndPartyId(consigneeId, partyId);
+    if (!existing) throw new ApiError(404, "Consignee not found", { code: ErrorCode.NOT_FOUND });
+    await partyConsigneeRepository.delete(consigneeId);
   }
 
   async listParties(
