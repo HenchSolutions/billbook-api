@@ -66,6 +66,13 @@ export { CreateSubscriptionSchema } from "./subscription.js";
 export { AuditActionSchema } from "./audit.js";
 
 export {
+  DashboardQuerySchema,
+  DebtRegisterQuerySchema,
+  ReceivablesAgingQuerySchema,
+  ReportRegisterQuerySchema,
+} from "./reporting.js";
+
+export {
   CreateReceiptSchema,
   ListReceiptsQuerySchema,
   SetReceiptAllocationsSchema,

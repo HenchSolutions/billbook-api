@@ -262,7 +262,7 @@ OTP-based signup and login; JWT access + refresh tokens; one active refresh toke
 
 ## 📄 Invoices, Parties, Items, Credit Notes, Tax, Reports
 
-All request/response schemas, examples, and try-it-now are in **Swagger** at `/api/docs`. Summary: invoices (Draft → Final, idempotency key required for finalize), parties (ledger, balance, advance payments, statement JSON/PDF), items at `/api/items` (units, categories, stock, adjustments OWNER-only), credit notes, GST/tax reports, sales/party-outstanding/item-sales reports (max 12-month range). Money fields are strings; stock ledger types: SALE, PURCHASE, ADJUSTMENT, RETURN.
+All request/response schemas, examples, and try-it-now are in **Swagger** at `/api/docs`. Summary: invoices (Draft → Final, idempotency key required for finalize), parties (ledger, balance, advance payments, statement JSON/PDF, consignees), items at `/api/items` (units, categories, stock, adjustments OWNER-only), credit notes, GST/tax reports, **reports** (receipt/invoice/payout registers, debt register, dashboard; date-ranged registers use max 12-month range). Money fields are strings; stock ledger types: SALE, PURCHASE, ADJUSTMENT, RETURN.
 
 ## 👥 Multi-Tenant Architecture
 
