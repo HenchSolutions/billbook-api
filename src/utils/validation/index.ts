@@ -31,12 +31,15 @@ export {
   CancelInvoiceSchema,
   CreateInvoiceSchema,
   InvoiceItemSchema,
+  InvoiceLineItemInputSchema,
   InvoiceTypeSchema,
   ListInvoicesQuerySchema,
   MarkInvoiceCommunicationSchema,
   NextInvoiceNumberQuerySchema,
+  parseInvoiceLineItemsForType,
   RecordPaymentSchema,
   UpdateInvoiceSchema,
+  validateInvoiceLineItemsForType,
 } from "./invoice.js";
 
 export {

@@ -1,4 +1,4 @@
-import type { IInvoiceLineItem, ITaxBreakdown } from "../../interfaces/index.js";
+import type { ITaxBreakdown } from "../../interfaces/index.js";
 import { moneyAdd, moneyPercent, moneySum, moneyIsZero, toMoneyString } from "../../utils/money.js";
 
 export type ItemTaxSource = {
@@ -70,7 +70,7 @@ export function calculateInvoiceLineTax(
   };
 }
 
-export function sumInvoiceLineItemTax(lineItems: IInvoiceLineItem[]) {
+export function sumInvoiceLineItemTax(lineItems: ReadonlyArray<{ tax: ITaxBreakdown }>) {
   const totalCgst = moneySum(lineItems.map((li) => li.tax.cgstAmount));
   const totalSgst = moneySum(lineItems.map((li) => li.tax.sgstAmount));
   const totalIgst = moneySum(lineItems.map((li) => li.tax.igstAmount));

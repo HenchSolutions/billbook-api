@@ -20,7 +20,7 @@ type InvoiceItemWithRelations = InvoiceItemRow & {
     name: string;
     hsn_code: string | null;
     sac_code: string | null;
-  };
+  } | null;
 };
 type InvoiceRowWithParty = InvoiceRow & {
   party?: PartyRow;
@@ -32,8 +32,9 @@ type InvoiceWithRelations = InvoiceRowWithParty & {
 
 export interface InvoiceItemResponseDto {
   id: number;
-  itemId: number;
+  itemId: number | null;
   stockEntryId: number | null;
+  /** Catalog name or vendor `itemName` stored on the line. */
   itemName: string | null;
   hsnCode: string | null;
   sacCode: string | null;
@@ -140,9 +141,9 @@ export function toInvoiceItemResponseDto(item: InvoiceItemWithRelations): Invoic
     id: item.id,
     itemId: item.item_id,
     stockEntryId: item.stock_entry_id,
-    itemName: item.item?.name ?? null,
-    hsnCode: item.item?.hsn_code ?? null,
-    sacCode: item.item?.sac_code ?? null,
+    itemName: item.item?.name ?? item.line_description ?? null,
+    hsnCode: item.item?.hsn_code ?? item.line_hsn_code ?? null,
+    sacCode: item.item?.sac_code ?? item.line_sac_code ?? null,
     quantity: item.quantity,
     unitPrice: item.unit_price,
     discountPercent: item.discount_percent,

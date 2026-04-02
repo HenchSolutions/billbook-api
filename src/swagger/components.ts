@@ -1472,21 +1472,43 @@ export const swaggerComponents = {
     },
     InvoiceItemInput: {
       type: "object" as const,
-      required: ["stockEntryId", "quantity"],
+      required: ["quantity"],
+      description:
+        "Same object for sale and purchase. SALE_*: `stockEntryId` required; `unitPrice` optional (defaults from stock entry). PURCHASE_*: vendor bill only — do not send `stockEntryId` (rejected until inventory-from-purchase exists). `itemName` and `unitPrice` required; optional `hsnCode`/`sacCode`/GST rates stored as sent.",
       properties: {
-        stockEntryId: { type: "integer" as const, example: 101 },
+        stockEntryId: {
+          type: "integer" as const,
+          example: 101,
+          description: "SALE_INVOICE / SALE_RETURN only. Omit on purchase invoices.",
+        },
         quantity: { type: "string" as const, pattern: "^\\d+(\\.\\d{1,2})?$", example: "5.00" },
         unitPrice: {
           type: "string" as const,
           pattern: "^\\d+(\\.\\d{1,2})?$",
           example: "999.99",
-          description: "Optional. If omitted, server uses stock entry selling price.",
+          description:
+            "Required for purchase lines. For sale lines, optional — defaults from stock entry selling price.",
         },
         discountPercent: {
           type: "string" as const,
           pattern: "^\\d+(\\.\\d{1,2})?$",
           example: "10.00",
         },
+        itemName: {
+          type: "string" as const,
+          maxLength: 2000,
+          description: "Required for purchase lines (vendor line text). Ignored for sale.",
+        },
+        hsnCode: { type: "string" as const, maxLength: 20 },
+        sacCode: { type: "string" as const, maxLength: 20 },
+        isTaxable: { type: "boolean" as const },
+        cgstRate: {
+          type: "string" as const,
+          description:
+            "If any GST rate is set, all three are used as entered (omitted → 0). On sale, item master applies when rates omitted; on purchase, omitted rates are zero.",
+        },
+        sgstRate: { type: "string" as const },
+        igstRate: { type: "string" as const },
       },
     },
     CancelInvoice: {
@@ -1620,9 +1642,13 @@ export const swaggerComponents = {
       type: "object" as const,
       properties: {
         id: { type: "integer" as const },
-        itemId: { type: "integer" as const },
+        itemId: { type: "integer" as const, nullable: true },
         stockEntryId: { type: "integer" as const, nullable: true },
-        itemName: { type: "string" as const, nullable: true },
+        itemName: {
+          type: "string" as const,
+          nullable: true,
+          description: "Resolved catalog name or stored vendor itemName",
+        },
         hsnCode: { type: "string" as const, nullable: true },
         sacCode: { type: "string" as const, nullable: true },
         quantity: { type: "string" as const },
@@ -1884,9 +1910,9 @@ export const swaggerComponents = {
         items: {
           type: "array" as const,
           minItems: 1,
-          items: { $ref: "#/components/schemas/InvoiceItemInput" },
           description:
-            "When provided, replaces all line items (same shape as create invoice). Totals are recalculated.",
+            "When provided, replaces all line items (same InvoiceItemInput rules as create). Totals are recalculated.",
+          items: { $ref: "#/components/schemas/InvoiceItemInput" },
         },
       },
       description:

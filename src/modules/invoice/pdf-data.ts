@@ -26,7 +26,9 @@ export async function buildInvoicePdfData(invoice: InvoiceWithItems, businessId:
   }
 
   const itemRows: InvoiceItemRow[] = invoice.items || [];
-  const itemIds: number[] = Array.from(new Set(itemRows.map((row) => row.item_id)));
+  const itemIds: number[] = Array.from(
+    new Set(itemRows.map((row) => row.item_id).filter((id): id is number => id != null))
+  );
   const itemMasterRows: Array<{
     id: number;
     name: string;
@@ -62,15 +64,16 @@ export async function buildInvoicePdfData(invoice: InvoiceWithItems, businessId:
     const taxAmount = moneyAdd(moneyAdd(cgst, sgst), igst);
     const lineTotal = toMoneyString(row.line_total);
     const taxableAmount = moneySubtract(lineTotal, taxAmount);
-    const master = itemMap.get(row.item_id);
+    const master = row.item_id != null ? itemMap.get(row.item_id) : undefined;
     const discountPercent = row.discount_percent ?? "0";
     const discountAmount = toMoneyString(row.discount_amount ?? "0");
     const batchLabel = row.stock_entry_id != null ? `Batch #${row.stock_entry_id}` : undefined;
+    const desc = row.line_description?.trim();
     return {
-      name: master?.name ?? `Item ${row.item_id}`,
+      name: desc || master?.name || (row.item_id != null ? `Item ${row.item_id}` : "Line item"),
       batchLabel: batchLabel ?? null,
-      hsnCode: master?.hsnCode ?? null,
-      sacCode: master?.sacCode ?? null,
+      hsnCode: row.line_hsn_code ?? master?.hsnCode ?? null,
+      sacCode: row.line_sac_code ?? master?.sacCode ?? null,
       quantity: row.quantity,
       unitPrice: row.unit_price,
       discountPercent,
