@@ -1,3 +1,5 @@
+import { successEnvelope } from "../success-envelope.js";
+
 export const swaggerPathsAlerts = {
   "/api/alerts": {
     get: {
@@ -19,16 +21,7 @@ export const swaggerPathsAlerts = {
           description: "List of alerts",
           content: {
             "application/json": {
-              schema: {
-                type: "object" as const,
-                properties: {
-                  alerts: {
-                    type: "array" as const,
-                    items: { $ref: "#/components/schemas/Alert" },
-                  },
-                  count: { type: "integer" as const },
-                },
-              },
+              schema: successEnvelope("#/components/schemas/AlertsListData"),
             },
           },
         },
@@ -45,7 +38,14 @@ export const swaggerPathsAlerts = {
         { name: "alertId", in: "path" as const, required: true, schema: { type: "integer" } },
       ],
       responses: {
-        "200": { description: "Alert marked as read" },
+        "200": {
+          description: "Alert marked as read",
+          content: {
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/Alert"),
+            },
+          },
+        },
         "404": { $ref: "#/components/responses/NotFound" },
       },
     },

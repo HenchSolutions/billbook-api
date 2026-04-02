@@ -1,3 +1,5 @@
+import { successEnvelope } from "../success-envelope.js";
+
 export const swaggerPathsSubscriptions = {
   "/api/subscriptions/plans": {
     get: {
@@ -9,15 +11,7 @@ export const swaggerPathsSubscriptions = {
           description: "Available plans",
           content: {
             "application/json": {
-              schema: {
-                type: "object" as const,
-                properties: {
-                  plans: {
-                    type: "array" as const,
-                    items: { $ref: "#/components/schemas/SubscriptionPlan" },
-                  },
-                },
-              },
+              schema: successEnvelope("#/components/schemas/SubscriptionPlansListData"),
             },
           },
         },
@@ -29,7 +23,17 @@ export const swaggerPathsSubscriptions = {
       summary: "Get current business subscription",
       tags: ["Subscriptions"],
       security: [{ BearerAuth: [] }],
-      responses: { "200": { description: "Current subscription" } },
+      responses: {
+        "200": {
+          description: "Current subscription with plan details",
+          content: {
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/SubscriptionWithPlanData"),
+            },
+          },
+        },
+        "404": { $ref: "#/components/responses/NotFound" },
+      },
     },
   },
   "/api/subscriptions": {
@@ -45,7 +49,14 @@ export const swaggerPathsSubscriptions = {
         },
       },
       responses: {
-        "201": { description: "Subscription created" },
+        "201": {
+          description: "Subscription created",
+          content: {
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/Subscription"),
+            },
+          },
+        },
         "403": { $ref: "#/components/responses/Forbidden" },
         "404": { description: "Plan not found" },
       },

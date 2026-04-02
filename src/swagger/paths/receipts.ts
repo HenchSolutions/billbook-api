@@ -1,3 +1,5 @@
+import { successEnvelope } from "../success-envelope.js";
+
 export const swaggerPathsReceipts = {
   "/api/receipts": {
     post: {
@@ -16,7 +18,9 @@ export const swaggerPathsReceipts = {
         "201": {
           description: "Receipt created",
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/ReceiptDetail" } },
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/ReceiptDetail"),
+            },
           },
         },
         "400": { $ref: "#/components/responses/ValidationError" },
@@ -48,18 +52,7 @@ export const swaggerPathsReceipts = {
           description: "Paginated receipts",
           content: {
             "application/json": {
-              schema: {
-                type: "object" as const,
-                properties: {
-                  receipts: {
-                    type: "array" as const,
-                    items: { $ref: "#/components/schemas/ReceiptSummary" },
-                  },
-                  page: { type: "integer" as const },
-                  pageSize: { type: "integer" as const },
-                  count: { type: "integer" as const, description: "Total matching receipts" },
-                },
-              },
+              schema: successEnvelope("#/components/schemas/ReceiptsListData"),
             },
           },
         },
@@ -87,7 +80,7 @@ export const swaggerPathsReceipts = {
           description: "Receipt detail",
           content: {
             "application/json": {
-              schema: { $ref: "#/components/schemas/ReceiptDetailWithOpenInvoices" },
+              schema: successEnvelope("#/components/schemas/ReceiptDetailWithOpenInvoices"),
             },
           },
         },
@@ -124,7 +117,7 @@ export const swaggerPathsReceipts = {
           description: "Allocations updated (includes openInvoicesForParty)",
           content: {
             "application/json": {
-              schema: { $ref: "#/components/schemas/ReceiptDetailWithOpenInvoices" },
+              schema: successEnvelope("#/components/schemas/ReceiptDetailWithOpenInvoices"),
             },
           },
         },
@@ -154,7 +147,9 @@ export const swaggerPathsReceipts = {
         "200": {
           description: "PDF metadata",
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/PdfSignedUrlResponse" } },
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/PdfSignedUrlResponse"),
+            },
           },
         },
         "404": { $ref: "#/components/responses/NotFound" },

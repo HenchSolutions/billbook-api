@@ -1,3 +1,5 @@
+import { successEnvelope } from "../success-envelope.js";
+
 export const swaggerPathsBusiness = {
   "/api/business/profile": {
     get: {
@@ -8,7 +10,9 @@ export const swaggerPathsBusiness = {
         "200": {
           description: "Business profile",
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/BusinessProfile" } },
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/BusinessProfile"),
+            },
           },
         },
         "401": { $ref: "#/components/responses/Unauthorized" },
@@ -26,7 +30,14 @@ export const swaggerPathsBusiness = {
         },
       },
       responses: {
-        "200": { description: "Profile updated" },
+        "200": {
+          description: "Profile updated",
+          content: {
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/BusinessProfile"),
+            },
+          },
+        },
         "400": { $ref: "#/components/responses/ValidationError" },
         "401": { $ref: "#/components/responses/Unauthorized" },
         "403": { $ref: "#/components/responses/Forbidden" },
@@ -44,7 +55,9 @@ export const swaggerPathsBusiness = {
         "200": {
           description: "Effective settings (merged with defaults / business profile)",
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/BusinessSettings" } },
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/BusinessSettings"),
+            },
           },
         },
         "401": { $ref: "#/components/responses/Unauthorized" },
@@ -66,7 +79,9 @@ export const swaggerPathsBusiness = {
         "200": {
           description: "Updated effective settings",
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/BusinessSettings" } },
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/BusinessSettings"),
+            },
           },
         },
         "400": { $ref: "#/components/responses/ValidationError" },
@@ -81,7 +96,14 @@ export const swaggerPathsBusiness = {
       tags: ["Business"],
       security: [{ BearerAuth: [] }],
       responses: {
-        "200": { description: "List of business users" },
+        "200": {
+          description: "List of business users",
+          content: {
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/BusinessUsersListData"),
+            },
+          },
+        },
         "401": { $ref: "#/components/responses/Unauthorized" },
       },
     },
@@ -89,22 +111,17 @@ export const swaggerPathsBusiness = {
   "/api/business/dashboard": {
     get: {
       summary: "Get business dashboard metrics",
+      description:
+        "Sales-focused dashboard: revenue, receivables, and invoice widgets use SALE_INVOICE / SALE_RETURN only. Purchase bills are not included in those sections.",
       tags: ["Business"],
       security: [{ BearerAuth: [] }],
       responses: {
         "200": {
           description:
-            "Dashboard metrics with revenue trends, top items, customers, and recent activity",
+            "Standard success envelope; `data` matches DashboardMetrics (numbers are JSON numbers, dates ISO 8601).",
           content: {
             "application/json": {
-              schema: {
-                type: "object",
-                properties: {
-                  success: { type: "boolean", example: true },
-                  data: { $ref: "#/components/schemas/DashboardMetrics" },
-                  message: { type: "string", example: "Dashboard data retrieved successfully" },
-                },
-              },
+              schema: successEnvelope("#/components/schemas/DashboardMetrics"),
             },
           },
         },

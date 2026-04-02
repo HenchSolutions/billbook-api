@@ -47,12 +47,39 @@ export const swaggerComponents = {
   schemas: {
     ApiResponse: {
       type: "object" as const,
+      description:
+        "Generic API envelope. Successful JSON responses from `ResponseHelper` use `success` + `data` (+ optional `message`, `requestId`). Errors use `success: false` and `error` (see Error* schemas).",
       properties: {
         success: { type: "boolean" as const },
         data: { type: "object" as const, nullable: true },
         message: { type: "string" as const },
         error: { type: "string" as const },
         details: { type: "object" as const, nullable: true },
+        requestId: { type: "string" as const },
+      },
+    },
+    /** Compose with `allOf` + object `{ properties: { data: … }, required: ["data"] }` (see `successEnvelope` helper in code). */
+    ApiSuccessEnvelopeBase: {
+      type: "object" as const,
+      properties: {
+        success: { type: "boolean" as const, example: true },
+        message: {
+          type: "string" as const,
+          description: "Human-readable message when the handler sets one",
+        },
+        requestId: {
+          type: "string" as const,
+          description: "Correlation id when request-id middleware attaches it",
+        },
+      },
+      required: ["success"] as const,
+    },
+    HealthCheckData: {
+      type: "object" as const,
+      required: ["status", "timestamp"] as const,
+      properties: {
+        status: { type: "string" as const, example: "ok" },
+        timestamp: { type: "string" as const, format: "date-time" },
       },
     },
     RequestSignupOtpRequest: {
@@ -473,14 +500,40 @@ export const swaggerComponents = {
     },
     DashboardMetrics: {
       type: "object" as const,
+      description:
+        "Returned in `data` from GET /api/business/dashboard. Sales dashboard: invoice KPIs, breakdowns, top lists, and recent invoices include SALE_INVOICE and SALE_RETURN only (purchase bills excluded).",
+      required: [
+        "business",
+        "totalInvoices",
+        "totalRevenue",
+        "totalInvoicedGross",
+        "totalCredited",
+        "totalRevenueNet",
+        "totalPaid",
+        "totalPaidFromLedger",
+        "totalPaidFromInvoiceField",
+        "totalOutstanding",
+        "totalReceivables",
+        "totalAdvanceBalance",
+        "netOutstanding",
+        "totalItems",
+        "totalParties",
+        "revenueByMonth",
+        "topItems",
+        "topCustomers",
+        "invoiceStatusBreakdown",
+        "paymentStatusBreakdown",
+        "recentInvoices",
+      ],
       properties: {
         business: {
           type: "object" as const,
+          required: ["id", "name", "taxType"],
           properties: {
             id: { type: "integer" as const },
             name: { type: "string" as const },
             gstin: { type: "string" as const, nullable: true },
-            taxType: { type: "string" as const },
+            taxType: { type: "string" as const, enum: BUSINESS_TAX_TYPES },
           },
         },
         totalInvoices: {
@@ -547,12 +600,23 @@ export const swaggerComponents = {
           example: 50000.0,
           description: "Receivables - advances (equivalently sum of all party balances)",
         },
-        totalItems: { type: "integer" as const, example: 45 },
-        totalParties: { type: "integer" as const, example: 30 },
+        totalItems: {
+          type: "integer" as const,
+          example: 45,
+          description: "Active items in catalog for this business",
+        },
+        totalParties: {
+          type: "integer" as const,
+          example: 30,
+          description: "Active parties for this business",
+        },
         revenueByMonth: {
           type: "array" as const,
+          description:
+            "Trailing 12 months: net sale revenue per month after subtracting credit notes posted in that month; invoiceCount = distinct FINAL sale-side invoices in the month.",
           items: {
             type: "object" as const,
+            required: ["month", "revenue", "invoiceCount"],
             properties: {
               month: { type: "string" as const, example: "2026-01" },
               revenue: { type: "number" as const, example: 25000.0 },
@@ -562,8 +626,10 @@ export const swaggerComponents = {
         },
         topItems: {
           type: "array" as const,
+          description: "Top items by net sale line totals (FINAL sale invoices and returns)",
           items: {
             type: "object" as const,
+            required: ["itemId", "itemName", "totalRevenue", "totalQuantity"],
             properties: {
               itemId: { type: "integer" as const },
               itemName: { type: "string" as const, example: "Widget Pro" },
@@ -574,8 +640,11 @@ export const swaggerComponents = {
         },
         topCustomers: {
           type: "array" as const,
+          description:
+            "Parties ranked by net FINAL sale invoice totals; parties with no sale-side invoices are not listed",
           items: {
             type: "object" as const,
+            required: ["partyId", "partyName", "totalRevenue", "invoiceCount"],
             properties: {
               partyId: { type: "integer" as const },
               partyName: { type: "string" as const, example: "ABC Industries" },
@@ -589,8 +658,9 @@ export const swaggerComponents = {
           description: "Sale-side documents only (SALE_INVOICE, SALE_RETURN)",
           items: {
             type: "object" as const,
+            required: ["status", "count", "totalAmount"],
             properties: {
-              status: { type: "string" as const, example: "FINAL" },
+              status: { type: "string" as const, enum: INVOICE_STATUSES, example: "FINAL" },
               count: { type: "integer" as const, example: 120 },
               totalAmount: { type: "number" as const, example: 180000.0 },
             },
@@ -600,6 +670,7 @@ export const swaggerComponents = {
           type: "array" as const,
           items: {
             type: "object" as const,
+            required: ["status", "count", "totalAmount", "totalPaid"],
             properties: {
               status: {
                 type: "string" as const,
@@ -619,6 +690,15 @@ export const swaggerComponents = {
           description: "Latest sale invoices and sale returns (purchase bills excluded)",
           items: {
             type: "object" as const,
+            required: [
+              "id",
+              "invoiceNumber",
+              "invoiceDate",
+              "partyName",
+              "totalAmount",
+              "paidAmount",
+              "status",
+            ],
             properties: {
               id: { type: "integer" as const },
               invoiceNumber: { type: "string" as const, example: "INV-2026-001" },
@@ -626,7 +706,7 @@ export const swaggerComponents = {
               partyName: { type: "string" as const, example: "XYZ Corp" },
               totalAmount: { type: "number" as const, example: 5000.0 },
               paidAmount: { type: "number" as const, example: 2500.0 },
-              status: { type: "string" as const, example: "FINAL" },
+              status: { type: "string" as const, enum: INVOICE_STATUSES, example: "FINAL" },
             },
           },
         },
@@ -752,6 +832,17 @@ export const swaggerComponents = {
         message: { type: "string" as const },
         isRead: { type: "boolean" as const, example: false },
         createdAt: { type: "string" as const, format: "date-time" },
+      },
+    },
+    AlertsListData: {
+      type: "object" as const,
+      required: ["alerts", "count"] as const,
+      properties: {
+        alerts: {
+          type: "array" as const,
+          items: { $ref: "#/components/schemas/Alert" },
+        },
+        count: { type: "integer" as const },
       },
     },
     Category: {
@@ -935,6 +1026,65 @@ export const swaggerComponents = {
         },
         count: { type: "integer" as const },
         total: { type: "integer" as const },
+      },
+    },
+    StockEntriesByItemData: {
+      type: "object" as const,
+      required: ["entries", "count"] as const,
+      properties: {
+        entries: {
+          type: "array" as const,
+          items: { $ref: "#/components/schemas/StockEntry" },
+        },
+        count: { type: "integer" as const },
+      },
+    },
+    StockLedgerListData: {
+      type: "object" as const,
+      required: ["ledger", "count"] as const,
+      properties: {
+        ledger: {
+          type: "array" as const,
+          items: { $ref: "#/components/schemas/StockMovement" },
+        },
+        count: { type: "integer" as const },
+      },
+    },
+    ItemsListData: {
+      type: "object" as const,
+      required: ["items", "count", "total"] as const,
+      properties: {
+        items: {
+          type: "array" as const,
+          items: { $ref: "#/components/schemas/Item" },
+        },
+        count: { type: "integer" as const },
+        total: {
+          type: "integer" as const,
+          description: "Total matching items (for pagination)",
+        },
+      },
+    },
+    UnitsListData: {
+      type: "object" as const,
+      required: ["units", "count"] as const,
+      properties: {
+        units: {
+          type: "array" as const,
+          items: { $ref: "#/components/schemas/Unit" },
+        },
+        count: { type: "integer" as const },
+      },
+    },
+    CategoriesListData: {
+      type: "object" as const,
+      required: ["categories", "count"] as const,
+      properties: {
+        categories: {
+          type: "array" as const,
+          items: { $ref: "#/components/schemas/Category" },
+        },
+        count: { type: "integer" as const },
       },
     },
     CreateStockEntry: {
@@ -1216,6 +1366,27 @@ export const swaggerComponents = {
         period: { $ref: "#/components/schemas/PartyStatementPeriod" },
       },
     },
+    PartiesListData: {
+      type: "object" as const,
+      required: ["parties", "count"] as const,
+      properties: {
+        parties: {
+          type: "array" as const,
+          items: { $ref: "#/components/schemas/Party" },
+        },
+        count: { type: "integer" as const },
+      },
+    },
+    PartyConsigneesListData: {
+      type: "object" as const,
+      required: ["consignees"] as const,
+      properties: {
+        consignees: {
+          type: "array" as const,
+          items: { $ref: "#/components/schemas/PartyConsignee" },
+        },
+      },
+    },
     PartyStatementPdf: {
       type: "object" as const,
       description:
@@ -1344,6 +1515,19 @@ export const swaggerComponents = {
         createdAt: { type: "string" as const, format: "date-time" },
       },
     },
+    ReceiptsListData: {
+      type: "object" as const,
+      required: ["receipts", "page", "pageSize", "count"] as const,
+      properties: {
+        receipts: {
+          type: "array" as const,
+          items: { $ref: "#/components/schemas/ReceiptSummary" },
+        },
+        page: { type: "integer" as const },
+        pageSize: { type: "integer" as const },
+        count: { type: "integer" as const, description: "Total matching receipts" },
+      },
+    },
     OpenInvoiceForParty: {
       type: "object" as const,
       description:
@@ -1448,6 +1632,19 @@ export const swaggerComponents = {
         createdAt: { type: "string" as const, format: "date-time" },
       },
     },
+    OutboundPaymentsListData: {
+      type: "object" as const,
+      required: ["payments", "page", "pageSize", "count"] as const,
+      properties: {
+        payments: {
+          type: "array" as const,
+          items: { $ref: "#/components/schemas/OutboundPayment" },
+        },
+        page: { type: "integer" as const },
+        pageSize: { type: "integer" as const },
+        count: { type: "integer" as const },
+      },
+    },
     MarkInvoiceCommunication: {
       type: "object" as const,
       properties: {
@@ -1461,6 +1658,56 @@ export const swaggerComponents = {
           type: "object" as const,
           additionalProperties: true,
           nullable: true,
+        },
+      },
+    },
+    InvoiceCommunicationsStatusData: {
+      type: "object" as const,
+      properties: {
+        sent: {
+          type: "object" as const,
+          nullable: true,
+          properties: {
+            action: { type: "string" as const, example: "SENT" },
+            channel: { type: "string" as const },
+            actionDate: { type: "string" as const, format: "date" },
+            isToday: { type: "boolean" as const },
+          },
+        },
+        reminder: {
+          type: "object" as const,
+          nullable: true,
+          properties: {
+            action: { type: "string" as const, example: "REMINDER" },
+            channel: { type: "string" as const },
+            actionDate: { type: "string" as const, format: "date" },
+            isToday: { type: "boolean" as const },
+          },
+        },
+      },
+    },
+    InvoicePdfDownloadData: {
+      type: "object" as const,
+      required: ["invoiceId", "invoiceNumber", "downloadUrl", "format", "filename"] as const,
+      properties: {
+        invoiceId: { type: "integer" as const },
+        invoiceNumber: { type: "string" as const, example: "INV-000001" },
+        downloadUrl: {
+          type: "string" as const,
+          nullable: true,
+          description: "Signed URL when storage is configured.",
+        },
+        format: { type: "string" as const, example: "pdf" },
+        filename: { type: "string" as const, example: "INV-000001.pdf" },
+        generatedAt: {
+          type: "string" as const,
+          format: "date-time",
+          nullable: true,
+        },
+        message: {
+          type: "string" as const,
+          nullable: true,
+          description: "Present when storage is not configured.",
         },
       },
     },
@@ -1646,6 +1893,31 @@ export const swaggerComponents = {
         },
       },
     },
+    InvoicesListData: {
+      type: "object" as const,
+      required: ["invoices", "page", "pageSize", "count"] as const,
+      properties: {
+        invoices: {
+          type: "array" as const,
+          items: { $ref: "#/components/schemas/Invoice" },
+        },
+        page: { type: "integer" as const },
+        pageSize: { type: "integer" as const },
+        count: {
+          type: "integer" as const,
+          description: "Total number of matching invoices (for pagination)",
+        },
+      },
+    },
+    InvoiceNextNumberData: {
+      type: "object" as const,
+      required: ["nextNumber", "financialYear", "invoiceType"] as const,
+      properties: {
+        nextNumber: { type: "string" as const, example: "INV-000003" },
+        financialYear: { type: "string" as const, example: "2025-2026" },
+        invoiceType: { type: "string" as const, enum: INVOICE_TYPES },
+      },
+    },
     InvoiceItem: {
       type: "object" as const,
       properties: {
@@ -1753,6 +2025,25 @@ export const swaggerComponents = {
         updatedAt: { type: "string" as const, format: "date-time" },
       },
     },
+    SubscriptionPlansListData: {
+      type: "object" as const,
+      required: ["plans", "count"] as const,
+      properties: {
+        plans: {
+          type: "array" as const,
+          items: { $ref: "#/components/schemas/SubscriptionPlan" },
+        },
+        count: { type: "integer" as const },
+      },
+    },
+    SubscriptionWithPlanData: {
+      type: "object" as const,
+      required: ["subscription", "plan"] as const,
+      properties: {
+        subscription: { $ref: "#/components/schemas/Subscription" },
+        plan: { $ref: "#/components/schemas/SubscriptionPlan" },
+      },
+    },
     CreateSubscription: {
       type: "object" as const,
       required: ["planId"],
@@ -1804,6 +2095,19 @@ export const swaggerComponents = {
         createdAt: { type: "string" as const, format: "date-time" },
       },
     },
+    AuditLogListData: {
+      type: "object" as const,
+      required: ["logs", "page", "pageSize", "count"] as const,
+      properties: {
+        logs: {
+          type: "array" as const,
+          items: { $ref: "#/components/schemas/AuditLog" },
+        },
+        page: { type: "integer" as const, description: "Current page (1-indexed)" },
+        pageSize: { type: "integer" as const },
+        count: { type: "integer" as const, description: "Total matching rows (list endpoints)" },
+      },
+    },
     CreateCreditNote: {
       type: "object" as const,
       required: ["invoiceId", "amount"],
@@ -1842,6 +2146,17 @@ export const swaggerComponents = {
         deletedAt: { type: "string" as const, format: "date-time", nullable: true },
       },
     },
+    CreditNotesListData: {
+      type: "object" as const,
+      required: ["creditNotes", "count"] as const,
+      properties: {
+        creditNotes: {
+          type: "array" as const,
+          items: { $ref: "#/components/schemas/CreditNote" },
+        },
+        count: { type: "integer" as const },
+      },
+    },
     StockMovement: {
       type: "object" as const,
       properties: {
@@ -1875,6 +2190,17 @@ export const swaggerComponents = {
         role: { type: "string" as const, enum: USER_ROLES },
         isActive: { type: "boolean" as const },
         createdAt: { type: "string" as const, format: "date-time" },
+      },
+    },
+    BusinessUsersListData: {
+      type: "object" as const,
+      required: ["users", "count"] as const,
+      properties: {
+        users: {
+          type: "array" as const,
+          items: { $ref: "#/components/schemas/BusinessUser" },
+        },
+        count: { type: "integer" as const },
       },
     },
     UpdateInvoice: {
@@ -2027,6 +2353,48 @@ export const swaggerComponents = {
           items: { $ref: "#/components/schemas/ItemizedTaxItem" },
         },
         count: { type: "integer" as const },
+      },
+    },
+    GstExportData: {
+      type: "object" as const,
+      required: [
+        "format",
+        "exportedAt",
+        "period",
+        "summary",
+        "monthlyBreakdown",
+        "invoices",
+        "invoiceCount",
+      ] as const,
+      properties: {
+        format: { type: "string" as const, enum: ["json"] as const },
+        exportedAt: { type: "string" as const, format: "date-time" },
+        period: {
+          type: "object" as const,
+          required: ["startDate", "endDate"] as const,
+          properties: {
+            startDate: { type: "string" as const, format: "date" },
+            endDate: { type: "string" as const, format: "date" },
+          },
+        },
+        summary: {
+          type: "object" as const,
+          required: ["totalCgst", "totalSgst", "totalIgst"] as const,
+          properties: {
+            totalCgst: { type: "string" as const },
+            totalSgst: { type: "string" as const },
+            totalIgst: { type: "string" as const },
+          },
+        },
+        monthlyBreakdown: {
+          type: "array" as const,
+          items: { $ref: "#/components/schemas/GSTMonthlyBreakdown" },
+        },
+        invoices: {
+          type: "array" as const,
+          items: { $ref: "#/components/schemas/ItemizedTaxItem" },
+        },
+        invoiceCount: { type: "integer" as const },
       },
     },
     ReceiptRegisterRow: {
@@ -2289,9 +2657,13 @@ export const swaggerComponents = {
     },
     ReportsDashboard: {
       type: "object" as const,
+      description:
+        "Returned in `data` from GET /api/reports/dashboard. Invoice row: all non-deleted invoice types in `invoice_date` range. Receipts/payouts: in-range by receipt/payout time. `debt` / `payables`: current party-ledger snapshot (not scoped to the period). Amounts are decimal strings.",
+      required: ["period", "receipts", "invoices", "payouts", "debt", "payables"],
       properties: {
         period: {
           type: "object" as const,
+          required: ["startDate", "endDate"],
           properties: {
             startDate: { type: "string" as const, format: "date" },
             endDate: { type: "string" as const, format: "date" },
@@ -2299,6 +2671,7 @@ export const swaggerComponents = {
         },
         receipts: {
           type: "object" as const,
+          required: ["count", "totalAmount"],
           properties: {
             count: { type: "integer" as const },
             totalAmount: { type: "string" as const },
@@ -2306,6 +2679,7 @@ export const swaggerComponents = {
         },
         invoices: {
           type: "object" as const,
+          required: ["count", "totalAmount"],
           properties: {
             count: { type: "integer" as const },
             totalAmount: { type: "string" as const },
@@ -2313,6 +2687,7 @@ export const swaggerComponents = {
         },
         payouts: {
           type: "object" as const,
+          required: ["count", "totalAmount"],
           properties: {
             count: { type: "integer" as const },
             totalAmount: { type: "string" as const },
@@ -2320,6 +2695,7 @@ export const swaggerComponents = {
         },
         debt: {
           type: "object" as const,
+          required: ["totalReceivable", "debtorCount"],
           properties: {
             totalReceivable: {
               type: "string" as const,
@@ -2330,6 +2706,7 @@ export const swaggerComponents = {
         },
         payables: {
           type: "object" as const,
+          required: ["totalPayable", "creditorCount"],
           properties: {
             totalPayable: {
               type: "string" as const,

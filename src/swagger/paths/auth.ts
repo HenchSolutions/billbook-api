@@ -1,3 +1,9 @@
+import {
+  successEnvelope,
+  successEnvelopeData,
+  successEnvelopeNullData,
+} from "../success-envelope.js";
+
 export const swaggerPathsAuth = {
   "/api/auth/signup/request-otp": {
     post: {
@@ -16,7 +22,9 @@ export const swaggerPathsAuth = {
         "200": {
           description: "OTP sent successfully",
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/OtpRequestResponse" } },
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/OtpRequestResponse"),
+            },
           },
         },
         "400": { $ref: "#/components/responses/ValidationError" },
@@ -41,7 +49,7 @@ export const swaggerPathsAuth = {
           description: "User registered successfully",
           content: {
             "application/json": {
-              schema: { $ref: "#/components/schemas/VerifyOtpAuthResponse" },
+              schema: successEnvelope("#/components/schemas/VerifyOtpAuthResponse"),
             },
           },
         },
@@ -66,7 +74,9 @@ export const swaggerPathsAuth = {
         "200": {
           description: "OTP sent successfully",
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/OtpRequestResponse" } },
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/OtpRequestResponse"),
+            },
           },
         },
         "400": { $ref: "#/components/responses/ValidationError" },
@@ -93,7 +103,7 @@ export const swaggerPathsAuth = {
           description: "Login successful",
           content: {
             "application/json": {
-              schema: { $ref: "#/components/schemas/VerifyOtpAuthResponse" },
+              schema: successEnvelope("#/components/schemas/VerifyOtpAuthResponse"),
             },
           },
         },
@@ -121,10 +131,10 @@ export const swaggerPathsAuth = {
       },
       responses: {
         "200": {
-          description: "OTP emailed; same response shape as other OTP request endpoints",
+          description: "OTP emailed; same inner `data` shape as other OTP request endpoints",
           content: {
             "application/json": {
-              schema: { $ref: "#/components/schemas/PasswordResetOtpRequestResponse" },
+              schema: successEnvelope("#/components/schemas/PasswordResetOtpRequestResponse"),
             },
           },
         },
@@ -154,7 +164,7 @@ export const swaggerPathsAuth = {
           description: "OTP verified; resetToken issued",
           content: {
             "application/json": {
-              schema: { $ref: "#/components/schemas/VerifyPasswordResetOtpResponse" },
+              schema: successEnvelope("#/components/schemas/VerifyPasswordResetOtpResponse"),
             },
           },
         },
@@ -182,7 +192,7 @@ export const swaggerPathsAuth = {
           description: "Password reset successfully",
           content: {
             "application/json": {
-              schema: { $ref: "#/components/schemas/ResetPasswordResponse" },
+              schema: successEnvelope("#/components/schemas/ResetPasswordResponse"),
             },
           },
         },
@@ -208,10 +218,13 @@ export const swaggerPathsAuth = {
           description: "Tokens rotated successfully. Previous refresh token is now invalid.",
           content: {
             "application/json": {
-              schema: {
-                type: "object" as const,
-                properties: { tokens: { $ref: "#/components/schemas/TokenPair" } },
-              },
+              schema: successEnvelopeData({
+                type: "object",
+                required: ["tokens"],
+                properties: {
+                  tokens: { $ref: "#/components/schemas/TokenPair" },
+                },
+              }),
             },
           },
         },
@@ -226,7 +239,7 @@ export const swaggerPathsAuth = {
     post: {
       summary: "Logout (server-side token invalidation)",
       description:
-        "Invalidates the user's refresh token hash in the database. The access token remains valid until it expires (short-lived). Client should also discard both tokens locally.",
+        "Invalidates the user's refresh token hash in the database. The access token remains valid until it expires (short-lived). Client should also discard both tokens locally. `data` is JSON `null`.",
       tags: ["Auth"],
       security: [{ BearerAuth: [] }],
       responses: {
@@ -234,16 +247,7 @@ export const swaggerPathsAuth = {
           description: "Logged out — refresh token invalidated server-side",
           content: {
             "application/json": {
-              schema: {
-                type: "object" as const,
-                properties: {
-                  success: { type: "boolean" as const, example: true },
-                  message: {
-                    type: "string" as const,
-                    example: "Logged out successfully. Please discard your tokens.",
-                  },
-                },
-              },
+              schema: successEnvelopeNullData(),
             },
           },
         },
@@ -260,7 +264,9 @@ export const swaggerPathsAuth = {
         "200": {
           description: "Current user info",
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/CurrentUser" } },
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/CurrentUser"),
+            },
           },
         },
         "401": { $ref: "#/components/responses/Unauthorized" },

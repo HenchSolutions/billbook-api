@@ -1,4 +1,5 @@
 import { INVOICE_STATUSES, INVOICE_TYPES } from "../../constants/index.js";
+import { successEnvelope } from "../success-envelope.js";
 
 export const swaggerPathsInvoices = {
   "/api/invoices": {
@@ -16,7 +17,9 @@ export const swaggerPathsInvoices = {
       responses: {
         "201": {
           description: "Invoice created",
-          content: { "application/json": { schema: { $ref: "#/components/schemas/Invoice" } } },
+          content: {
+            "application/json": { schema: successEnvelope("#/components/schemas/Invoice") },
+          },
         },
         "400": { $ref: "#/components/responses/ValidationError" },
         "404": { description: "Party or stock entry not found" },
@@ -72,21 +75,7 @@ export const swaggerPathsInvoices = {
           description: "Paginated list of invoices",
           content: {
             "application/json": {
-              schema: {
-                type: "object" as const,
-                properties: {
-                  invoices: {
-                    type: "array" as const,
-                    items: { $ref: "#/components/schemas/Invoice" },
-                  },
-                  page: { type: "integer" as const },
-                  pageSize: { type: "integer" as const },
-                  count: {
-                    type: "integer" as const,
-                    description: "Total number of matching invoices (for pagination)",
-                  },
-                },
-              },
+              schema: successEnvelope("#/components/schemas/InvoicesListData"),
             },
           },
         },
@@ -129,29 +118,7 @@ export const swaggerPathsInvoices = {
           description: "Next number preview",
           content: {
             "application/json": {
-              schema: {
-                type: "object" as const,
-                properties: {
-                  success: { type: "boolean" as const },
-                  data: {
-                    type: "object" as const,
-                    properties: {
-                      nextNumber: { type: "string" as const, example: "INV-000003" },
-                      financialYear: { type: "string" as const, example: "2025-2026" },
-                      invoiceType: {
-                        type: "string" as const,
-                        enum: [
-                          "SALE_INVOICE",
-                          "SALE_RETURN",
-                          "PURCHASE_INVOICE",
-                          "PURCHASE_RETURN",
-                        ],
-                      },
-                    },
-                  },
-                  message: { type: "string" as const },
-                },
-              },
+              schema: successEnvelope("#/components/schemas/InvoiceNextNumberData"),
             },
           },
         },
@@ -188,28 +155,7 @@ export const swaggerPathsInvoices = {
           description: "Same as GET /api/invoices/next-number",
           content: {
             "application/json": {
-              schema: {
-                type: "object" as const,
-                properties: {
-                  success: { type: "boolean" as const },
-                  data: {
-                    type: "object" as const,
-                    properties: {
-                      nextNumber: { type: "string" as const },
-                      financialYear: { type: "string" as const },
-                      invoiceType: {
-                        type: "string" as const,
-                        enum: [
-                          "SALE_INVOICE",
-                          "SALE_RETURN",
-                          "PURCHASE_INVOICE",
-                          "PURCHASE_RETURN",
-                        ],
-                      },
-                    },
-                  },
-                },
-              },
+              schema: successEnvelope("#/components/schemas/InvoiceNextNumberData"),
             },
           },
         },
@@ -233,7 +179,9 @@ export const swaggerPathsInvoices = {
         "200": {
           description: "Invoice with items and payments",
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/InvoiceDetail" } },
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/InvoiceDetail"),
+            },
           },
         },
         "404": { $ref: "#/components/responses/NotFound" },
@@ -263,7 +211,7 @@ export const swaggerPathsInvoices = {
         "200": {
           description: "Invoice updated",
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/Invoice" } },
+            "application/json": { schema: successEnvelope("#/components/schemas/Invoice") },
           },
         },
         "400": { $ref: "#/components/responses/ValidationError" },
@@ -296,7 +244,12 @@ export const swaggerPathsInvoices = {
         },
       },
       responses: {
-        "200": { description: "Invoice cancelled" },
+        "200": {
+          description: "Invoice cancelled",
+          content: {
+            "application/json": { schema: successEnvelope("#/components/schemas/Invoice") },
+          },
+        },
         "400": { $ref: "#/components/responses/ValidationError" },
         "403": { $ref: "#/components/responses/Forbidden" },
         "404": { $ref: "#/components/responses/NotFound" },
@@ -331,7 +284,7 @@ export const swaggerPathsInvoices = {
         "200": {
           description: "Invoice finalized (or already finalized — idempotent response)",
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/Invoice" } },
+            "application/json": { schema: successEnvelope("#/components/schemas/Invoice") },
           },
         },
         "400": {
@@ -371,7 +324,9 @@ export const swaggerPathsInvoices = {
         "201": {
           description: "Receipt created; allocation to this invoice (if any)",
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/InvoicePaymentRecorded" } },
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/InvoicePaymentRecorded"),
+            },
           },
         },
         "400": {

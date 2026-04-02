@@ -12,8 +12,14 @@ import receiptRoutes from "./modules/receipt/routes.js";
 import reportingRoutes from "./modules/reporting/routes.js";
 import subscriptionRoutes from "./modules/subscription/routes.js";
 import taxRoutes from "./modules/tax/routes.js";
+import { ResponseHelper } from "./utils/response.helper.js";
 
 const router = Router();
+
+/** Liveness probe; same JSON shape as documented in OpenAPI `/api/health`. */
+router.get("/health", (_req, res) => {
+  return ResponseHelper.success(res, { status: "ok", timestamp: new Date().toISOString() }, "OK");
+});
 
 // API routes
 router.use("/auth", authRoutes);

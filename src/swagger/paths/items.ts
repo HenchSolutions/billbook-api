@@ -1,4 +1,5 @@
 import { ITEM_TYPES } from "../../constants/index.js";
+import { successEnvelope, successEnvelopeNullData } from "../success-envelope.js";
 
 export const swaggerPathsItems = {
   "/api/items": {
@@ -15,7 +16,9 @@ export const swaggerPathsItems = {
       responses: {
         "201": {
           description: "Item created",
-          content: { "application/json": { schema: { $ref: "#/components/schemas/Item" } } },
+          content: {
+            "application/json": { schema: successEnvelope("#/components/schemas/Item") },
+          },
         },
         "400": { $ref: "#/components/responses/ValidationError" },
         "401": { $ref: "#/components/responses/Unauthorized" },
@@ -63,20 +66,7 @@ export const swaggerPathsItems = {
           description: "List of items (use includeInactive=true to see inactive items)",
           content: {
             "application/json": {
-              schema: {
-                type: "object" as const,
-                properties: {
-                  items: {
-                    type: "array" as const,
-                    items: { $ref: "#/components/schemas/Item" },
-                  },
-                  count: { type: "integer" as const },
-                  total: {
-                    type: "integer" as const,
-                    description: "Total matching items (for pagination)",
-                  },
-                },
-              },
+              schema: successEnvelope("#/components/schemas/ItemsListData"),
             },
           },
         },
@@ -104,22 +94,7 @@ export const swaggerPathsItems = {
           description: "units: [{ id, value, label, type }], count",
           content: {
             "application/json": {
-              schema: {
-                type: "object" as const,
-                properties: {
-                  success: { type: "boolean" as const },
-                  data: {
-                    type: "object" as const,
-                    properties: {
-                      units: {
-                        type: "array" as const,
-                        items: { $ref: "#/components/schemas/Unit" },
-                      },
-                      count: { type: "integer" as const },
-                    },
-                  },
-                },
-              },
+              schema: successEnvelope("#/components/schemas/UnitsListData"),
             },
           },
         },
@@ -142,15 +117,7 @@ export const swaggerPathsItems = {
         "201": {
           description: "Unit created",
           content: {
-            "application/json": {
-              schema: {
-                type: "object" as const,
-                properties: {
-                  success: { type: "boolean" as const },
-                  data: { $ref: "#/components/schemas/Unit" },
-                },
-              },
-            },
+            "application/json": { schema: successEnvelope("#/components/schemas/Unit") },
           },
         },
         "400": { $ref: "#/components/responses/ValidationError" },
@@ -178,15 +145,7 @@ export const swaggerPathsItems = {
         "200": {
           description: "Unit updated",
           content: {
-            "application/json": {
-              schema: {
-                type: "object" as const,
-                properties: {
-                  success: { type: "boolean" as const },
-                  data: { $ref: "#/components/schemas/Unit" },
-                },
-              },
-            },
+            "application/json": { schema: successEnvelope("#/components/schemas/Unit") },
           },
         },
         "400": { $ref: "#/components/responses/ValidationError" },
@@ -205,7 +164,12 @@ export const swaggerPathsItems = {
         { name: "unitId", in: "path" as const, required: true, schema: { type: "integer" } },
       ],
       responses: {
-        "200": { description: "Unit deleted" },
+        "200": {
+          description: "Unit deleted (`data` is null)",
+          content: {
+            "application/json": { schema: successEnvelopeNullData() },
+          },
+        },
         "401": { $ref: "#/components/responses/Unauthorized" },
         "403": { $ref: "#/components/responses/Forbidden" },
         "404": { $ref: "#/components/responses/NotFound" },
@@ -226,7 +190,9 @@ export const swaggerPathsItems = {
       responses: {
         "201": {
           description: "Category created",
-          content: { "application/json": { schema: { $ref: "#/components/schemas/Category" } } },
+          content: {
+            "application/json": { schema: successEnvelope("#/components/schemas/Category") },
+          },
         },
         "400": { $ref: "#/components/responses/ValidationError" },
         "401": { $ref: "#/components/responses/Unauthorized" },
@@ -256,16 +222,7 @@ export const swaggerPathsItems = {
           description: "List of categories",
           content: {
             "application/json": {
-              schema: {
-                type: "object" as const,
-                properties: {
-                  categories: {
-                    type: "array" as const,
-                    items: { $ref: "#/components/schemas/Category" },
-                  },
-                  count: { type: "integer" as const },
-                },
-              },
+              schema: successEnvelope("#/components/schemas/CategoriesListData"),
             },
           },
         },
@@ -284,7 +241,9 @@ export const swaggerPathsItems = {
       responses: {
         "200": {
           description: "Category",
-          content: { "application/json": { schema: { $ref: "#/components/schemas/Category" } } },
+          content: {
+            "application/json": { schema: successEnvelope("#/components/schemas/Category") },
+          },
         },
         "404": { $ref: "#/components/responses/NotFound" },
       },
@@ -303,7 +262,12 @@ export const swaggerPathsItems = {
         },
       },
       responses: {
-        "200": { description: "Category updated" },
+        "200": {
+          description: "Category updated",
+          content: {
+            "application/json": { schema: successEnvelope("#/components/schemas/Category") },
+          },
+        },
         "404": { $ref: "#/components/responses/NotFound" },
         "409": { description: "Category name already exists" },
       },
@@ -316,7 +280,12 @@ export const swaggerPathsItems = {
         { name: "categoryId", in: "path" as const, required: true, schema: { type: "integer" } },
       ],
       responses: {
-        "200": { description: "Category deleted" },
+        "200": {
+          description: "Category deleted",
+          content: {
+            "application/json": { schema: successEnvelope("#/components/schemas/Category") },
+          },
+        },
         "403": { $ref: "#/components/responses/Forbidden" },
         "404": { $ref: "#/components/responses/NotFound" },
       },
@@ -339,7 +308,9 @@ export const swaggerPathsItems = {
         "200": {
           description: "Item details with current stock information",
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/ItemDetail" } },
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/ItemDetail"),
+            },
           },
         },
         "404": { $ref: "#/components/responses/NotFound" },
@@ -367,7 +338,12 @@ export const swaggerPathsItems = {
         },
       },
       responses: {
-        "200": { description: "Item updated (including isActive for activate/deactivate)" },
+        "200": {
+          description: "Item updated (including isActive for activate/deactivate)",
+          content: {
+            "application/json": { schema: successEnvelope("#/components/schemas/Item") },
+          },
+        },
         "404": { $ref: "#/components/responses/NotFound" },
       },
     },
@@ -386,7 +362,12 @@ export const swaggerPathsItems = {
         },
       ],
       responses: {
-        "200": { description: "Item deleted" },
+        "200": {
+          description: "Item deactivated",
+          content: {
+            "application/json": { schema: successEnvelope("#/components/schemas/Item") },
+          },
+        },
         "403": { $ref: "#/components/responses/Forbidden" },
         "404": { $ref: "#/components/responses/NotFound" },
       },
@@ -429,7 +410,7 @@ export const swaggerPathsItems = {
           description: "Stock list with full item master details",
           content: {
             "application/json": {
-              schema: { $ref: "#/components/schemas/StockListResponse" },
+              schema: successEnvelope("#/components/schemas/StockListResponse"),
             },
           },
         },
@@ -452,7 +433,9 @@ export const swaggerPathsItems = {
         "201": {
           description: "Stock entry created",
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/StockEntry" } },
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/StockEntry"),
+            },
           },
         },
         "400": { $ref: "#/components/responses/ValidationError" },
@@ -501,7 +484,7 @@ export const swaggerPathsItems = {
           description: "Stock entries with full item master details",
           content: {
             "application/json": {
-              schema: { $ref: "#/components/schemas/StockEntriesListResponse" },
+              schema: successEnvelope("#/components/schemas/StockEntriesListResponse"),
             },
           },
         },
@@ -520,7 +503,9 @@ export const swaggerPathsItems = {
         "200": {
           description: "Stock entry",
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/StockEntry" } },
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/StockEntry"),
+            },
           },
         },
         "404": { $ref: "#/components/responses/NotFound" },
@@ -545,7 +530,9 @@ export const swaggerPathsItems = {
         "200": {
           description: "Stock entry updated",
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/StockEntry" } },
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/StockEntry"),
+            },
           },
         },
         "400": { $ref: "#/components/responses/ValidationError" },
@@ -562,7 +549,14 @@ export const swaggerPathsItems = {
         { name: "itemId", in: "path" as const, required: true, schema: { type: "integer" } },
       ],
       responses: {
-        "200": { description: "entries: StockEntry[], count" },
+        "200": {
+          description: "entries: StockEntry[], count",
+          content: {
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/StockEntriesByItemData"),
+            },
+          },
+        },
         "404": { $ref: "#/components/responses/NotFound" },
       },
     },
@@ -592,6 +586,11 @@ export const swaggerPathsItems = {
         "201": {
           description:
             "Stock movement created (id, itemId, movementType ADJUSTMENT, quantity, referenceId, referenceType: STOCK_ENTRY when stockEntryId was sent, else ADJUSTMENT; notes, createdBy, createdAt)",
+          content: {
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/StockMovement"),
+            },
+          },
         },
         "400": { $ref: "#/components/responses/ValidationError" },
         "401": { $ref: "#/components/responses/Unauthorized" },
@@ -614,7 +613,14 @@ export const swaggerPathsItems = {
         },
       ],
       responses: {
-        "200": { description: "Stock ledger entries" },
+        "200": {
+          description: "Stock ledger entries",
+          content: {
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/StockLedgerListData"),
+            },
+          },
+        },
       },
     },
   },

@@ -1,4 +1,5 @@
 import { OUTBOUND_PAYMENT_CATEGORIES } from "../../constants/index.js";
+import { successEnvelope } from "../success-envelope.js";
 
 export const swaggerPathsPayments = {
   "/api/payments/outbound": {
@@ -20,7 +21,9 @@ export const swaggerPathsPayments = {
         "201": {
           description: "Outbound payment recorded",
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/OutboundPayment" } },
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/OutboundPayment"),
+            },
           },
         },
         "400": { $ref: "#/components/responses/ValidationError" },
@@ -50,18 +53,7 @@ export const swaggerPathsPayments = {
           description: "Paginated outbound payments",
           content: {
             "application/json": {
-              schema: {
-                type: "object" as const,
-                properties: {
-                  payments: {
-                    type: "array" as const,
-                    items: { $ref: "#/components/schemas/OutboundPayment" },
-                  },
-                  page: { type: "integer" as const },
-                  pageSize: { type: "integer" as const },
-                  count: { type: "integer" as const },
-                },
-              },
+              schema: successEnvelope("#/components/schemas/OutboundPaymentsListData"),
             },
           },
         },
@@ -86,7 +78,9 @@ export const swaggerPathsPayments = {
         "200": {
           description: "PDF metadata",
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/PdfSignedUrlResponse" } },
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/PdfSignedUrlResponse"),
+            },
           },
         },
         "404": { $ref: "#/components/responses/NotFound" },

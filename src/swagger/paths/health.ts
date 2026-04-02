@@ -1,20 +1,17 @@
+import { successEnvelope } from "../success-envelope.js";
+
 export const swaggerPathsHealth = {
   "/api/health": {
     get: {
       summary: "Health check",
+      description: "Unauthenticated. Returns standard `{ success, data }` envelope.",
       tags: ["Health"],
       responses: {
         "200": {
           description: "Service is healthy",
           content: {
             "application/json": {
-              schema: {
-                type: "object" as const,
-                properties: {
-                  status: { type: "string" as const, example: "ok" },
-                  timestamp: { type: "string" as const, format: "date-time" },
-                },
-              },
+              schema: successEnvelope("#/components/schemas/HealthCheckData"),
             },
           },
         },

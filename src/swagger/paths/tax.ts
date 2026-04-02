@@ -1,3 +1,5 @@
+import { successEnvelope } from "../success-envelope.js";
+
 export const swaggerPathsTax = {
   "/api/tax/gst-summary": {
     get: {
@@ -24,7 +26,9 @@ export const swaggerPathsTax = {
         "200": {
           description: "GST summary report",
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/GSTSummaryReport" } },
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/GSTSummaryReport"),
+            },
           },
         },
         "400": { description: "Date range exceeds 12 months or start > end" },
@@ -56,7 +60,9 @@ export const swaggerPathsTax = {
         "200": {
           description: "Itemized GST report",
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/ItemizedTaxReport" } },
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/ItemizedTaxReport"),
+            },
           },
         },
         "400": { description: "Date range exceeds 12 months or start > end" },
@@ -86,29 +92,10 @@ export const swaggerPathsTax = {
       ],
       responses: {
         "200": {
-          description: "GST export data with full summary and invoice breakdown",
+          description: "GST export data with summary, monthly breakdown, and invoice lines",
           content: {
             "application/json": {
-              schema: {
-                type: "object" as const,
-                properties: {
-                  format: { type: "string" as const, example: "json" },
-                  exportedAt: { type: "string" as const, format: "date-time" },
-                  period: {
-                    type: "object" as const,
-                    properties: {
-                      startDate: { type: "string" as const, format: "date" },
-                      endDate: { type: "string" as const, format: "date" },
-                    },
-                  },
-                  summary: { $ref: "#/components/schemas/GSTSummaryReport" },
-                  invoices: {
-                    type: "array" as const,
-                    items: { $ref: "#/components/schemas/ItemizedTaxItem" },
-                  },
-                  invoiceCount: { type: "integer" as const },
-                },
-              },
+              schema: successEnvelope("#/components/schemas/GstExportData"),
             },
           },
         },

@@ -18,6 +18,8 @@ const swaggerDefinition = {
       "- **Alerts:** Low-stock and similar; list with optional `?unreadOnly=true`; PATCH to mark read.",
       "",
       "**Security:** All protected routes require `Authorization: Bearer <accessToken>`. Rate limits: 100 req/15min (global), 50 req/15min (auth OTP).",
+      "",
+      "**JSON responses:** Successful mutating and read operations use `{ success: true, data: <payload>, message?: string, requestId?: string }` unless the path explicitly documents otherwise (see `ApiSuccessEnvelopeBase` in components). Errors use `success: false` with `error` / `details` per the documented error schemas.",
     ].join("\n"),
     contact: {
       name: "BillBook Support",
