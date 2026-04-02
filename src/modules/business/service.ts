@@ -155,12 +155,12 @@ export class BusinessService {
         taxType: business.tax_type,
       },
       totalInvoices: Number(metrics.invoices?.totalInvoices || 0),
-      // Revenue = FINAL invoices only, reduced by FINAL credit notes.
+      // Revenue = FINAL sale-side documents only, reduced by FINAL credit notes.
       totalRevenue: totalRevenueNet,
       totalInvoicedGross,
       totalCredited,
       totalRevenueNet: totalRevenueNet,
-      // Paid = ledger PAYMENT credits linked to invoices.
+      // Paid = sum of ledger PAYMENT credits (includes advances and purchase-side payments).
       totalPaid,
       totalPaidFromLedger: totalPaid,
       totalPaidFromInvoiceField,

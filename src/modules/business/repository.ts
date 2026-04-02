@@ -1,8 +1,9 @@
-import { eq, and, sql, desc, gte } from "drizzle-orm";
+import { eq, and, sql, desc, gte, inArray } from "drizzle-orm";
 import {
   INVOICE_STATUS_FINAL,
   INVOICE_TYPE_SALE_INVOICE,
   INVOICE_TYPE_SALE_RETURN,
+  INVOICE_TYPES_SALES_DASHBOARD,
 } from "../../constants/invoice.js";
 import { db } from "../../db/client.js";
 import {
@@ -74,7 +75,8 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
         and(
           eq(invoices.business_id, businessId),
           eq(invoices.status, INVOICE_STATUS_FINAL),
-          eq(invoices.is_deleted, false)
+          eq(invoices.is_deleted, false),
+          inArray(invoices.invoice_type, INVOICE_TYPES_SALES_DASHBOARD)
         )
       );
 
@@ -181,7 +183,8 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
           and(
             eq(invoices.business_id, businessId),
             eq(invoices.status, INVOICE_STATUS_FINAL),
-            eq(invoices.is_deleted, false)
+            eq(invoices.is_deleted, false),
+            inArray(invoices.invoice_type, INVOICE_TYPES_SALES_DASHBOARD)
           )
         ),
       db
@@ -251,6 +254,7 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
           eq(invoices.business_id, businessId),
           eq(invoices.status, INVOICE_STATUS_FINAL),
           eq(invoices.is_deleted, false),
+          inArray(invoices.invoice_type, INVOICE_TYPES_SALES_DASHBOARD),
           gte(invoices.invoice_date, monthsAgo)
         )
       )
@@ -290,7 +294,8 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
         and(
           eq(invoices.business_id, businessId),
           eq(invoices.status, INVOICE_STATUS_FINAL),
-          eq(invoices.is_deleted, false)
+          eq(invoices.is_deleted, false),
+          inArray(invoices.invoice_type, INVOICE_TYPES_SALES_DASHBOARD)
         )
       )
       .groupBy(items.id, items.name)
@@ -333,7 +338,8 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
         and(
           eq(invoices.business_id, businessId),
           eq(invoices.status, INVOICE_STATUS_FINAL),
-          eq(invoices.is_deleted, false)
+          eq(invoices.is_deleted, false),
+          inArray(invoices.invoice_type, INVOICE_TYPES_SALES_DASHBOARD)
         )
       )
       .groupBy(parties.id, parties.name)
@@ -361,7 +367,13 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
         totalAmount: sql<string>`SUM(CAST(${invoices.total_amount} AS numeric))`,
       })
       .from(invoices)
-      .where(and(eq(invoices.business_id, businessId), eq(invoices.is_deleted, false)))
+      .where(
+        and(
+          eq(invoices.business_id, businessId),
+          eq(invoices.is_deleted, false),
+          inArray(invoices.invoice_type, INVOICE_TYPES_SALES_DASHBOARD)
+        )
+      )
       .groupBy(invoices.status);
 
     return statusBreakdown;
@@ -384,7 +396,8 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
         and(
           eq(invoices.business_id, businessId),
           eq(invoices.status, INVOICE_STATUS_FINAL),
-          eq(invoices.is_deleted, false)
+          eq(invoices.is_deleted, false),
+          inArray(invoices.invoice_type, INVOICE_TYPES_SALES_DASHBOARD)
         )
       ).groupBy(sql`CASE 
         WHEN ${invoices.paid_amount} >= ${invoices.total_amount} THEN 'PAID'
@@ -408,7 +421,13 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
       })
       .from(invoices)
       .innerJoin(parties, eq(invoices.party_id, parties.id))
-      .where(and(eq(invoices.business_id, businessId), eq(invoices.is_deleted, false)))
+      .where(
+        and(
+          eq(invoices.business_id, businessId),
+          eq(invoices.is_deleted, false),
+          inArray(invoices.invoice_type, INVOICE_TYPES_SALES_DASHBOARD)
+        )
+      )
       .orderBy(desc(invoices.invoice_date))
       .limit(limit);
 

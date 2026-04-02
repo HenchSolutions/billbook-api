@@ -483,16 +483,22 @@ export const swaggerComponents = {
             taxType: { type: "string" as const },
           },
         },
-        totalInvoices: { type: "integer" as const, example: 150 },
+        totalInvoices: {
+          type: "integer" as const,
+          example: 150,
+          description: "Count of FINAL sale invoices and sale returns (excludes purchase bills)",
+        },
         totalRevenue: {
           type: "number" as const,
           example: 250000.5,
-          description: "FINAL invoice revenue reduced by FINAL credit notes",
+          description:
+            "FINAL sale-side invoice net (SALE_INVOICE minus SALE_RETURN) reduced by FINAL credit notes",
         },
         totalInvoicedGross: {
           type: "number" as const,
           example: 270000.5,
-          description: "Gross FINAL invoice revenue (before credit notes)",
+          description:
+            "Gross FINAL sale-side net (SALE_INVOICE minus SALE_RETURN) before credit notes",
         },
         totalCredited: {
           type: "number" as const,
@@ -507,18 +513,18 @@ export const swaggerComponents = {
         totalPaid: {
           type: "number" as const,
           example: 200000.0,
-          description: "Ledger-derived PAYMENT credits linked to invoices",
+          description: "Sum of all PAYMENT credits on the party ledger for this business",
         },
         totalPaidFromLedger: {
           type: "number" as const,
           example: 200000.0,
-          description: "Alias of totalPaid (ledger-derived payments linked to invoices)",
+          description: "Alias of totalPaid (ledger PAYMENT credits)",
         },
         totalPaidFromInvoiceField: {
           type: "number" as const,
           example: 210000.0,
           description:
-            "Sum of invoices.paid_amount for FINAL invoices (may differ from ledger-derived totals if legacy data was updated without creating payments)",
+            "Sum of invoices.paid_amount for FINAL sale invoices and sale returns only (may differ from ledger totals)",
         },
         totalOutstanding: {
           type: "number" as const,
@@ -580,6 +586,7 @@ export const swaggerComponents = {
         },
         invoiceStatusBreakdown: {
           type: "array" as const,
+          description: "Sale-side documents only (SALE_INVOICE, SALE_RETURN)",
           items: {
             type: "object" as const,
             properties: {
@@ -605,10 +612,11 @@ export const swaggerComponents = {
             },
           },
           description:
-            "Computed from invoices.paid_amount vs invoices.total_amount for FINAL invoices (invoice-field based, not ledger-derived)",
+            "FINAL sale-side invoices only: paid_amount vs total_amount (not ledger-derived)",
         },
         recentInvoices: {
           type: "array" as const,
+          description: "Latest sale invoices and sale returns (purchase bills excluded)",
           items: {
             type: "object" as const,
             properties: {
