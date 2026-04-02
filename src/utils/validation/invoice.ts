@@ -1,41 +1,121 @@
 import { z } from "zod";
+import type { InvoiceType } from "../../constants/enums.js";
 import {
   INVOICE_COMMUNICATION_CHANNELS,
   INVOICE_STATUSES,
   INVOICE_TYPE_SALE_INVOICE,
   INVOICE_TYPES,
+  isPurchaseDocumentInvoiceType,
   PAYMENT_METHODS,
 } from "../../constants/index.js";
 import { moneyString, optionalNumericQuery, positiveMoneyString, rateString } from "./common.js";
 
-export const InvoiceItemSchema = z.object({
-  stockEntryId: z.number().int().positive(),
+/**
+ * Single line shape for create/update invoice.
+ * Sale: `stockEntryId` required (enforced below). `unitPrice` optional (defaults from entry).
+ * Purchase: no `stockEntryId` (not supported until purchase→stock integration). `itemName` + `unitPrice` required — stored as sent.
+ */
+export const InvoiceLineItemInputSchema = z.object({
+  stockEntryId: z.number().int().positive().optional(),
   quantity: positiveMoneyString("quantity"),
   unitPrice: positiveMoneyString("unitPrice").optional(),
   discountPercent: rateString("discountPercent").optional().default("0"),
+  itemName: z.string().trim().max(2000).optional(),
+  hsnCode: z.string().trim().max(20).optional(),
+  sacCode: z.string().trim().max(20).optional(),
+  isTaxable: z.boolean().optional(),
+  cgstRate: rateString("cgstRate").optional(),
+  sgstRate: rateString("sgstRate").optional(),
+  igstRate: rateString("igstRate").optional(),
 });
+
+/** @deprecated Use InvoiceLineItemInputSchema — kept for named exports compatibility. */
+export const InvoiceItemSchema = InvoiceLineItemInputSchema;
+
+export type InvoiceLineItemInput = z.infer<typeof InvoiceLineItemInputSchema>;
+
+export function validateInvoiceLineItemsForType(
+  invoiceType: InvoiceType,
+  rows: InvoiceLineItemInput[]
+): z.ZodIssue[] {
+  const issues: z.ZodIssue[] = [];
+  const isPurchase = isPurchaseDocumentInvoiceType(invoiceType);
+  rows.forEach((row, i) => {
+    if (!isPurchase) {
+      if (row.stockEntryId == null) {
+        issues.push({
+          code: z.ZodIssueCode.custom,
+          message: "stockEntryId is required for sale invoices",
+          path: ["items", i, "stockEntryId"],
+        });
+      }
+    } else {
+      if (row.stockEntryId != null) {
+        issues.push({
+          code: z.ZodIssueCode.custom,
+          message:
+            "stockEntryId is not supported on purchase invoices yet (no stock linkage until inventory-from-purchase is enabled)",
+          path: ["items", i, "stockEntryId"],
+        });
+      }
+      if (!row.itemName?.trim()) {
+        issues.push({
+          code: z.ZodIssueCode.custom,
+          message: "itemName is required for purchase invoice lines",
+          path: ["items", i, "itemName"],
+        });
+      }
+      if (row.unitPrice == null) {
+        issues.push({
+          code: z.ZodIssueCode.custom,
+          message: "unitPrice is required for purchase invoice lines",
+          path: ["items", i, "unitPrice"],
+        });
+      }
+    }
+  });
+  return issues;
+}
+
+export function parseInvoiceLineItemsForType(
+  invoiceType: InvoiceType,
+  items: unknown
+): InvoiceLineItemInput[] {
+  const rows = z.array(InvoiceLineItemInputSchema).min(1).parse(items);
+  const issues = validateInvoiceLineItemsForType(invoiceType, rows);
+  if (issues.length > 0) {
+    throw new z.ZodError(issues);
+  }
+  return rows;
+}
 
 export const InvoiceTypeSchema = z.enum(INVOICE_TYPES);
 
-export const CreateInvoiceSchema = z.object({
-  partyId: z.number().int().positive(),
-  consigneeId: z.number().int().positive().nullable().optional(),
-  invoiceType: InvoiceTypeSchema.default(INVOICE_TYPE_SALE_INVOICE),
-  invoiceDate: z
-    .string()
-    .datetime()
-    .or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)),
-  dueDate: z
-    .string()
-    .datetime()
-    .or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/))
-    .optional(),
-  items: z.array(InvoiceItemSchema).min(1, "At least one item required"),
-  discountAmount: positiveMoneyString("discountAmount").optional().default("0"),
-  discountPercent: rateString("discountPercent").optional().default("0"),
-  roundOffAmount: moneyString("roundOffAmount").optional().default("0"),
-  notes: z.string().optional(),
-});
+export const CreateInvoiceSchema = z
+  .object({
+    partyId: z.number().int().positive(),
+    consigneeId: z.number().int().positive().nullable().optional(),
+    invoiceType: InvoiceTypeSchema.default(INVOICE_TYPE_SALE_INVOICE),
+    invoiceDate: z
+      .string()
+      .datetime()
+      .or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)),
+    dueDate: z
+      .string()
+      .datetime()
+      .or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/))
+      .optional(),
+    items: z.array(InvoiceLineItemInputSchema).min(1, "At least one item required"),
+    discountAmount: positiveMoneyString("discountAmount").optional().default("0"),
+    discountPercent: rateString("discountPercent").optional().default("0"),
+    roundOffAmount: moneyString("roundOffAmount").optional().default("0"),
+    notes: z.string().optional(),
+  })
+  .superRefine((data, ctx) => {
+    for (const issue of validateInvoiceLineItemsForType(data.invoiceType, data.items)) {
+      ctx.addIssue(issue);
+    }
+  });
 
 export const RecordPaymentSchema = z.object({
   amount: positiveMoneyString("amount").refine((v) => parseFloat(v) > 0, {
@@ -78,8 +158,8 @@ export const UpdateInvoiceSchema = z.object({
   discountAmount: positiveMoneyString("discountAmount").optional(),
   discountPercent: rateString("discountPercent").optional(),
   roundOffAmount: moneyString("roundOffAmount").optional(),
-  /** When set, replaces all line items and recalculates totals (draft only). */
-  items: z.array(InvoiceItemSchema).min(1, "At least one item required").optional(),
+  /** Same line shape as create invoice; validated against effective invoice type in the service. */
+  items: z.array(z.unknown()).min(1, "At least one item required").optional(),
 });
 
 export const ListInvoicesQuerySchema = z

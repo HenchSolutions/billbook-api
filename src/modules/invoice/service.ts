@@ -6,6 +6,7 @@ import {
   INVOICE_STATUS_DRAFT,
   INVOICE_TYPE_SALE_INVOICE,
   INVOICE_TYPE_SALE_RETURN,
+  isPurchaseDocumentInvoiceType,
   type InvoiceType,
 } from "../../constants/index.js";
 import { db } from "../../db/client.js";
@@ -35,6 +36,7 @@ import {
 } from "../../utils/profile-completion.js";
 import { getClientIpFromContext } from "../../utils/request-context.js";
 import { getSignedUrl, uploadFile } from "../../utils/storage.js";
+import { parseInvoiceLineItemsForType } from "../../utils/validation/invoice.js";
 import { checkLowStockAlert } from "../alerts/service.js";
 import { auditService } from "../audit/service.js";
 import { businessRepository } from "../business/repository.js";
@@ -42,7 +44,11 @@ import { partyLedgerService } from "../parties/ledger.service.js";
 import { partyConsigneeRepository } from "../parties/party-consignee.repository.js";
 import { partyRepository } from "../parties/repository.js";
 import { subscriptionService } from "../subscription/service.js";
-import { buildLineItemsFromStockInput } from "./line-items.js";
+import {
+  buildLineItemsFromStockInput,
+  buildPurchaseLineItemsFromInput,
+  saleLineToPersisted,
+} from "./line-items.js";
 import { buildInvoicePdfData } from "./pdf-data.js";
 import { invoiceRepository } from "./repository.js";
 import { calculateInvoiceLineTax, sumInvoiceLineItemTax } from "./tax.js";
@@ -218,15 +224,14 @@ export class InvoiceService {
       }
     }
 
-    const lineItems = await buildLineItemsFromStockInput(
-      businessId,
-      business,
-      party,
-      invoiceItemsInput
-    );
+    const persistedLines = isPurchaseDocumentInvoiceType(invoiceType)
+      ? buildPurchaseLineItemsFromInput(businessId, business, party, invoiceItemsInput)
+      : (await buildLineItemsFromStockInput(businessId, business, party, invoiceItemsInput)).map(
+          saleLineToPersisted
+        );
     const consigneeSelection = await this.resolveConsigneeSelection(partyId, consigneeId);
 
-    const subTotal = moneySum(lineItems.map((li) => li.lineTotal));
+    const subTotal = moneySum(persistedLines.map((li) => li.lineTotal));
 
     // Apply invoice-level discount
     const invDiscountPct = discountPercent || "0";
@@ -234,7 +239,7 @@ export class InvoiceService {
     const afterPercentDiscount = moneySubtract(subTotal, moneyPercent(subTotal, invDiscountPct));
     const finalSubTotal = moneySubtract(afterPercentDiscount, invDiscountAmt);
 
-    const { totalCgst, totalSgst, totalIgst, totalTax } = sumInvoiceLineItemTax(lineItems);
+    const { totalCgst, totalSgst, totalIgst, totalTax } = sumInvoiceLineItemTax(persistedLines);
     const appliedRoundOff = roundOffAmount ?? "0";
 
     const totalAmount = moneyAdd(moneyAdd(finalSubTotal, totalTax), appliedRoundOff);
@@ -276,10 +281,13 @@ export class InvoiceService {
       const inv = invoiceResult[0];
 
       await tx.insert(invoiceItems).values(
-        lineItems.map((li) => ({
+        persistedLines.map((li) => ({
           invoice_id: inv.id,
-          item_id: li.item.id,
+          item_id: li.itemId,
           stock_entry_id: li.stockEntryId,
+          line_description: li.lineDescription,
+          line_hsn_code: li.lineHsnCode,
+          line_sac_code: li.lineSacCode,
           quantity: li.quantity,
           unit_price: li.unitPrice,
           discount_percent: li.discountPercent,
@@ -454,7 +462,7 @@ export class InvoiceService {
       discountAmount?: string;
       discountPercent?: string;
       roundOffAmount?: string;
-      items?: ICreateInvoiceItem[];
+      items?: unknown[];
     },
     userId: number,
     actorRole?: string
@@ -486,12 +494,13 @@ export class InvoiceService {
         throw new ApiError(404, "Business not found", { code: ErrorCode.NOT_FOUND });
       }
 
-      const lineItems = await buildLineItemsFromStockInput(
-        businessId,
-        business,
-        party,
-        updates.items
-      );
+      const lineInvoiceType = (updates.invoiceType ?? invoice.invoice_type) as InvoiceType;
+      const parsedItems = parseInvoiceLineItemsForType(lineInvoiceType, updates.items);
+      const persistedLines = isPurchaseDocumentInvoiceType(lineInvoiceType)
+        ? buildPurchaseLineItemsFromInput(businessId, business, party, parsedItems)
+        : (await buildLineItemsFromStockInput(businessId, business, party, parsedItems)).map(
+            saleLineToPersisted
+          );
 
       const invDiscountPct =
         updates.discountPercent !== undefined
@@ -506,14 +515,14 @@ export class InvoiceService {
           ? updates.roundOffAmount
           : toMoneyString(invoice.round_off_amount ?? "0");
 
-      const rawLineSubTotal = moneySum(lineItems.map((li) => li.lineTotal));
+      const rawLineSubTotal = moneySum(persistedLines.map((li) => li.lineTotal));
       const afterPercentDiscount = moneySubtract(
         rawLineSubTotal,
         moneyPercent(rawLineSubTotal, invDiscountPct)
       );
       const finalSubTotal = moneySubtract(afterPercentDiscount, invDiscountAmt);
 
-      const { totalCgst, totalSgst, totalIgst, totalTax } = sumInvoiceLineItemTax(lineItems);
+      const { totalCgst, totalSgst, totalIgst, totalTax } = sumInvoiceLineItemTax(persistedLines);
       const totalAmount = moneyAdd(moneyAdd(finalSubTotal, totalTax), appliedRoundOff);
 
       const updatePayload: Record<string, unknown> = {
@@ -566,10 +575,13 @@ export class InvoiceService {
       await invoiceRepository.transaction(async (tx) => {
         await tx.delete(invoiceItems).where(eq(invoiceItems.invoice_id, invoiceId));
         await tx.insert(invoiceItems).values(
-          lineItems.map((li) => ({
+          persistedLines.map((li) => ({
             invoice_id: invoiceId,
-            item_id: li.item.id,
+            item_id: li.itemId,
             stock_entry_id: li.stockEntryId,
+            line_description: li.lineDescription,
+            line_hsn_code: li.lineHsnCode,
+            line_sac_code: li.lineSacCode,
             quantity: li.quantity,
             unit_price: li.unitPrice,
             discount_percent: li.discountPercent,
@@ -661,7 +673,11 @@ export class InvoiceService {
           throw new ApiError(404, "Party not found", { code: ErrorCode.NOT_FOUND });
         }
 
-        const itemIds = Array.from(new Set(invoiceDetail.items.map((row) => row.item_id)));
+        const itemIds = Array.from(
+          new Set(
+            invoiceDetail.items.map((row) => row.item_id).filter((id): id is number => id != null)
+          )
+        );
         const itemRows = itemIds.length
           ? await db
               .select({
@@ -683,19 +699,38 @@ export class InvoiceService {
         if (updates.partyId !== undefined) {
           await invoiceRepository.transaction(async (tx) => {
             for (const line of invoiceDetail.items) {
-              const itemMaster = itemMap.get(line.item_id);
-              if (!itemMaster) continue;
-              const tax = calculateInvoiceLineTax(
-                toMoneyString(line.line_total),
-                { state: business.state },
-                { state: party.state },
-                {
-                  is_taxable: itemMaster.is_taxable,
-                  cgst_rate: itemMaster.cgst_rate,
-                  sgst_rate: itemMaster.sgst_rate,
-                  igst_rate: itemMaster.igst_rate,
-                }
-              );
+              const tax =
+                line.item_id != null
+                  ? (() => {
+                      const itemMaster = itemMap.get(line.item_id);
+                      if (!itemMaster) {
+                        throw new ApiError(404, `Item ${line.item_id} not found`, {
+                          code: ErrorCode.NOT_FOUND,
+                        });
+                      }
+                      return calculateInvoiceLineTax(
+                        toMoneyString(line.line_total),
+                        { state: business.state },
+                        { state: party.state },
+                        {
+                          is_taxable: itemMaster.is_taxable,
+                          cgst_rate: itemMaster.cgst_rate,
+                          sgst_rate: itemMaster.sgst_rate,
+                          igst_rate: itemMaster.igst_rate,
+                        }
+                      );
+                    })()
+                  : calculateInvoiceLineTax(
+                      toMoneyString(line.line_total),
+                      { state: business.state },
+                      { state: party.state },
+                      {
+                        is_taxable: true,
+                        cgst_rate: line.cgst_rate,
+                        sgst_rate: line.sgst_rate,
+                        igst_rate: line.igst_rate,
+                      }
+                    );
 
               totalCgst = moneyAdd(totalCgst, tax.cgstAmount);
               totalSgst = moneyAdd(totalSgst, tax.sgstAmount);
@@ -786,7 +821,9 @@ export class InvoiceService {
         .select()
         .from(invoiceItems)
         .where(eq(invoiceItems.invoice_id, invoiceId));
-      const itemIds = [...new Set(invoiceItemRows.map((r) => r.item_id))];
+      const itemIds = [
+        ...new Set(invoiceItemRows.map((r) => r.item_id).filter((id): id is number => id != null)),
+      ];
       const itemRows =
         itemIds.length > 0
           ? await db
@@ -823,6 +860,7 @@ export class InvoiceService {
 
         // Stock: returned items increase stock (movement_type RETURN, positive quantity)
         for (const row of invoiceItemRows) {
+          if (row.item_id == null) continue;
           const master = itemMap.get(row.item_id);
           if (!master || master.type !== "STOCK") continue;
           await tx.insert(stockLedger).values({
@@ -857,7 +895,8 @@ export class InvoiceService {
       return finalized;
     }
 
-    // PURCHASE_INVOICE / PURCHASE_RETURN: no stock or party ledger in this flow; just finalize
+    // PURCHASE_INVOICE / PURCHASE_RETURN: document-only finalize — no stock_ledger, no party ledger.
+    // (Purchase lines are vendor-copy only until inventory-from-purchase is implemented.)
     if (invoice.invoice_type !== INVOICE_TYPE_SALE_INVOICE) {
       const finalized = await invoiceRepository.finalizeInvoice(invoiceId, undefined, {
         updatedIp: getClientIpFromContext() ?? undefined,
@@ -888,7 +927,9 @@ export class InvoiceService {
         .from(invoiceItems)
         .where(eq(invoiceItems.invoice_id, invoiceId));
 
-      const itemIds: number[] = Array.from(new Set(invoiceItemRows.map((row) => row.item_id)));
+      const itemIds: number[] = Array.from(
+        new Set(invoiceItemRows.map((row) => row.item_id).filter((id): id is number => id != null))
+      );
       const itemRows: StockItemRow[] = itemIds.length
         ? ((await tx
             .select({ id: items.id, name: items.name, type: items.type })
@@ -901,6 +942,11 @@ export class InvoiceService {
 
       const stockRequirements = new Map<number, { required: string; itemId: number }>();
       for (const row of invoiceItemRows) {
+        if (row.item_id == null) {
+          throw new ApiError(400, "Sale invoice lines must be linked to an item (stock entry).", {
+            code: ErrorCode.BAD_REQUEST,
+          });
+        }
         const master = itemMap.get(row.item_id);
         if (!master) {
           throw new ApiError(404, `Item ${row.item_id} not found`, {
@@ -993,6 +1039,7 @@ export class InvoiceService {
 
       const stockItemIds: number[] = [];
       for (const row of invoiceItemRows) {
+        if (row.item_id == null) continue;
         const master = itemMap.get(row.item_id);
         if (!master || master.type !== "STOCK") continue;
 

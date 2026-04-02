@@ -127,10 +127,13 @@ export const invoiceItems = pgTable(
     invoice_id: integer("invoice_id")
       .notNull()
       .references(() => invoices.id, { onDelete: "cascade" }),
-    item_id: integer("item_id")
-      .notNull()
-      .references(() => items.id),
+    /** Null for vendor bill lines copied without a catalog item (purchase / purchase return). */
+    item_id: integer("item_id").references(() => items.id),
     stock_entry_id: integer("stock_entry_id").references(() => stockEntries.id),
+    /** Free-text line label from vendor invoice when item_id is null. */
+    line_description: text("line_description"),
+    line_hsn_code: varchar("line_hsn_code", { length: 20 }),
+    line_sac_code: varchar("line_sac_code", { length: 20 }),
     quantity: decimal("quantity", { precision: 15, scale: 2 }).notNull(),
     unit_price: decimal("unit_price", { precision: 15, scale: 2 }).notNull(),
     discount_percent: decimal("discount_percent", { precision: 5, scale: 2 }).default("0"),

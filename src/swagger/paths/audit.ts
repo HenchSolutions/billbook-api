@@ -1,3 +1,5 @@
+import { successEnvelope } from "../success-envelope.js";
+
 export const swaggerPathsAudit = {
   "/api/audit": {
     get: {
@@ -18,21 +20,7 @@ export const swaggerPathsAudit = {
           description: "Paginated audit logs",
           content: {
             "application/json": {
-              schema: {
-                type: "object" as const,
-                properties: {
-                  logs: {
-                    type: "array" as const,
-                    items: { $ref: "#/components/schemas/AuditLog" },
-                  },
-                  page: { type: "integer" as const, description: "Current page (1-indexed)" },
-                  pageSize: { type: "integer" as const, description: "Items per page" },
-                  count: {
-                    type: "integer" as const,
-                    description: "Total number of matching audit logs",
-                  },
-                },
-              },
+              schema: successEnvelope("#/components/schemas/AuditLogListData"),
             },
           },
         },
@@ -58,7 +46,14 @@ export const swaggerPathsAudit = {
         },
       ],
       responses: {
-        "200": { description: "Filtered audit logs" },
+        "200": {
+          description: "Filtered audit logs",
+          content: {
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/AuditLogListData"),
+            },
+          },
+        },
         "403": { $ref: "#/components/responses/Forbidden" },
       },
     },
@@ -84,7 +79,14 @@ export const swaggerPathsAudit = {
         },
       ],
       responses: {
-        "200": { description: "Resource audit logs" },
+        "200": {
+          description: "Resource audit logs",
+          content: {
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/AuditLogListData"),
+            },
+          },
+        },
         "403": { $ref: "#/components/responses/Forbidden" },
       },
     },

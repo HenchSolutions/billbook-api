@@ -1,4 +1,17 @@
 import { PARTY_TYPES, REPORT_FORMATS } from "../../constants/index.js";
+import {
+  successEnvelope,
+  successEnvelopeData,
+  successEnvelopeNullData,
+} from "../success-envelope.js";
+
+const partyStatementEnvelope = successEnvelopeData({
+  type: "object" as const,
+  oneOf: [
+    { $ref: "#/components/schemas/PartyStatement" },
+    { $ref: "#/components/schemas/PartyStatementPdf" },
+  ],
+});
 
 export const swaggerPathsParties = {
   "/api/parties": {
@@ -13,7 +26,9 @@ export const swaggerPathsParties = {
       responses: {
         "201": {
           description: "Party created",
-          content: { "application/json": { schema: { $ref: "#/components/schemas/Party" } } },
+          content: {
+            "application/json": { schema: successEnvelope("#/components/schemas/Party") },
+          },
         },
         "400": { $ref: "#/components/responses/ValidationError" },
       },
@@ -59,16 +74,7 @@ export const swaggerPathsParties = {
           description: "List of parties",
           content: {
             "application/json": {
-              schema: {
-                type: "object" as const,
-                properties: {
-                  parties: {
-                    type: "array" as const,
-                    items: { $ref: "#/components/schemas/Party" },
-                  },
-                  count: { type: "integer" as const },
-                },
-              },
+              schema: successEnvelope("#/components/schemas/PartiesListData"),
             },
           },
         },
@@ -93,15 +99,7 @@ export const swaggerPathsParties = {
           description: "Consignee list",
           content: {
             "application/json": {
-              schema: {
-                type: "object" as const,
-                properties: {
-                  consignees: {
-                    type: "array" as const,
-                    items: { $ref: "#/components/schemas/PartyConsignee" },
-                  },
-                },
-              },
+              schema: successEnvelope("#/components/schemas/PartyConsigneesListData"),
             },
           },
         },
@@ -130,7 +128,9 @@ export const swaggerPathsParties = {
         "201": {
           description: "Consignee created",
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/PartyConsignee" } },
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/PartyConsignee"),
+            },
           },
         },
         "400": { $ref: "#/components/responses/ValidationError" },
@@ -167,7 +167,9 @@ export const swaggerPathsParties = {
         "200": {
           description: "Consignee updated",
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/PartyConsignee" } },
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/PartyConsignee"),
+            },
           },
         },
         "400": { $ref: "#/components/responses/ValidationError" },
@@ -193,7 +195,12 @@ export const swaggerPathsParties = {
         },
       ],
       responses: {
-        "200": { description: "Deleted" },
+        "200": {
+          description: "Deleted (`data` is null)",
+          content: {
+            "application/json": { schema: successEnvelopeNullData() },
+          },
+        },
         "404": { $ref: "#/components/responses/NotFound" },
       },
     },
@@ -214,7 +221,9 @@ export const swaggerPathsParties = {
       responses: {
         "200": {
           description: "Party details",
-          content: { "application/json": { schema: { $ref: "#/components/schemas/Party" } } },
+          content: {
+            "application/json": { schema: successEnvelope("#/components/schemas/Party") },
+          },
         },
         "404": { $ref: "#/components/responses/NotFound" },
       },
@@ -236,7 +245,12 @@ export const swaggerPathsParties = {
         content: { "application/json": { schema: { $ref: "#/components/schemas/CreateParty" } } },
       },
       responses: {
-        "200": { description: "Party updated" },
+        "200": {
+          description: "Party updated",
+          content: {
+            "application/json": { schema: successEnvelope("#/components/schemas/Party") },
+          },
+        },
         "404": { $ref: "#/components/responses/NotFound" },
       },
     },
@@ -260,7 +274,7 @@ export const swaggerPathsParties = {
           description: "Party ledger",
           content: {
             "application/json": {
-              schema: { $ref: "#/components/schemas/PartyLedger" },
+              schema: successEnvelope("#/components/schemas/PartyLedger"),
             },
           },
         },
@@ -286,7 +300,7 @@ export const swaggerPathsParties = {
           description: "Party balance",
           content: {
             "application/json": {
-              schema: { $ref: "#/components/schemas/PartyBalance" },
+              schema: successEnvelope("#/components/schemas/PartyBalance"),
             },
           },
         },
@@ -320,7 +334,9 @@ export const swaggerPathsParties = {
         "201": {
           description: "Advance payment recorded",
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/AdvancePayment" } },
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/AdvancePayment"),
+            },
           },
         },
         "400": { $ref: "#/components/responses/ValidationError" },
@@ -363,15 +379,10 @@ export const swaggerPathsParties = {
       ],
       responses: {
         "200": {
-          description: "Party statement",
+          description: "Party statement (`data` is PartyStatement or PartyStatementPdf)",
           content: {
             "application/json": {
-              schema: {
-                oneOf: [
-                  { $ref: "#/components/schemas/PartyStatement" },
-                  { $ref: "#/components/schemas/PartyStatementPdf" },
-                ],
-              },
+              schema: partyStatementEnvelope,
             },
           },
         },

@@ -67,6 +67,7 @@ export interface BusinessUserListResponseDto {
   count: number;
 }
 
+/** GET /business/dashboard — sales-side KPIs (SALE_INVOICE / SALE_RETURN only; purchase bills excluded). */
 export interface BusinessDashboardResponseDto {
   business: {
     id: number;
@@ -74,14 +75,20 @@ export interface BusinessDashboardResponseDto {
     gstin: string | null;
     taxType: string;
   };
-  metrics: {
-    totalInvoices: number;
-    totalRevenue: number;
-    totalPaid: number;
-    totalOutstanding: number;
-    totalItems: number;
-    totalParties: number;
-  };
+  totalInvoices: number;
+  totalRevenue: number;
+  totalInvoicedGross: number;
+  totalCredited: number;
+  totalRevenueNet: number;
+  totalPaid: number;
+  totalPaidFromLedger: number;
+  totalPaidFromInvoiceField: number;
+  totalOutstanding: number;
+  totalReceivables: number;
+  totalAdvanceBalance: number;
+  netOutstanding: number;
+  totalItems: number;
+  totalParties: number;
   revenueByMonth: Array<{
     month: string;
     revenue: number;

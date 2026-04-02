@@ -1,3 +1,5 @@
+import { successEnvelope } from "../success-envelope.js";
+
 export const swaggerPathsCreditNotes = {
   "/api/credit-notes": {
     post: {
@@ -16,7 +18,9 @@ export const swaggerPathsCreditNotes = {
         "201": {
           description: "Credit note created",
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/CreditNote" } },
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/CreditNote"),
+            },
           },
         },
         "400": {
@@ -44,16 +48,7 @@ export const swaggerPathsCreditNotes = {
           description: "List of credit notes",
           content: {
             "application/json": {
-              schema: {
-                type: "object" as const,
-                properties: {
-                  creditNotes: {
-                    type: "array" as const,
-                    items: { $ref: "#/components/schemas/CreditNote" },
-                  },
-                  count: { type: "integer" as const },
-                },
-              },
+              schema: successEnvelope("#/components/schemas/CreditNotesListData"),
             },
           },
         },
@@ -78,7 +73,9 @@ export const swaggerPathsCreditNotes = {
         "200": {
           description: "Credit note details",
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/CreditNote" } },
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/CreditNote"),
+            },
           },
         },
         "404": { $ref: "#/components/responses/NotFound" },
@@ -98,7 +95,14 @@ export const swaggerPathsCreditNotes = {
         },
       ],
       responses: {
-        "200": { description: "Credit note deleted" },
+        "200": {
+          description: "Credit note deleted",
+          content: {
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/CreditNote"),
+            },
+          },
+        },
         "400": { description: "Cannot delete finalized credit note" },
         "403": { $ref: "#/components/responses/Forbidden" },
         "404": { $ref: "#/components/responses/NotFound" },
@@ -124,7 +128,9 @@ export const swaggerPathsCreditNotes = {
         "200": {
           description: "Credit note finalized",
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/CreditNote" } },
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/CreditNote"),
+            },
           },
         },
         "400": { description: "Already finalized or amount exceeds invoice total" },

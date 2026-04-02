@@ -1,3 +1,5 @@
+import { successEnvelope } from "../success-envelope.js";
+
 export const swaggerPathsInvoicesExtra = {
   "/api/invoices/{invoiceId}/mark-sent": {
     post: {
@@ -25,7 +27,9 @@ export const swaggerPathsInvoicesExtra = {
         "200": {
           description: "Invoice communication recorded (or existing record for today)",
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/InvoiceCommunication" } },
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/InvoiceCommunication"),
+            },
           },
         },
         "404": { $ref: "#/components/responses/NotFound" },
@@ -58,7 +62,9 @@ export const swaggerPathsInvoicesExtra = {
         "200": {
           description: "Invoice communication recorded (or existing record for today)",
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/InvoiceCommunication" } },
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/InvoiceCommunication"),
+            },
           },
         },
         "404": { $ref: "#/components/responses/NotFound" },
@@ -85,31 +91,7 @@ export const swaggerPathsInvoicesExtra = {
           description: "Communication status (e.g. last sent/reminder action and date)",
           content: {
             "application/json": {
-              schema: {
-                type: "object" as const,
-                properties: {
-                  sent: {
-                    type: "object" as const,
-                    nullable: true,
-                    properties: {
-                      action: { type: "string" as const, example: "SENT" },
-                      channel: { type: "string" as const },
-                      actionDate: { type: "string" as const, format: "date" },
-                      isToday: { type: "boolean" as const },
-                    },
-                  },
-                  reminder: {
-                    type: "object" as const,
-                    nullable: true,
-                    properties: {
-                      action: { type: "string" as const, example: "REMINDER" },
-                      channel: { type: "string" as const },
-                      actionDate: { type: "string" as const, format: "date" },
-                      isToday: { type: "boolean" as const },
-                    },
-                  },
-                },
-              },
+              schema: successEnvelope("#/components/schemas/InvoiceCommunicationsStatusData"),
             },
           },
         },
@@ -135,38 +117,7 @@ export const swaggerPathsInvoicesExtra = {
           description: "PDF download URL (signed Supabase Storage URL when available)",
           content: {
             "application/json": {
-              schema: {
-                type: "object" as const,
-                properties: {
-                  invoiceId: { type: "integer" as const },
-                  invoiceNumber: { type: "string" as const, example: "INV-000001" },
-                  downloadUrl: {
-                    type: "string" as const,
-                    nullable: true,
-                    description:
-                      "Signed download URL (time-limited). Null if storage is not configured.",
-                  },
-                  format: { type: "string" as const, example: "pdf" },
-                  filename: {
-                    type: "string" as const,
-                    example: "INV-000001.pdf",
-                    description:
-                      "Suggested filename when saving the PDF (e.g. for download attribute).",
-                  },
-                  generatedAt: {
-                    type: "string" as const,
-                    format: "date-time",
-                    nullable: true,
-                    description:
-                      "ISO timestamp when the URL was generated. Null if storage is not configured.",
-                  },
-                  message: {
-                    type: "string" as const,
-                    nullable: true,
-                    description: "Present when storage is not configured.",
-                  },
-                },
-              },
+              schema: successEnvelope("#/components/schemas/InvoicePdfDownloadData"),
             },
           },
         },

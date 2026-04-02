@@ -1,4 +1,5 @@
 import { MAX_REPORT_DATE_RANGE_MONTHS } from "../../utils/validation/common.js";
+import { successEnvelope } from "../success-envelope.js";
 
 const formatParam = {
   name: "format",
@@ -43,7 +44,9 @@ export const swaggerPathsReports = {
         "200": {
           description: "Receipt register rows (JSON) or CSV when format=csv",
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/ReceiptRegisterReport" } },
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/ReceiptRegisterReport"),
+            },
             "text/csv": { schema: { type: "string" as const, format: "binary" as const } },
           },
         },
@@ -62,7 +65,9 @@ export const swaggerPathsReports = {
         "200": {
           description: "Invoice register rows (JSON) or CSV when format=csv",
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/InvoiceRegisterReport" } },
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/InvoiceRegisterReport"),
+            },
             "text/csv": { schema: { type: "string" as const, format: "binary" as const } },
           },
         },
@@ -90,7 +95,9 @@ export const swaggerPathsReports = {
         "200": {
           description: "Debt register (JSON) or CSV when format=csv",
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/DebtRegisterReport" } },
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/DebtRegisterReport"),
+            },
             "text/csv": { schema: { type: "string" as const, format: "binary" as const } },
           },
         },
@@ -117,7 +124,9 @@ export const swaggerPathsReports = {
         "200": {
           description: "Payables register (JSON) or CSV when format=csv",
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/PayablesRegisterReport" } },
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/PayablesRegisterReport"),
+            },
             "text/csv": { schema: { type: "string" as const, format: "binary" as const } },
           },
         },
@@ -151,7 +160,9 @@ export const swaggerPathsReports = {
         "200": {
           description: "Aging lines and bucket totals (JSON) or CSV when format=csv",
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/ReceivablesAgingReport" } },
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/ReceivablesAgingReport"),
+            },
             "text/csv": { schema: { type: "string" as const, format: "binary" as const } },
           },
         },
@@ -170,7 +181,7 @@ export const swaggerPathsReports = {
           description: "Credit notes (JSON) or CSV when format=csv",
           content: {
             "application/json": {
-              schema: { $ref: "#/components/schemas/CreditNoteRegisterReport" },
+              schema: successEnvelope("#/components/schemas/CreditNoteRegisterReport"),
             },
             "text/csv": { schema: { type: "string" as const, format: "binary" as const } },
           },
@@ -190,7 +201,9 @@ export const swaggerPathsReports = {
         "200": {
           description: "Payout rows (JSON) or CSV when format=csv",
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/PayoutRegisterReport" } },
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/PayoutRegisterReport"),
+            },
             "text/csv": { schema: { type: "string" as const, format: "binary" as const } },
           },
         },
@@ -220,9 +233,12 @@ export const swaggerPathsReports = {
       ],
       responses: {
         "200": {
-          description: "Dashboard KPIs",
+          description:
+            "Standard success envelope; `data` is ReportsDashboard (monetary fields as decimal strings).",
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/ReportsDashboard" } },
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/ReportsDashboard"),
+            },
           },
         },
         "400": { $ref: "#/components/responses/ValidationError" },
