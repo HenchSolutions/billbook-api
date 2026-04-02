@@ -1,0 +1,70 @@
+import { z } from "zod";
+import { MAX_REPORT_DATE_RANGE_MONTHS, limitQuery } from "./common.js";
+
+const reportFormatSchema = z.enum(["json", "csv"]).optional().default("json");
+
+/** Date range + optional row cap for register exports (default 2000, max 5000). */
+export const ReportRegisterQuerySchema = z
+  .object({
+    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "startDate must be YYYY-MM-DD"),
+    endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "endDate must be YYYY-MM-DD"),
+    limit: limitQuery(2000, 5000),
+    format: reportFormatSchema,
+  })
+  .refine(
+    (data) => {
+      const start = new Date(data.startDate);
+      const end = new Date(data.endDate);
+      const diffMs = end.getTime() - start.getTime();
+      const diffMonths = diffMs / (1000 * 60 * 60 * 24 * 30.44);
+      return diffMonths <= MAX_REPORT_DATE_RANGE_MONTHS;
+    },
+    {
+      message: `Date range must not exceed ${MAX_REPORT_DATE_RANGE_MONTHS} months`,
+      path: ["endDate"],
+    }
+  )
+  .refine((data) => new Date(data.startDate) <= new Date(data.endDate), {
+    message: "startDate must be before or equal to endDate",
+    path: ["startDate"],
+  });
+
+/** Optional row cap for debt / payables / aging registers (point-in-time or capped lists). */
+export const DebtRegisterQuerySchema = z.object({
+  limit: limitQuery(2000, 5000),
+  format: reportFormatSchema,
+});
+
+/** Receivables aging: open FINAL sale invoices with balance due; optional `asOf` calendar day for buckets. */
+export const ReceivablesAgingQuerySchema = z.object({
+  limit: limitQuery(2000, 5000),
+  format: reportFormatSchema,
+  asOf: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "asOf must be YYYY-MM-DD")
+    .optional(),
+});
+
+/** Dashboard KPIs for a period (same 12‑month max range). */
+export const DashboardQuerySchema = z
+  .object({
+    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "startDate must be YYYY-MM-DD"),
+    endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "endDate must be YYYY-MM-DD"),
+  })
+  .refine(
+    (data) => {
+      const start = new Date(data.startDate);
+      const end = new Date(data.endDate);
+      const diffMs = end.getTime() - start.getTime();
+      const diffMonths = diffMs / (1000 * 60 * 60 * 24 * 30.44);
+      return diffMonths <= MAX_REPORT_DATE_RANGE_MONTHS;
+    },
+    {
+      message: `Date range must not exceed ${MAX_REPORT_DATE_RANGE_MONTHS} months`,
+      path: ["endDate"],
+    }
+  )
+  .refine((data) => new Date(data.startDate) <= new Date(data.endDate), {
+    message: "startDate must be before or equal to endDate",
+    path: ["startDate"],
+  });

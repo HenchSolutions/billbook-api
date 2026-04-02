@@ -1,9 +1,207 @@
+import { MAX_REPORT_DATE_RANGE_MONTHS } from "../../utils/validation/common.js";
+
+const formatParam = {
+  name: "format",
+  in: "query" as const,
+  required: false,
+  schema: { type: "string" as const, enum: ["json", "csv"] as const, default: "json" },
+  description: "json (default) or csv file download.",
+} as const;
+
+const dateRangeParams = [
+  {
+    name: "startDate",
+    in: "query" as const,
+    required: true,
+    schema: { type: "string" as const, format: "date", example: "2026-01-01" },
+  },
+  {
+    name: "endDate",
+    in: "query" as const,
+    required: true,
+    schema: { type: "string" as const, format: "date", example: "2026-01-31" },
+  },
+  {
+    name: "limit",
+    in: "query" as const,
+    required: false,
+    schema: { type: "integer" as const, default: 2000, minimum: 1, maximum: 5000 },
+    description: "Max rows returned (default 2000).",
+  },
+  formatParam,
+] as const;
+
 export const swaggerPathsReports = {
-  "/api/reports/sales": {
+  "/api/reports/receipt-register": {
     get: {
-      summary: "Get sales report for a date range",
+      summary: "Receipt register",
+      description: `Lists receipts in \`received_at\` range for the business. Max ${MAX_REPORT_DATE_RANGE_MONTHS}-month range.`,
+      tags: ["Reports"],
+      security: [{ BearerAuth: [] }],
+      parameters: [...dateRangeParams],
+      responses: {
+        "200": {
+          description: "Receipt register rows (JSON) or CSV when format=csv",
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/ReceiptRegisterReport" } },
+            "text/csv": { schema: { type: "string" as const, format: "binary" as const } },
+          },
+        },
+        "400": { $ref: "#/components/responses/ValidationError" },
+      },
+    },
+  },
+  "/api/reports/invoice-register": {
+    get: {
+      summary: "Invoice register",
+      description: `Lists non-deleted invoices in \`invoice_date\` range. Max ${MAX_REPORT_DATE_RANGE_MONTHS}-month range.`,
+      tags: ["Reports"],
+      security: [{ BearerAuth: [] }],
+      parameters: [...dateRangeParams],
+      responses: {
+        "200": {
+          description: "Invoice register rows (JSON) or CSV when format=csv",
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/InvoiceRegisterReport" } },
+            "text/csv": { schema: { type: "string" as const, format: "binary" as const } },
+          },
+        },
+        "400": { $ref: "#/components/responses/ValidationError" },
+      },
+    },
+  },
+  "/api/reports/debt-register": {
+    get: {
+      summary: "Debt register (receivables)",
       description:
-        "Maximum 12-month date range. Start date must not be after end date. Returns 400 if constraints are violated.",
+        "Parties who owe the business money (positive ledger balance), sorted by outstanding descending. Point-in-time snapshot.",
+      tags: ["Reports"],
+      security: [{ BearerAuth: [] }],
+      parameters: [
+        {
+          name: "limit",
+          in: "query" as const,
+          required: false,
+          schema: { type: "integer" as const, default: 2000, minimum: 1, maximum: 5000 },
+        },
+        formatParam,
+      ],
+      responses: {
+        "200": {
+          description: "Debt register (JSON) or CSV when format=csv",
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/DebtRegisterReport" } },
+            "text/csv": { schema: { type: "string" as const, format: "binary" as const } },
+          },
+        },
+      },
+    },
+  },
+  "/api/reports/payables-register": {
+    get: {
+      summary: "Payables register",
+      description:
+        "Parties the business owes (negative ledger balance), sorted by payable amount descending. Point-in-time snapshot.",
+      tags: ["Reports"],
+      security: [{ BearerAuth: [] }],
+      parameters: [
+        {
+          name: "limit",
+          in: "query" as const,
+          required: false,
+          schema: { type: "integer" as const, default: 2000, minimum: 1, maximum: 5000 },
+        },
+        formatParam,
+      ],
+      responses: {
+        "200": {
+          description: "Payables register (JSON) or CSV when format=csv",
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/PayablesRegisterReport" } },
+            "text/csv": { schema: { type: "string" as const, format: "binary" as const } },
+          },
+        },
+      },
+    },
+  },
+  "/api/reports/receivables-aging": {
+    get: {
+      summary: "Receivables aging",
+      description:
+        "Open FINAL sale-side invoices with balance due, bucketed by days past due date (or invoice date if no due date). Optional asOf (YYYY-MM-DD) for the anchor day.",
+      tags: ["Reports"],
+      security: [{ BearerAuth: [] }],
+      parameters: [
+        {
+          name: "limit",
+          in: "query" as const,
+          required: false,
+          schema: { type: "integer" as const, default: 2000, minimum: 1, maximum: 5000 },
+        },
+        {
+          name: "asOf",
+          in: "query" as const,
+          required: false,
+          schema: { type: "string" as const, format: "date", example: "2026-03-31" },
+          description: "Calendar day for aging buckets (defaults to today).",
+        },
+        formatParam,
+      ],
+      responses: {
+        "200": {
+          description: "Aging lines and bucket totals (JSON) or CSV when format=csv",
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/ReceivablesAgingReport" } },
+            "text/csv": { schema: { type: "string" as const, format: "binary" as const } },
+          },
+        },
+      },
+    },
+  },
+  "/api/reports/credit-note-register": {
+    get: {
+      summary: "Credit note register",
+      description: `Non-deleted credit notes in \`created_at\` range. Max ${MAX_REPORT_DATE_RANGE_MONTHS}-month range.`,
+      tags: ["Reports"],
+      security: [{ BearerAuth: [] }],
+      parameters: [...dateRangeParams],
+      responses: {
+        "200": {
+          description: "Credit notes (JSON) or CSV when format=csv",
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/CreditNoteRegisterReport" },
+            },
+            "text/csv": { schema: { type: "string" as const, format: "binary" as const } },
+          },
+        },
+        "400": { $ref: "#/components/responses/ValidationError" },
+      },
+    },
+  },
+  "/api/reports/payout-register": {
+    get: {
+      summary: "Payout register",
+      description: `Outbound payments/expenses (\`payments.payment_category\` set) in \`created_at\` range. Max ${MAX_REPORT_DATE_RANGE_MONTHS}-month range.`,
+      tags: ["Reports"],
+      security: [{ BearerAuth: [] }],
+      parameters: [...dateRangeParams],
+      responses: {
+        "200": {
+          description: "Payout rows (JSON) or CSV when format=csv",
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/PayoutRegisterReport" } },
+            "text/csv": { schema: { type: "string" as const, format: "binary" as const } },
+          },
+        },
+        "400": { $ref: "#/components/responses/ValidationError" },
+      },
+    },
+  },
+  "/api/reports/dashboard": {
+    get: {
+      summary: "Dashboard",
+      description: `Period totals from receipts, invoices, payouts; plus receivables and payables snapshots from party ledger (debtors / creditors). Max ${MAX_REPORT_DATE_RANGE_MONTHS}-month range.`,
       tags: ["Reports"],
       security: [{ BearerAuth: [] }],
       parameters: [
@@ -22,125 +220,12 @@ export const swaggerPathsReports = {
       ],
       responses: {
         "200": {
-          description: "Sales report",
+          description: "Dashboard KPIs",
           content: {
-            "application/json": { schema: { $ref: "#/components/schemas/SalesReport" } },
+            "application/json": { schema: { $ref: "#/components/schemas/ReportsDashboard" } },
           },
         },
-        "400": { description: "Date range exceeds 12 months or start > end" },
-      },
-    },
-  },
-  "/api/reports/sales/export": {
-    get: {
-      summary: "Export sales data",
-      description:
-        "Returns sales data with metadata in export-ready JSON format. Scoped by business. Maximum 12-month date range.",
-      tags: ["Reports"],
-      security: [{ BearerAuth: [] }],
-      parameters: [
-        {
-          name: "startDate",
-          in: "query" as const,
-          required: true,
-          schema: { type: "string" as const, format: "date" },
-        },
-        {
-          name: "endDate",
-          in: "query" as const,
-          required: true,
-          schema: { type: "string" as const, format: "date" },
-        },
-      ],
-      responses: {
-        "200": {
-          description: "Sales export data with metadata",
-          content: {
-            "application/json": {
-              schema: {
-                type: "object" as const,
-                properties: {
-                  format: { type: "string" as const, example: "json" },
-                  exportedAt: { type: "string" as const, format: "date-time" },
-                  period: {
-                    type: "object" as const,
-                    properties: {
-                      startDate: { type: "string" as const, format: "date" },
-                      endDate: { type: "string" as const, format: "date" },
-                    },
-                  },
-                  recordCount: { type: "integer" as const },
-                  data: {
-                    type: "array" as const,
-                    items: { $ref: "#/components/schemas/SalesReportItem" },
-                  },
-                  summary: {
-                    type: "object" as const,
-                    properties: {
-                      totalInvoices: { type: "integer" as const },
-                      totalAmount: { type: "string" as const },
-                      totalTax: { type: "string" as const },
-                      totalPaid: { type: "string" as const },
-                      totalOutstanding: { type: "string" as const },
-                    },
-                  },
-                },
-              },
-            },
-          },
-        },
-        "400": { description: "Date range exceeds 12 months or start > end" },
-      },
-    },
-  },
-  "/api/reports/party-outstanding": {
-    get: {
-      summary: "Get outstanding balances per party",
-      tags: ["Reports"],
-      security: [{ BearerAuth: [] }],
-      responses: {
-        "200": {
-          description: "Party outstanding balances",
-          content: {
-            "application/json": {
-              schema: { $ref: "#/components/schemas/PartyOutstandingReport" },
-            },
-          },
-        },
-      },
-    },
-  },
-  "/api/reports/item-sales": {
-    get: {
-      summary: "Get item-wise sales report",
-      description:
-        "Maximum 12-month date range. Start date must not be after end date. Returns 400 if constraints are violated.",
-      tags: ["Reports"],
-      security: [{ BearerAuth: [] }],
-      parameters: [
-        {
-          name: "startDate",
-          in: "query" as const,
-          required: true,
-          schema: { type: "string" as const, format: "date" },
-        },
-        {
-          name: "endDate",
-          in: "query" as const,
-          required: true,
-          schema: { type: "string" as const, format: "date" },
-        },
-      ],
-      responses: {
-        "200": {
-          description: "Item sales report",
-          content: {
-            "application/json": {
-              schema: { $ref: "#/components/schemas/ItemSalesReport" },
-            },
-          },
-        },
-        "400": { description: "Date range exceeds 12 months or start > end" },
+        "400": { $ref: "#/components/responses/ValidationError" },
       },
     },
   },

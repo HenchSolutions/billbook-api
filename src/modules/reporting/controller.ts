@@ -1,60 +1,130 @@
 import { Request, Response } from "express";
+import { rowsToCsv } from "../../utils/report-csv.js";
 import { getBusinessId } from "../../utils/request.helpers.js";
 import { ResponseHelper } from "../../utils/response.helper.js";
-import { DateRangeSchema } from "../../utils/validation/index.js";
+import {
+  DashboardQuerySchema,
+  DebtRegisterQuerySchema,
+  ReceivablesAgingQuerySchema,
+  ReportRegisterQuerySchema,
+} from "../../utils/validation/reporting.js";
+import {
+  creditNoteRegisterToCsv,
+  debtRegisterToCsv,
+  invoiceRegisterToCsv,
+  payablesRegisterToCsv,
+  payoutRegisterToCsv,
+  receiptRegisterToCsv,
+  receivablesAgingToCsv,
+} from "./csv-maps.js";
 import { reportingService } from "./service.js";
 
+function sendCsv(
+  res: Response,
+  filename: string,
+  headers: string[],
+  rows: Record<string, string>[]
+) {
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+  return res.send(rowsToCsv(headers, rows));
+}
+
 export class ReportingController {
-  async getSalesReport(req: Request, res: Response) {
-    const validated = DateRangeSchema.parse(req.query);
-    const report = await reportingService.getSalesReport(
+  async getReceiptRegister(req: Request, res: Response) {
+    const q = ReportRegisterQuerySchema.parse(req.query);
+    const report = await reportingService.getReceiptRegister(
       getBusinessId(req),
-      validated.startDate,
-      validated.endDate
+      q.startDate,
+      q.endDate,
+      q.limit
     );
-    return ResponseHelper.success(res, report, "Sales report retrieved successfully");
+    if (q.format === "csv") {
+      const { headers, rows } = receiptRegisterToCsv(report);
+      return sendCsv(res, "receipt-register.csv", headers, rows);
+    }
+    return ResponseHelper.success(res, report, "Receipt register retrieved successfully");
   }
 
-  /**
-   * GET /reports/sales/export
-   * Returns sales data in export-ready format (JSON with metadata).
-   * In future iterations this can return CSV/Excel signed URLs.
-   */
-  async exportSalesReport(req: Request, res: Response) {
-    const validated = DateRangeSchema.parse(req.query);
-    const report = await reportingService.getSalesReport(
+  async getInvoiceRegister(req: Request, res: Response) {
+    const q = ReportRegisterQuerySchema.parse(req.query);
+    const report = await reportingService.getInvoiceRegister(
       getBusinessId(req),
-      validated.startDate,
-      validated.endDate
+      q.startDate,
+      q.endDate,
+      q.limit
     );
-
-    return ResponseHelper.success(
-      res,
-      {
-        format: "json",
-        exportedAt: new Date().toISOString(),
-        period: report.period,
-        recordCount: report.sales.length,
-        data: report.sales,
-        summary: report.summary,
-      },
-      "Sales export generated successfully"
-    );
+    if (q.format === "csv") {
+      const { headers, rows } = invoiceRegisterToCsv(report);
+      return sendCsv(res, "invoice-register.csv", headers, rows);
+    }
+    return ResponseHelper.success(res, report, "Invoice register retrieved successfully");
   }
 
-  async getPartyOutstandingReport(req: Request, res: Response) {
-    const report = await reportingService.getPartyOutstandingReport(getBusinessId(req));
-    return ResponseHelper.success(res, report, "Party outstanding report retrieved successfully");
+  async getDebtRegister(req: Request, res: Response) {
+    const q = DebtRegisterQuerySchema.parse(req.query);
+    const report = await reportingService.getDebtRegister(getBusinessId(req), q.limit);
+    if (q.format === "csv") {
+      const { headers, rows } = debtRegisterToCsv(report);
+      return sendCsv(res, "debt-register.csv", headers, rows);
+    }
+    return ResponseHelper.success(res, report, "Debt register retrieved successfully");
   }
 
-  async getItemSalesReport(req: Request, res: Response) {
-    const validated = DateRangeSchema.parse(req.query);
-    const report = await reportingService.getItemSalesReport(
+  async getPayablesRegister(req: Request, res: Response) {
+    const q = DebtRegisterQuerySchema.parse(req.query);
+    const report = await reportingService.getPayablesRegister(getBusinessId(req), q.limit);
+    if (q.format === "csv") {
+      const { headers, rows } = payablesRegisterToCsv(report);
+      return sendCsv(res, "payables-register.csv", headers, rows);
+    }
+    return ResponseHelper.success(res, report, "Payables register retrieved successfully");
+  }
+
+  async getReceivablesAging(req: Request, res: Response) {
+    const q = ReceivablesAgingQuerySchema.parse(req.query);
+    const report = await reportingService.getReceivablesAging(getBusinessId(req), q.limit, q.asOf);
+    if (q.format === "csv") {
+      const { headers, rows } = receivablesAgingToCsv(report);
+      return sendCsv(res, "receivables-aging.csv", headers, rows);
+    }
+    return ResponseHelper.success(res, report, "Receivables aging retrieved successfully");
+  }
+
+  async getCreditNoteRegister(req: Request, res: Response) {
+    const q = ReportRegisterQuerySchema.parse(req.query);
+    const report = await reportingService.getCreditNoteRegister(
       getBusinessId(req),
-      validated.startDate,
-      validated.endDate
+      q.startDate,
+      q.endDate,
+      q.limit
     );
-    return ResponseHelper.success(res, report, "Item sales report retrieved successfully");
+    if (q.format === "csv") {
+      const { headers, rows } = creditNoteRegisterToCsv(report);
+      return sendCsv(res, "credit-note-register.csv", headers, rows);
+    }
+    return ResponseHelper.success(res, report, "Credit note register retrieved successfully");
+  }
+
+  async getPayoutRegister(req: Request, res: Response) {
+    const q = ReportRegisterQuerySchema.parse(req.query);
+    const report = await reportingService.getPayoutRegister(
+      getBusinessId(req),
+      q.startDate,
+      q.endDate,
+      q.limit
+    );
+    if (q.format === "csv") {
+      const { headers, rows } = payoutRegisterToCsv(report);
+      return sendCsv(res, "payout-register.csv", headers, rows);
+    }
+    return ResponseHelper.success(res, report, "Payout register retrieved successfully");
+  }
+
+  async getDashboard(req: Request, res: Response) {
+    const q = DashboardQuerySchema.parse(req.query);
+    const report = await reportingService.getDashboard(getBusinessId(req), q.startDate, q.endDate);
+    return ResponseHelper.success(res, report, "Dashboard retrieved successfully");
   }
 }
 

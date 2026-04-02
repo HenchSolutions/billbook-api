@@ -1995,105 +1995,313 @@ export const swaggerComponents = {
         count: { type: "integer" as const },
       },
     },
-    SalesReportItem: {
+    ReceiptRegisterRow: {
       type: "object" as const,
       properties: {
-        date: { type: "string" as const, format: "date-time" },
-        invoiceNumber: { type: "string" as const, example: "INV-000001" },
-        partyName: { type: "string" as const, example: "ABC Corp" },
-        totalAmount: { type: "string" as const, example: "5900.00" },
-        totalTax: { type: "string" as const, example: "900.00" },
-        paidAmount: { type: "string" as const, example: "5900.00" },
-        outstanding: { type: "string" as const, example: "0.00" },
-        status: { type: "string" as const, enum: INVOICE_STATUSES },
+        id: { type: "integer" as const },
+        receiptNumber: { type: "string" as const },
+        financialYear: { type: "string" as const },
+        partyId: { type: "integer" as const },
+        partyName: { type: "string" as const },
+        partyType: { type: "string" as const, enum: PARTY_TYPES },
+        totalAmount: { type: "string" as const },
+        allocatedAmount: { type: "string" as const },
+        unallocatedAmount: { type: "string" as const },
+        paymentMethod: { type: "string" as const, enum: PAYMENT_METHODS },
+        referenceNumber: { type: "string" as const, nullable: true },
+        notes: { type: "string" as const, nullable: true },
+        receivedAt: { type: "string" as const, format: "date-time" },
+        createdAt: { type: "string" as const, format: "date-time" },
       },
     },
-    SalesReport: {
+    ReceiptRegisterReport: {
       type: "object" as const,
       properties: {
         period: {
           type: "object" as const,
           properties: {
-            startDate: { type: "string" as const, format: "date", example: "2026-01-01" },
-            endDate: { type: "string" as const, format: "date", example: "2026-12-31" },
+            startDate: { type: "string" as const, format: "date" },
+            endDate: { type: "string" as const, format: "date" },
           },
         },
-        sales: {
+        limit: { type: "integer" as const },
+        receipts: {
           type: "array" as const,
-          items: { $ref: "#/components/schemas/SalesReportItem" },
-        },
-        summary: {
-          type: "object" as const,
-          properties: {
-            totalInvoices: { type: "integer" as const },
-            totalAmount: { type: "string" as const, example: "150000.00" },
-            totalTax: { type: "string" as const, example: "23000.00" },
-            totalPaid: { type: "string" as const, example: "120000.00" },
-            totalOutstanding: { type: "string" as const, example: "30000.00" },
-          },
+          items: { $ref: "#/components/schemas/ReceiptRegisterRow" },
         },
       },
     },
-    PartyOutstandingItem: {
+    InvoiceRegisterRow: {
+      type: "object" as const,
+      properties: {
+        id: { type: "integer" as const },
+        invoiceNumber: { type: "string" as const },
+        financialYear: { type: "string" as const, nullable: true },
+        invoiceType: { type: "string" as const, enum: INVOICE_TYPES },
+        partyId: { type: "integer" as const },
+        partyCode: { type: "string" as const, nullable: true },
+        partyName: { type: "string" as const },
+        partyType: { type: "string" as const, enum: PARTY_TYPES },
+        invoiceDate: { type: "string" as const, format: "date-time" },
+        dueDate: { type: "string" as const, format: "date-time", nullable: true },
+        status: { type: "string" as const, enum: INVOICE_STATUSES },
+        subTotal: { type: "string" as const },
+        totalTax: { type: "string" as const, nullable: true },
+        totalAmount: { type: "string" as const },
+        paidAmount: { type: "string" as const, nullable: true },
+        partyConsigneeId: { type: "integer" as const, nullable: true },
+        consigneeName: { type: "string" as const, nullable: true },
+        consigneePhone: { type: "string" as const, nullable: true },
+        consigneeEmail: { type: "string" as const, nullable: true },
+        consigneeAddress: { type: "string" as const, nullable: true },
+        consigneeCity: { type: "string" as const, nullable: true },
+        consigneeState: { type: "string" as const, nullable: true },
+        consigneePostalCode: { type: "string" as const, nullable: true },
+        createdAt: { type: "string" as const, format: "date-time" },
+      },
+    },
+    InvoiceRegisterReport: {
+      type: "object" as const,
+      properties: {
+        period: {
+          type: "object" as const,
+          properties: {
+            startDate: { type: "string" as const, format: "date" },
+            endDate: { type: "string" as const, format: "date" },
+          },
+        },
+        limit: { type: "integer" as const },
+        invoices: {
+          type: "array" as const,
+          items: { $ref: "#/components/schemas/InvoiceRegisterRow" },
+        },
+      },
+    },
+    DebtRegisterRow: {
       type: "object" as const,
       properties: {
         partyId: { type: "integer" as const },
-        partyName: { type: "string" as const, example: "ABC Corp" },
+        partyName: { type: "string" as const },
         type: { type: "string" as const, enum: PARTY_TYPES },
-        totalInvoiced: { type: "string" as const, example: "50000.00" },
-        totalPaid: { type: "string" as const, example: "30000.00" },
-        outstanding: { type: "string" as const, example: "20000.00" },
+        openingBalance: { type: "string" as const },
+        totalInvoiced: { type: "string" as const },
+        totalPaid: { type: "string" as const },
+        totalCredited: { type: "string" as const },
+        outstanding: { type: "string" as const },
       },
     },
-    PartyOutstandingReport: {
+    DebtRegisterReport: {
       type: "object" as const,
       properties: {
+        limit: { type: "integer" as const },
         parties: {
           type: "array" as const,
-          items: { $ref: "#/components/schemas/PartyOutstandingItem" },
+          items: { $ref: "#/components/schemas/DebtRegisterRow" },
         },
         summary: {
           type: "object" as const,
           properties: {
-            totalParties: { type: "integer" as const },
-            totalInvoiced: { type: "string" as const, example: "200000.00" },
-            totalPaid: { type: "string" as const, example: "150000.00" },
-            totalOutstanding: { type: "string" as const, example: "50000.00" },
+            debtorCount: { type: "integer" as const },
+            totalReceivable: { type: "string" as const },
           },
         },
       },
     },
-    ItemSalesItem: {
+    PayablesRegisterRow: {
       type: "object" as const,
       properties: {
-        itemId: { type: "integer" as const },
-        itemName: { type: "string" as const, example: "Widget Pro" },
-        unit: { type: "string" as const, example: "nos" },
-        totalQuantity: { type: "string" as const, example: "150.00" },
-        totalAmount: { type: "string" as const, example: "75000.00" },
-        avgPrice: { type: "string" as const, example: "500.00" },
+        partyId: { type: "integer" as const },
+        partyName: { type: "string" as const },
+        type: { type: "string" as const, enum: PARTY_TYPES },
+        openingBalance: { type: "string" as const },
+        totalInvoiced: { type: "string" as const },
+        totalPaid: { type: "string" as const },
+        totalCredited: { type: "string" as const },
+        payableAmount: { type: "string" as const },
       },
     },
-    ItemSalesReport: {
+    PayablesRegisterReport: {
+      type: "object" as const,
+      properties: {
+        limit: { type: "integer" as const },
+        parties: {
+          type: "array" as const,
+          items: { $ref: "#/components/schemas/PayablesRegisterRow" },
+        },
+        summary: {
+          type: "object" as const,
+          properties: {
+            creditorCount: { type: "integer" as const },
+            totalPayable: { type: "string" as const },
+          },
+        },
+      },
+    },
+    ReceivablesAgingLine: {
+      type: "object" as const,
+      properties: {
+        invoiceId: { type: "integer" as const },
+        invoiceNumber: { type: "string" as const },
+        invoiceType: { type: "string" as const, enum: INVOICE_TYPES },
+        partyId: { type: "integer" as const },
+        partyCode: { type: "string" as const, nullable: true },
+        partyName: { type: "string" as const },
+        invoiceDate: { type: "string" as const, format: "date" },
+        dueDate: { type: "string" as const, format: "date", nullable: true },
+        totalAmount: { type: "string" as const },
+        paidAmount: { type: "string" as const },
+        dueAmount: { type: "string" as const },
+        daysPastDue: { type: "integer" as const },
+        agingBucket: {
+          type: "string" as const,
+          enum: ["CURRENT", "DAYS_1_30", "DAYS_31_60", "DAYS_61_90", "DAYS_91_PLUS"],
+        },
+      },
+    },
+    ReceivablesAgingReport: {
+      type: "object" as const,
+      properties: {
+        asOf: { type: "string" as const, format: "date" },
+        limit: { type: "integer" as const },
+        lines: {
+          type: "array" as const,
+          items: { $ref: "#/components/schemas/ReceivablesAgingLine" },
+        },
+        summary: {
+          type: "object" as const,
+          properties: {
+            current: { type: "string" as const },
+            days1to30: { type: "string" as const },
+            days31to60: { type: "string" as const },
+            days61to90: { type: "string" as const },
+            days91plus: { type: "string" as const },
+            totalDue: { type: "string" as const },
+          },
+        },
+      },
+    },
+    CreditNoteRegisterRow: {
+      type: "object" as const,
+      properties: {
+        id: { type: "integer" as const },
+        creditNoteNumber: { type: "string" as const },
+        amount: { type: "string" as const },
+        reason: { type: "string" as const, nullable: true },
+        status: { type: "string" as const },
+        affectsInventory: { type: "boolean" as const },
+        invoiceId: { type: "integer" as const },
+        invoiceNumber: { type: "string" as const },
+        partyId: { type: "integer" as const },
+        partyName: { type: "string" as const },
+        partyCode: { type: "string" as const, nullable: true },
+        createdAt: { type: "string" as const, format: "date-time" },
+      },
+    },
+    CreditNoteRegisterReport: {
       type: "object" as const,
       properties: {
         period: {
           type: "object" as const,
           properties: {
-            startDate: { type: "string" as const, format: "date", example: "2026-01-01" },
-            endDate: { type: "string" as const, format: "date", example: "2026-12-31" },
+            startDate: { type: "string" as const, format: "date" },
+            endDate: { type: "string" as const, format: "date" },
           },
         },
-        items: {
+        limit: { type: "integer" as const },
+        creditNotes: {
           type: "array" as const,
-          items: { $ref: "#/components/schemas/ItemSalesItem" },
+          items: { $ref: "#/components/schemas/CreditNoteRegisterRow" },
         },
-        summary: {
+      },
+    },
+    PayoutRegisterRow: {
+      type: "object" as const,
+      properties: {
+        id: { type: "integer" as const },
+        paymentNumber: { type: "string" as const, nullable: true },
+        financialYear: { type: "string" as const, nullable: true },
+        paymentCategory: {
+          type: "string" as const,
+          description: "Outbound category e.g. PARTY_PAYMENT, SALE_RETURN_REFUND, EXPENSE",
+        },
+        amount: { type: "string" as const },
+        paymentMethod: { type: "string" as const, enum: PAYMENT_METHODS },
+        referenceNumber: { type: "string" as const, nullable: true },
+        notes: { type: "string" as const, nullable: true },
+        partyId: { type: "integer" as const, nullable: true },
+        partyName: { type: "string" as const, nullable: true },
+        invoiceId: { type: "integer" as const, nullable: true },
+        payeeName: { type: "string" as const, nullable: true },
+        expenseCategory: { type: "string" as const, nullable: true },
+        createdAt: { type: "string" as const, format: "date-time" },
+      },
+    },
+    PayoutRegisterReport: {
+      type: "object" as const,
+      properties: {
+        period: {
           type: "object" as const,
           properties: {
-            totalItems: { type: "integer" as const },
-            totalQuantity: { type: "string" as const, example: "500.00" },
-            totalAmount: { type: "string" as const, example: "250000.00" },
+            startDate: { type: "string" as const, format: "date" },
+            endDate: { type: "string" as const, format: "date" },
+          },
+        },
+        limit: { type: "integer" as const },
+        payouts: {
+          type: "array" as const,
+          items: { $ref: "#/components/schemas/PayoutRegisterRow" },
+        },
+      },
+    },
+    ReportsDashboard: {
+      type: "object" as const,
+      properties: {
+        period: {
+          type: "object" as const,
+          properties: {
+            startDate: { type: "string" as const, format: "date" },
+            endDate: { type: "string" as const, format: "date" },
+          },
+        },
+        receipts: {
+          type: "object" as const,
+          properties: {
+            count: { type: "integer" as const },
+            totalAmount: { type: "string" as const },
+          },
+        },
+        invoices: {
+          type: "object" as const,
+          properties: {
+            count: { type: "integer" as const },
+            totalAmount: { type: "string" as const },
+          },
+        },
+        payouts: {
+          type: "object" as const,
+          properties: {
+            count: { type: "integer" as const },
+            totalAmount: { type: "string" as const },
+          },
+        },
+        debt: {
+          type: "object" as const,
+          properties: {
+            totalReceivable: {
+              type: "string" as const,
+              description: "Sum of positive party balances",
+            },
+            debtorCount: { type: "integer" as const },
+          },
+        },
+        payables: {
+          type: "object" as const,
+          properties: {
+            totalPayable: {
+              type: "string" as const,
+              description: "Sum of absolute negative party balances",
+            },
+            creditorCount: { type: "integer" as const },
           },
         },
       },

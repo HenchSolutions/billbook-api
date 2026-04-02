@@ -5,47 +5,54 @@ import { reportingController } from "./controller.js";
 
 const router = Router();
 
-// All routes require authentication + business scope verification
 router.use(authenticateUser, enforceBusinessScope);
 
-/**
- * GET /reports/sales
- * @query { startDate: YYYY-MM-DD, endDate: YYYY-MM-DD }
- * @returns { period, sales: [{ date, invoiceNumber, partyName, totalAmount, totalTax, paidAmount, outstanding, status }], summary }
- */
+/** GET /reports/receipt-register?startDate&endDate&limit — receipts table */
 router.get(
-  "/sales",
-  asyncHandler((req, res) => reportingController.getSalesReport(req, res))
+  "/receipt-register",
+  asyncHandler((req, res) => reportingController.getReceiptRegister(req, res))
 );
 
-/**
- * GET /reports/sales/export
- * @query { startDate: YYYY-MM-DD, endDate: YYYY-MM-DD }
- * @returns { format, exportedAt, period, recordCount, data, summary }
- * Scoped by business_id.
- */
+/** GET /reports/invoice-register?startDate&endDate&limit — invoices + parties */
 router.get(
-  "/sales/export",
-  asyncHandler((req, res) => reportingController.exportSalesReport(req, res))
+  "/invoice-register",
+  asyncHandler((req, res) => reportingController.getInvoiceRegister(req, res))
 );
 
-/**
- * GET /reports/party-outstanding
- * @returns { parties: [{ partyId, partyName, type, totalInvoiced, totalPaid, outstanding }], summary }
- */
+/** GET /reports/debt-register?limit — party ledger receivables (debtors only) */
 router.get(
-  "/party-outstanding",
-  asyncHandler((req, res) => reportingController.getPartyOutstandingReport(req, res))
+  "/debt-register",
+  asyncHandler((req, res) => reportingController.getDebtRegister(req, res))
 );
 
-/**
- * GET /reports/item-sales
- * @query { startDate: YYYY-MM-DD, endDate: YYYY-MM-DD }
- * @returns { period, items: [{ itemId, itemName, unit, totalQuantity, totalAmount, avgPrice }], summary }
- */
+/** GET /reports/payables-register?limit — party ledger payables (creditors only) */
 router.get(
-  "/item-sales",
-  asyncHandler((req, res) => reportingController.getItemSalesReport(req, res))
+  "/payables-register",
+  asyncHandler((req, res) => reportingController.getPayablesRegister(req, res))
+);
+
+/** GET /reports/receivables-aging?limit&asOf — open FINAL receivable lines bucketed by days past due anchor */
+router.get(
+  "/receivables-aging",
+  asyncHandler((req, res) => reportingController.getReceivablesAging(req, res))
+);
+
+/** GET /reports/credit-note-register?startDate&endDate&limit — credit notes by created_at */
+router.get(
+  "/credit-note-register",
+  asyncHandler((req, res) => reportingController.getCreditNoteRegister(req, res))
+);
+
+/** GET /reports/payout-register?startDate&endDate&limit — outbound payments */
+router.get(
+  "/payout-register",
+  asyncHandler((req, res) => reportingController.getPayoutRegister(req, res))
+);
+
+/** GET /reports/dashboard?startDate&endDate — period KPIs + debt snapshot */
+router.get(
+  "/dashboard",
+  asyncHandler((req, res) => reportingController.getDashboard(req, res))
 );
 
 export default router;
