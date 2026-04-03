@@ -8,7 +8,28 @@ import type {
   IInvoiceLineItem,
 } from "../../interfaces/index.js";
 import { moneyMultiply, moneyPercent, moneySubtract, toMoneyString } from "../../utils/money.js";
+import type { InvoiceLineItemInput } from "../../utils/validation/invoice.js";
 import { calculateInvoiceLineTax, type ItemTaxSource } from "./tax.js";
+
+/** Validates optional `itemId` on purchase lines against the business catalog. */
+export async function assertPurchaseLineCatalogItems(
+  businessId: number,
+  lines: InvoiceLineItemInput[]
+): Promise<void> {
+  const ids = [...new Set(lines.map((l) => l.itemId).filter((x): x is number => x != null))];
+  if (ids.length === 0) return;
+  const rows = await db
+    .select({ id: items.id })
+    .from(items)
+    .where(
+      and(eq(items.business_id, businessId), inArray(items.id, ids), eq(items.is_active, true))
+    );
+  if (rows.length !== ids.length) {
+    throw new ApiError(400, "One or more itemId values are invalid or inactive for this business", {
+      code: ErrorCode.BAD_REQUEST,
+    });
+  }
+}
 
 export type StockEntryWithItemRow = {
   entryId: number;
@@ -141,6 +162,7 @@ export function saleLineToPersisted(li: IInvoiceLineItem): IPersistedInvoiceLine
     lineSacCode: null,
     quantity: li.quantity,
     unitPrice: li.unitPrice,
+    sellingPrice: null,
     discountPercent: li.discountPercent,
     discountAmount: li.discountAmount,
     lineTotal: li.lineTotal,
@@ -171,9 +193,8 @@ function taxSourceForVendorPurchaseLine(line: ICreateInvoiceItem): ItemTaxSource
 }
 
 /**
- * PURCHASE_INVOICE / PURCHASE_RETURN lines: vendor bill copy only.
- * No stock_entry / item master lookup and no inventory effects on finalize (see invoice service).
- * When linking purchases to stock is added, extend this and validation together.
+ * PURCHASE_INVOICE / PURCHASE_RETURN lines: vendor bill + optional catalog link (`itemId`) and `sellingPrice`.
+ * On PURCHASE_INVOICE finalize, lines with `itemId` create stock batches (see invoice service).
  */
 export function buildPurchaseLineItemsFromInput(
   _businessId: number,
@@ -214,14 +235,21 @@ export function buildPurchaseLineItemsFromInput(
     const lineHsn = line.hsnCode?.trim() || null;
     const lineSac = line.sacCode?.trim() || null;
 
+    const catalogItemId = line.itemId ?? null;
+    const lineSelling =
+      line.sellingPrice != null && String(line.sellingPrice).trim() !== ""
+        ? toMoneyString(line.sellingPrice)
+        : null;
+
     result.push({
-      itemId: null,
+      itemId: catalogItemId,
       stockEntryId: null,
       lineDescription: nameTrim,
       lineHsnCode: lineHsn,
       lineSacCode: lineSac,
       quantity: line.quantity,
       unitPrice: lineUnitPrice,
+      sellingPrice: lineSelling,
       discountPercent: itemDiscountPct,
       discountAmount: itemDiscountAmount,
       lineTotal,

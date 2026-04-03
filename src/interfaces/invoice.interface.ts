@@ -5,8 +5,12 @@
 export interface ICreateInvoiceItem {
   /** Sale invoices only. Must not be set on purchase (validated). */
   stockEntryId?: number;
+  /** Purchase lines: optional catalog item link (used when finalizing to create stock batches). */
+  itemId?: number;
   quantity: string;
   unitPrice?: string;
+  /** Purchase lines: optional per-unit list/selling price excl. line GST (drives batch selling_price on finalize). */
+  sellingPrice?: string;
   discountPercent?: string;
   itemName?: string;
   hsnCode?: string;
@@ -46,6 +50,8 @@ export interface IPersistedInvoiceLineDraft {
   lineSacCode: string | null;
   quantity: string;
   unitPrice: string;
+  /** Purchase lines: stored for audit; used on finalize for stock batch selling_price. */
+  sellingPrice: string | null;
   discountPercent: string;
   discountAmount: string;
   lineTotal: string;

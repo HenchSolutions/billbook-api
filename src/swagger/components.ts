@@ -1729,12 +1729,18 @@ export const swaggerComponents = {
       type: "object" as const,
       required: ["quantity"],
       description:
-        "Same object for sale and purchase. SALE_*: `stockEntryId` required; `unitPrice` optional (defaults from stock entry). PURCHASE_*: vendor bill only — do not send `stockEntryId` (rejected until inventory-from-purchase exists). `itemName` and `unitPrice` required; optional `hsnCode`/`sacCode`/GST rates stored as sent.",
+        "Same object for sale and purchase. SALE_*: `stockEntryId` required; `unitPrice` optional (defaults from stock entry). PURCHASE_*: do not send `stockEntryId`. `itemName` and `unitPrice` required; optional `itemId` (catalog link for stock batches on finalize), `sellingPrice` (per-unit excl. line GST; sets batch selling price), `hsnCode`/`sacCode`/GST rates.",
       properties: {
         stockEntryId: {
           type: "integer" as const,
           example: 101,
           description: "SALE_INVOICE / SALE_RETURN only. Omit on purchase invoices.",
+        },
+        itemId: {
+          type: "integer" as const,
+          example: 12,
+          description:
+            "PURCHASE_* only. Optional catalog item id; when set, finalizing creates/updates inventory batch for that line.",
         },
         quantity: { type: "string" as const, pattern: "^\\d+(\\.\\d{1,2})?$", example: "5.00" },
         unitPrice: {
@@ -1742,7 +1748,13 @@ export const swaggerComponents = {
           pattern: "^\\d+(\\.\\d{1,2})?$",
           example: "999.99",
           description:
-            "Required for purchase lines. For sale lines, optional — defaults from stock entry selling price.",
+            "Required for purchase lines (cost rate). For sale lines, optional — defaults from stock entry selling price.",
+        },
+        sellingPrice: {
+          type: "string" as const,
+          pattern: "^\\d+(\\.\\d{1,2})?$",
+          description:
+            "PURCHASE_* only. Optional per-unit selling/list price excl. line GST; persisted on the line and applied to new stock batch selling price on finalize (not derived from unitPrice).",
         },
         discountPercent: {
           type: "string" as const,
@@ -1815,6 +1827,11 @@ export const swaggerComponents = {
         discountAmount: { type: "string" as const, default: "0", example: "0.00" },
         discountPercent: { type: "string" as const, default: "0", example: "0.00" },
         roundOffAmount: { type: "string" as const, default: "0", example: "0.00" },
+        sellingPriceMarginPercent: {
+          type: "string" as const,
+          pattern: "^\\d+(\\.\\d{1,2})?$",
+          description: "Optional document-level margin % (e.g. purchase invoices).",
+        },
         notes: { type: "string" as const },
       },
     },
@@ -1868,6 +1885,11 @@ export const swaggerComponents = {
         totalAmount: { type: "string" as const },
         paidAmount: { type: "string" as const, nullable: true },
         notes: { type: "string" as const, nullable: true },
+        sellingPriceMarginPercent: {
+          type: "string" as const,
+          nullable: true,
+          description: "Document-level margin % when set (e.g. purchase bills).",
+        },
         storagePath: { type: "string" as const, nullable: true },
         finalizedAt: { type: "string" as const, format: "date-time", nullable: true },
         createdAt: { type: "string" as const, format: "date-time" },
@@ -1933,6 +1955,11 @@ export const swaggerComponents = {
         sacCode: { type: "string" as const, nullable: true },
         quantity: { type: "string" as const },
         unitPrice: { type: "string" as const },
+        sellingPrice: {
+          type: "string" as const,
+          nullable: true,
+          description: "Purchase lines: per-unit selling price excl. line GST.",
+        },
         discountPercent: { type: "string" as const, nullable: true },
         discountAmount: { type: "string" as const, nullable: true },
         lineTotal: { type: "string" as const },
@@ -2240,6 +2267,11 @@ export const swaggerComponents = {
           type: "string" as const,
           pattern: "^-?\\d+(\\.\\d{1,2})?$",
           description: "Round-off amount added to total amount.",
+        },
+        sellingPriceMarginPercent: {
+          type: "string" as const,
+          pattern: "^\\d+(\\.\\d{1,2})?$",
+          description: "Optional document-level margin % (e.g. purchase invoices).",
         },
         items: {
           type: "array" as const,

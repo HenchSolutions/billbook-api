@@ -40,6 +40,8 @@ export interface InvoiceItemResponseDto {
   sacCode: string | null;
   quantity: string;
   unitPrice: string;
+  /** Purchase lines: per-unit selling/list price excl. line GST (nullable on sale lines). */
+  sellingPrice: string | null;
   discountPercent: string | null;
   discountAmount: string | null;
   lineTotal: string;
@@ -108,6 +110,8 @@ export interface InvoiceResponseDto {
   totalAmount: string;
   paidAmount: string | null;
   notes: string | null;
+  /** Optional document-level margin % (e.g. purchase bills). */
+  sellingPriceMarginPercent: string | null;
   storagePath: string | null;
   finalizedAt: Date | null;
   deletedAt: Date | null;
@@ -146,6 +150,7 @@ export function toInvoiceItemResponseDto(item: InvoiceItemWithRelations): Invoic
     sacCode: item.item?.sac_code ?? item.line_sac_code ?? null,
     quantity: item.quantity,
     unitPrice: item.unit_price,
+    sellingPrice: item.selling_price != null ? toMoneyString(item.selling_price) : null,
     discountPercent: item.discount_percent,
     discountAmount: item.discount_amount,
     lineTotal: item.line_total,
@@ -232,6 +237,10 @@ export function toInvoiceResponseDto(invoice: InvoiceRowWithParty): InvoiceRespo
     totalAmount: invoice.total_amount,
     paidAmount: invoice.paid_amount,
     notes: invoice.notes,
+    sellingPriceMarginPercent:
+      invoice.selling_price_margin_percent != null
+        ? toMoneyString(invoice.selling_price_margin_percent)
+        : null,
     storagePath: invoice.storage_path,
     finalizedAt: invoice.finalized_at,
     deletedAt: invoice.deleted_at,

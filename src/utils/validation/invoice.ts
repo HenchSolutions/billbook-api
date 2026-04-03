@@ -17,8 +17,10 @@ import { moneyString, optionalNumericQuery, positiveMoneyString, rateString } fr
  */
 export const InvoiceLineItemInputSchema = z.object({
   stockEntryId: z.number().int().positive().optional(),
+  itemId: z.number().int().positive().optional(),
   quantity: positiveMoneyString("quantity"),
   unitPrice: positiveMoneyString("unitPrice").optional(),
+  sellingPrice: positiveMoneyString("sellingPrice").optional(),
   discountPercent: rateString("discountPercent").optional().default("0"),
   itemName: z.string().trim().max(2000).optional(),
   hsnCode: z.string().trim().max(20).optional(),
@@ -49,12 +51,26 @@ export function validateInvoiceLineItemsForType(
           path: ["items", i, "stockEntryId"],
         });
       }
+      if (row.itemId != null) {
+        issues.push({
+          code: z.ZodIssueCode.custom,
+          message: "itemId is only valid on purchase invoice lines",
+          path: ["items", i, "itemId"],
+        });
+      }
+      if (row.sellingPrice != null) {
+        issues.push({
+          code: z.ZodIssueCode.custom,
+          message: "sellingPrice is only valid on purchase invoice lines",
+          path: ["items", i, "sellingPrice"],
+        });
+      }
     } else {
       if (row.stockEntryId != null) {
         issues.push({
           code: z.ZodIssueCode.custom,
           message:
-            "stockEntryId is not supported on purchase invoices yet (no stock linkage until inventory-from-purchase is enabled)",
+            "stockEntryId is not supported on purchase invoice lines (omit; use itemId to link catalog stock items)",
           path: ["items", i, "stockEntryId"],
         });
       }
@@ -109,6 +125,8 @@ export const CreateInvoiceSchema = z
     discountAmount: positiveMoneyString("discountAmount").optional().default("0"),
     discountPercent: rateString("discountPercent").optional().default("0"),
     roundOffAmount: moneyString("roundOffAmount").optional().default("0"),
+    /** Optional document-level margin % (e.g. purchase bills). */
+    sellingPriceMarginPercent: positiveMoneyString("sellingPriceMarginPercent").optional(),
     notes: z.string().optional(),
   })
   .superRefine((data, ctx) => {
@@ -158,6 +176,7 @@ export const UpdateInvoiceSchema = z.object({
   discountAmount: positiveMoneyString("discountAmount").optional(),
   discountPercent: rateString("discountPercent").optional(),
   roundOffAmount: moneyString("roundOffAmount").optional(),
+  sellingPriceMarginPercent: positiveMoneyString("sellingPriceMarginPercent").optional(),
   /** Same line shape as create invoice; validated against effective invoice type in the service. */
   items: z.array(z.unknown()).min(1, "At least one item required").optional(),
 });
