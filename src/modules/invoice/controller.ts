@@ -73,9 +73,10 @@ export class InvoiceController {
     const businessId = getBusinessId(req);
     const invoice = await invoiceService.getInvoice(id, businessId);
     const receiptRows = await receiptService.listAllocationsForInvoice(id, businessId);
+    const returnEligibility = await invoiceService.computeReturnEligibilityBySourceLine(invoice);
     return ResponseHelper.success(
       res,
-      toInvoiceDetailResponseDto(invoice, receiptRows),
+      toInvoiceDetailResponseDto(invoice, receiptRows, returnEligibility),
       "Invoice retrieved successfully"
     );
   }

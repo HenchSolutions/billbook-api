@@ -43,6 +43,44 @@ async function sumFinalReturnQuantityForSourceLine(
 }
 
 /**
+ * One query: finalized return qty already booked against each source invoice line id.
+ */
+export async function batchSumFinalReturnQuantityBySourceItemIds(
+  sourceInvoiceItemIds: number[],
+  returnInvoiceType: ReturnInvoiceType
+): Promise<Map<number, string>> {
+  const out = new Map<number, string>();
+  for (const id of sourceInvoiceItemIds) {
+    out.set(id, "0.00");
+  }
+  if (sourceInvoiceItemIds.length === 0) return out;
+
+  const rows = await db
+    .select({
+      sourceItemId: invoiceItems.source_invoice_item_id,
+      sumQty: sql<string>`coalesce(sum(cast(${invoiceItems.quantity} as numeric)), 0)::text`,
+    })
+    .from(invoiceItems)
+    .innerJoin(invoices, eq(invoiceItems.invoice_id, invoices.id))
+    .where(
+      and(
+        inArray(invoiceItems.source_invoice_item_id, sourceInvoiceItemIds),
+        eq(invoices.invoice_type, returnInvoiceType),
+        eq(invoices.status, INVOICE_STATUS_FINAL),
+        eq(invoices.is_deleted, false)
+      )
+    )
+    .groupBy(invoiceItems.source_invoice_item_id);
+
+  for (const r of rows) {
+    if (r.sourceItemId != null) {
+      out.set(r.sourceItemId, toMoneyString(r.sumQty));
+    }
+  }
+  return out;
+}
+
+/**
  * When a return document references a source invoice, cumulative return quantities
  * per original line cannot exceed that line's quantity (across all finalized returns of this return type).
  */

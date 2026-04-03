@@ -4,6 +4,7 @@ import { config } from "../../config.js";
 import { ApiError, ErrorCode } from "../../constants/index.js";
 import {
   INVOICE_STATUS_DRAFT,
+  INVOICE_STATUS_FINAL,
   INVOICE_TYPE_PURCHASE_INVOICE,
   INVOICE_TYPE_PURCHASE_RETURN,
   INVOICE_TYPE_SALE_INVOICE,
@@ -59,6 +60,7 @@ import {
 import { buildInvoicePdfData } from "./pdf-data.js";
 import { invoiceRepository } from "./repository.js";
 import {
+  batchSumFinalReturnQuantityBySourceItemIds,
   validatePurchaseReturnAgainstSourceInvoice,
   validateSaleReturnAgainstSourceInvoice,
 } from "./return-source-validation.js";
@@ -387,6 +389,46 @@ export class InvoiceService {
     }
 
     return invoice;
+  }
+
+  /**
+   * For finalized SALE_INVOICE / PURCHASE_INVOICE: per-line cumulative return stats so the client can validate return qty before submit.
+   */
+  async computeReturnEligibilityBySourceLine(
+    invoice: NonNullable<Awaited<ReturnType<typeof invoiceRepository.getInvoiceWithItems>>>
+  ): Promise<Map<
+    number,
+    { quantityAlreadyReturned: string; quantityReturnableRemaining: string }
+  > | null> {
+    if (invoice.status !== INVOICE_STATUS_FINAL) return null;
+    if (
+      invoice.invoice_type !== INVOICE_TYPE_SALE_INVOICE &&
+      invoice.invoice_type !== INVOICE_TYPE_PURCHASE_INVOICE
+    ) {
+      return null;
+    }
+    const lines = invoice.items ?? [];
+    if (lines.length === 0) return null;
+    const ids = lines.map((l) => l.id);
+    const returnType =
+      invoice.invoice_type === INVOICE_TYPE_SALE_INVOICE
+        ? INVOICE_TYPE_SALE_RETURN
+        : INVOICE_TYPE_PURCHASE_RETURN;
+    const sums = await batchSumFinalReturnQuantityBySourceItemIds(ids, returnType);
+    const map = new Map<
+      number,
+      { quantityAlreadyReturned: string; quantityReturnableRemaining: string }
+    >();
+    for (const line of lines) {
+      const orig = toMoneyString(line.quantity);
+      const already = sums.get(line.id) ?? "0.00";
+      const remaining = moneySubtract(orig, already);
+      map.set(line.id, {
+        quantityAlreadyReturned: already,
+        quantityReturnableRemaining: remaining,
+      });
+    }
+    return map;
   }
 
   /**

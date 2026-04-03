@@ -1980,6 +1980,18 @@ export const swaggerComponents = {
           nullable: true,
           description: "SALE_RETURN / PURCHASE_RETURN: original line id when linked.",
         },
+        quantityAlreadyReturned: {
+          type: "string" as const,
+          nullable: true,
+          description:
+            "Finalized SALE_INVOICE / PURCHASE_INVOICE only: qty already returned in finalized linked returns.",
+        },
+        quantityReturnableRemaining: {
+          type: "string" as const,
+          nullable: true,
+          description:
+            "Finalized SALE_INVOICE / PURCHASE_INVOICE only: max qty still returnable on this line.",
+        },
         discountPercent: { type: "string" as const, nullable: true },
         discountAmount: { type: "string" as const, nullable: true },
         lineTotal: { type: "string" as const },

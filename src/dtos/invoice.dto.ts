@@ -54,6 +54,14 @@ export interface InvoiceItemResponseDto {
   sgstAmount: string | null;
   igstAmount: string | null;
   createdAt: Date;
+  /**
+   * Finalized SALE_INVOICE / PURCHASE_INVOICE only: qty already returned (finalized returns) against this line.
+   */
+  quantityAlreadyReturned?: string | null;
+  /**
+   * Finalized SALE_INVOICE / PURCHASE_INVOICE only: max qty still returnable on this line (`quantity` − already returned).
+   */
+  quantityReturnableRemaining?: string | null;
 }
 
 export interface PaymentResponseDto {
@@ -311,11 +319,24 @@ export function mergeInvoicePaymentLines(
 
 export function toInvoiceDetailResponseDto(
   invoice: InvoiceWithRelations,
-  receiptAllocationRows: ReceiptAllocRow[] = []
+  receiptAllocationRows: ReceiptAllocRow[] = [],
+  returnEligibilityByLineId?: Map<
+    number,
+    { quantityAlreadyReturned: string; quantityReturnableRemaining: string }
+  > | null
 ): InvoiceDetailResponseDto {
   return {
     ...toInvoiceResponseDto(invoice),
-    items: (invoice.items || []).map(toInvoiceItemResponseDto),
+    items: (invoice.items || []).map((item) => {
+      const base = toInvoiceItemResponseDto(item);
+      const e = returnEligibilityByLineId?.get(item.id);
+      if (!e) return base;
+      return {
+        ...base,
+        quantityAlreadyReturned: e.quantityAlreadyReturned,
+        quantityReturnableRemaining: e.quantityReturnableRemaining,
+      };
+    }),
     payments: mergeInvoicePaymentLines(invoice, receiptAllocationRows),
   };
 }
