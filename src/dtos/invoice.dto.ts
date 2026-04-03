@@ -42,6 +42,8 @@ export interface InvoiceItemResponseDto {
   unitPrice: string;
   /** Purchase lines: per-unit selling/list price excl. line GST (nullable on sale lines). */
   sellingPrice: string | null;
+  /** SALE_RETURN / PURCHASE_RETURN: original line id when linked to source invoice. */
+  sourceInvoiceItemId: number | null;
   discountPercent: string | null;
   discountAmount: string | null;
   lineTotal: string;
@@ -112,6 +114,8 @@ export interface InvoiceResponseDto {
   notes: string | null;
   /** Optional document-level margin % (e.g. purchase bills). */
   sellingPriceMarginPercent: string | null;
+  /** SALE_RETURN / PURCHASE_RETURN: original invoice id when linked (quantity caps). */
+  sourceInvoiceId: number | null;
   storagePath: string | null;
   finalizedAt: Date | null;
   deletedAt: Date | null;
@@ -151,6 +155,7 @@ export function toInvoiceItemResponseDto(item: InvoiceItemWithRelations): Invoic
     quantity: item.quantity,
     unitPrice: item.unit_price,
     sellingPrice: item.selling_price != null ? toMoneyString(item.selling_price) : null,
+    sourceInvoiceItemId: item.source_invoice_item_id,
     discountPercent: item.discount_percent,
     discountAmount: item.discount_amount,
     lineTotal: item.line_total,
@@ -241,6 +246,7 @@ export function toInvoiceResponseDto(invoice: InvoiceRowWithParty): InvoiceRespo
       invoice.selling_price_margin_percent != null
         ? toMoneyString(invoice.selling_price_margin_percent)
         : null,
+    sourceInvoiceId: invoice.source_invoice_id ?? null,
     storagePath: invoice.storage_path,
     finalizedAt: invoice.finalized_at,
     deletedAt: invoice.deleted_at,

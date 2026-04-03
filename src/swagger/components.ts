@@ -1756,6 +1756,11 @@ export const swaggerComponents = {
           description:
             "PURCHASE_* only. Optional per-unit selling/list price excl. line GST; persisted on the line and applied to new stock batch selling price on finalize (not derived from unitPrice).",
         },
+        sourceInvoiceItemId: {
+          type: "integer" as const,
+          description:
+            "With `sourceInvoiceId` on SALE_RETURN or PURCHASE_RETURN: `invoice_items.id` of the original line; required per line for cumulative return quantity limits.",
+        },
         discountPercent: {
           type: "string" as const,
           pattern: "^\\d+(\\.\\d{1,2})?$",
@@ -1832,6 +1837,11 @@ export const swaggerComponents = {
           pattern: "^\\d+(\\.\\d{1,2})?$",
           description: "Optional document-level margin % (e.g. purchase invoices).",
         },
+        sourceInvoiceId: {
+          type: "integer" as const,
+          description:
+            "SALE_RETURN: original SALE_INVOICE id. PURCHASE_RETURN: original PURCHASE_INVOICE id. When set, cumulative returns per line are capped (requires `sourceInvoiceItemId` per line).",
+        },
         notes: { type: "string" as const },
       },
     },
@@ -1889,6 +1899,11 @@ export const swaggerComponents = {
           type: "string" as const,
           nullable: true,
           description: "Document-level margin % when set (e.g. purchase bills).",
+        },
+        sourceInvoiceId: {
+          type: "integer" as const,
+          nullable: true,
+          description: "SALE_RETURN / PURCHASE_RETURN: original invoice id when linked.",
         },
         storagePath: { type: "string" as const, nullable: true },
         finalizedAt: { type: "string" as const, format: "date-time", nullable: true },
@@ -1959,6 +1974,11 @@ export const swaggerComponents = {
           type: "string" as const,
           nullable: true,
           description: "Purchase lines: per-unit selling price excl. line GST.",
+        },
+        sourceInvoiceItemId: {
+          type: "integer" as const,
+          nullable: true,
+          description: "SALE_RETURN / PURCHASE_RETURN: original line id when linked.",
         },
         discountPercent: { type: "string" as const, nullable: true },
         discountAmount: { type: "string" as const, nullable: true },
@@ -2272,6 +2292,11 @@ export const swaggerComponents = {
           type: "string" as const,
           pattern: "^\\d+(\\.\\d{1,2})?$",
           description: "Optional document-level margin % (e.g. purchase invoices).",
+        },
+        sourceInvoiceId: {
+          type: "integer" as const,
+          nullable: true,
+          description: "SALE_RETURN / PURCHASE_RETURN: link to original invoice; null clears.",
         },
         items: {
           type: "array" as const,

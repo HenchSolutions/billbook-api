@@ -64,6 +64,8 @@ export const invoices = pgTable(
       precision: 15,
       scale: 2,
     }),
+    /** SALE_RETURN: optional link to the original SALE_INVOICE (enforces return qty caps). FK in migration. */
+    source_invoice_id: integer("source_invoice_id"),
     notes: text("notes"),
     /** Set when status becomes CANCELLED (draft cancellation). */
     cancellation_reason: text("cancellation_reason"),
@@ -152,6 +154,8 @@ export const invoiceItems = pgTable(
     cgst_amount: decimal("cgst_amount", { precision: 15, scale: 2 }).default("0"),
     sgst_amount: decimal("sgst_amount", { precision: 15, scale: 2 }).default("0"),
     igst_amount: decimal("igst_amount", { precision: 15, scale: 2 }).default("0"),
+    /** SALE_RETURN: links to a line on the source sale invoice. FK in migration. */
+    source_invoice_item_id: integer("source_invoice_item_id"),
     created_by: integer("created_by").references(() => users.id),
     created_ip: varchar("created_ip", { length: 50 }),
     created_at: timestamp("created_at").defaultNow().notNull(),
@@ -160,6 +164,9 @@ export const invoiceItems = pgTable(
     invoiceIdx: index("idx_invoice_items_invoice_id").on(table.invoice_id),
     itemIdx: index("idx_invoice_items_item_id").on(table.item_id),
     stockEntryIdx: index("idx_invoice_items_stock_entry_id").on(table.stock_entry_id),
+    sourceInvoiceItemIdx: index("idx_invoice_items_source_invoice_item_id").on(
+      table.source_invoice_item_id
+    ),
   })
 );
 

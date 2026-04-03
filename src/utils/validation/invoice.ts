@@ -3,7 +3,9 @@ import type { InvoiceType } from "../../constants/enums.js";
 import {
   INVOICE_COMMUNICATION_CHANNELS,
   INVOICE_STATUSES,
+  INVOICE_TYPE_PURCHASE_RETURN,
   INVOICE_TYPE_SALE_INVOICE,
+  INVOICE_TYPE_SALE_RETURN,
   INVOICE_TYPES,
   isPurchaseDocumentInvoiceType,
   PAYMENT_METHODS,
@@ -29,6 +31,8 @@ export const InvoiceLineItemInputSchema = z.object({
   cgstRate: rateString("cgstRate").optional(),
   sgstRate: rateString("sgstRate").optional(),
   igstRate: rateString("igstRate").optional(),
+  /** SALE_RETURN / PURCHASE_RETURN: original line `invoice_items.id` when using `sourceInvoiceId`. */
+  sourceInvoiceItemId: z.number().int().positive().optional(),
 });
 
 /** @deprecated Use InvoiceLineItemInputSchema — kept for named exports compatibility. */
@@ -65,12 +69,19 @@ export function validateInvoiceLineItemsForType(
           path: ["items", i, "sellingPrice"],
         });
       }
+      if (invoiceType === INVOICE_TYPE_SALE_INVOICE && row.sourceInvoiceItemId != null) {
+        issues.push({
+          code: z.ZodIssueCode.custom,
+          message: "sourceInvoiceItemId is only valid on SALE_RETURN lines",
+          path: ["items", i, "sourceInvoiceItemId"],
+        });
+      }
     } else {
-      if (row.stockEntryId != null) {
+      if (row.stockEntryId != null && invoiceType !== INVOICE_TYPE_PURCHASE_RETURN) {
         issues.push({
           code: z.ZodIssueCode.custom,
           message:
-            "stockEntryId is not supported on purchase invoice lines (omit; use itemId to link catalog stock items)",
+            "stockEntryId is only supported on PURCHASE_RETURN lines (to match the source purchase batch); omit on PURCHASE_INVOICE",
           path: ["items", i, "stockEntryId"],
         });
       }
@@ -86,6 +97,13 @@ export function validateInvoiceLineItemsForType(
           code: z.ZodIssueCode.custom,
           message: "unitPrice is required for purchase invoice lines",
           path: ["items", i, "unitPrice"],
+        });
+      }
+      if (row.sourceInvoiceItemId != null && invoiceType !== INVOICE_TYPE_PURCHASE_RETURN) {
+        issues.push({
+          code: z.ZodIssueCode.custom,
+          message: "sourceInvoiceItemId is only valid on PURCHASE_RETURN lines",
+          path: ["items", i, "sourceInvoiceItemId"],
         });
       }
     }
@@ -127,9 +145,22 @@ export const CreateInvoiceSchema = z
     roundOffAmount: moneyString("roundOffAmount").optional().default("0"),
     /** Optional document-level margin % (e.g. purchase bills). */
     sellingPriceMarginPercent: positiveMoneyString("sellingPriceMarginPercent").optional(),
+    /** SALE_RETURN / PURCHASE_RETURN: optional link to original invoice (enforces quantity caps). */
+    sourceInvoiceId: z.number().int().positive().optional(),
     notes: z.string().optional(),
   })
   .superRefine((data, ctx) => {
+    if (
+      data.sourceInvoiceId != null &&
+      data.invoiceType !== INVOICE_TYPE_SALE_RETURN &&
+      data.invoiceType !== INVOICE_TYPE_PURCHASE_RETURN
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "sourceInvoiceId is only valid when invoiceType is SALE_RETURN or PURCHASE_RETURN",
+        path: ["sourceInvoiceId"],
+      });
+    }
     for (const issue of validateInvoiceLineItemsForType(data.invoiceType, data.items)) {
       ctx.addIssue(issue);
     }
@@ -177,6 +208,7 @@ export const UpdateInvoiceSchema = z.object({
   discountPercent: rateString("discountPercent").optional(),
   roundOffAmount: moneyString("roundOffAmount").optional(),
   sellingPriceMarginPercent: positiveMoneyString("sellingPriceMarginPercent").optional(),
+  sourceInvoiceId: z.number().int().positive().nullable().optional(),
   /** Same line shape as create invoice; validated against effective invoice type in the service. */
   items: z.array(z.unknown()).min(1, "At least one item required").optional(),
 });
