@@ -93,7 +93,12 @@ export const errorHandler = (error: unknown, req: Request, res: Response, _next:
     return res.status(statusCode).json(errBody(req, { success: false, error: message }));
   }
 
-  // Unknown errors
+  // Unknown errors (non-Error throw)
+  const rid = req.requestId ?? "—";
+  console.error(
+    `[${rid}] [API ${req.method} ${req.originalUrl ?? req.url}] Non-Error thrown:`,
+    error
+  );
   return res.status(500).json(errBody(req, { success: false, error: "Internal server error" }));
 };
 

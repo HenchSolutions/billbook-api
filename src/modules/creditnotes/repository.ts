@@ -2,6 +2,7 @@ import { eq, and, desc, sql } from "drizzle-orm";
 import { db } from "../../db/client.js";
 import { creditNotes } from "../../db/schema/index.js";
 import { BaseRepository, type DrizzleTx } from "../../utils/base-repository.js";
+import { toMoneyString } from "../../utils/money.js";
 
 export class CreditNoteRepository extends BaseRepository<typeof creditNotes> {
   constructor() {
@@ -88,10 +89,10 @@ export class CreditNoteRepository extends BaseRepository<typeof creditNotes> {
     return `CN-${String(lastNumber + 1).padStart(6, "0")}`;
   }
 
-  async getTotalCreditedAmount(invoiceId: number): Promise<number> {
+  async getTotalCreditedAmount(invoiceId: number): Promise<string> {
     const result = await this.db
       .select({
-        total: sql`COALESCE(SUM(CAST(${creditNotes.amount} AS numeric)), 0)`,
+        total: sql<string>`COALESCE(SUM(CAST(${creditNotes.amount} AS numeric)), 0)::text`,
       })
       .from(creditNotes)
       .where(
@@ -102,7 +103,7 @@ export class CreditNoteRepository extends BaseRepository<typeof creditNotes> {
         )
       );
 
-    return Number(result[0]?.total || 0);
+    return toMoneyString(result[0]?.total ?? "0");
   }
 }
 

@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { ApiError, ErrorCode } from "../../constants/index.js";
 import { creditNotes } from "../../db/schema/index.js";
 import { moneyAdd, moneyCompare, moneyIsPositive, toMoneyString } from "../../utils/money.js";
@@ -52,7 +52,7 @@ export class CreditNoteService {
       });
     }
 
-    const totalCredited = moneyAdd(existingCredited.toString(), amount);
+    const totalCredited = moneyAdd(existingCredited, amount);
     if (moneyCompare(totalCredited, invoiceTotal) > 0) {
       throw new ApiError(400, "Total credit notes cannot exceed the invoice total amount", {
         code: ErrorCode.BAD_REQUEST,
@@ -92,8 +92,8 @@ export class CreditNoteService {
     return this.getOwnedCreditNote(creditNoteId, businessId);
   }
 
-  async listCreditNotes(businessId: number) {
-    return creditNoteRepository.findMany({ where: eq(creditNotes.business_id, businessId) });
+  async listCreditNotes(businessId: number, limit: number = 50, offset: number = 0) {
+    return creditNoteRepository.getCreditNotesByBusiness(businessId, limit, offset);
   }
 
   async listCreditNotesByInvoice(invoiceId: number, businessId: number) {
@@ -114,29 +114,30 @@ export class CreditNoteService {
       });
     }
 
-    // Re-validate amount against invoice total before finalizing
-    // WHY: Double-check prevents race condition where concurrent credit notes exceed invoice total
-    const existingCredited = await creditNoteRepository.getTotalCreditedAmount(cn.invoice_id);
-    const invoice = await invoiceRepository.findById(cn.invoice_id);
-    if (!invoice) {
-      throw new ApiError(404, "Invoice not found", { code: ErrorCode.NOT_FOUND });
-    }
-    if (invoice.business_id !== businessId || invoice.is_deleted) {
-      throw new ApiError(404, "Invoice not found", { code: ErrorCode.NOT_FOUND });
-    }
-    const totalCredited = moneyAdd(existingCredited.toString(), cn.amount);
-    const invoiceTotal = toMoneyString(invoice.total_amount);
-
-    if (moneyCompare(totalCredited, invoiceTotal) > 0) {
-      throw new ApiError(400, "Total credit notes would exceed the invoice total amount", {
-        code: ErrorCode.BAD_REQUEST,
-      });
-    }
-
     const finalized = await creditNoteRepository.transaction(async (tx) => {
+      // Lock the invoice row to serialize concurrent credit note finalizations
+      await tx.execute(sql`SELECT id FROM invoices WHERE id = ${cn.invoice_id} FOR UPDATE`);
+
+      const invoice = await invoiceRepository.findById(cn.invoice_id);
+      if (!invoice) {
+        throw new ApiError(404, "Invoice not found", { code: ErrorCode.NOT_FOUND });
+      }
+      if (invoice.business_id !== businessId || invoice.is_deleted) {
+        throw new ApiError(404, "Invoice not found", { code: ErrorCode.NOT_FOUND });
+      }
+
+      const existingCredited = await creditNoteRepository.getTotalCreditedAmount(cn.invoice_id);
+      const totalCredited = moneyAdd(existingCredited, cn.amount);
+      const invoiceTotal = toMoneyString(invoice.total_amount);
+
+      if (moneyCompare(totalCredited, invoiceTotal) > 0) {
+        throw new ApiError(400, "Total credit notes would exceed the invoice total amount", {
+          code: ErrorCode.BAD_REQUEST,
+        });
+      }
+
       const updated = await creditNoteRepository.finalizeCreditNote(creditNoteId, tx);
 
-      // Ledger write (append-only): FINAL credit note => CREDIT
       await partyLedgerService.appendEntry(
         {
           businessId,

@@ -35,6 +35,7 @@ export function requireIdempotencyKey() {
       _res.status(400).json({
         success: false,
         error: "Idempotency-Key header is required for this operation",
+        requestId: req.requestId,
       });
       return;
     }
@@ -87,12 +88,21 @@ export function idempotencyGuard() {
           res.status(422).json({
             success: false,
             error: "Idempotency-Key has already been used with a different request body",
+            requestId: req.requestId,
           });
           return;
         }
 
         // Replay the original response exactly
-        const body = JSON.parse(record.response_body);
+        let body: unknown;
+        try {
+          body = JSON.parse(record.response_body);
+        } catch {
+          console.error(
+            "Idempotency replay: corrupt stored response, proceeding with fresh request"
+          );
+          return next();
+        }
         res.status(record.response_status).json(body);
         return;
       }

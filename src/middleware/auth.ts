@@ -3,7 +3,6 @@ import { NextFunction, Request, Response } from "express";
 import { ApiError, ErrorCode } from "../constants/index.js";
 import { db } from "../db/client.js";
 import { businessUsers } from "../db/schema/index.js";
-import { IJWTPayload } from "../interfaces/index.js";
 import { ACCESS_TOKEN_COOKIE_NAME, getCookie } from "../utils/cookie.js";
 import { verifyAccessToken } from "../utils/jwt.js";
 
@@ -13,17 +12,6 @@ function getAccessTokenFromRequest(req: Request): string | null {
     return authHeader.slice(7).trim() || null;
   }
   return getCookie(req, ACCESS_TOKEN_COOKIE_NAME);
-}
-
-// Augment Express Request type with user data
-declare global {
-  namespace Express {
-    interface Request {
-      user?: IJWTPayload;
-      businessId?: number;
-      userId?: number;
-    }
-  }
 }
 
 export const authenticateUser = (req: Request, _res: Response, next: NextFunction) => {

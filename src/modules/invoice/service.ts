@@ -157,7 +157,8 @@ export class InvoiceService {
           });
         }
       } catch (error) {
-        if (error instanceof ApiError && error.statusCode === 403) throw error;
+        if (error instanceof ApiError) throw error;
+        console.error("[subscription-check] Unexpected error during invoice limit check:", error);
       }
     }
 

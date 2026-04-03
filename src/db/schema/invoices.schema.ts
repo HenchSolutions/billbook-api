@@ -220,6 +220,11 @@ export const payments = pgTable(
     partyIdx: index("idx_payments_party_id").on(table.party_id),
     invoiceIdx: index("idx_payments_invoice_id").on(table.invoice_id),
     categoryIdx: index("idx_payments_payment_category").on(table.payment_category),
+    paymentNumberUnique: unique("uq_payments_business_fy_number").on(
+      table.business_id,
+      table.financial_year,
+      table.payment_number
+    ),
   })
 );
 
@@ -252,8 +257,8 @@ export const creditNotes = pgTable(
     amount: decimal("amount", { precision: 15, scale: 2 }).notNull(),
     reason: text("reason"),
     status: varchar("status", { length: 20 }).default("DRAFT").notNull(),
-    // Flag to indicate if this credit note should reverse inventory. Default false in v1;
-    // preserved for future behavior without breaking existing APIs.
+    // Reserved for future use: when true, finalize should reverse stock ledger entries.
+    // Currently stored but NOT acted upon — stock reversal is not yet implemented.
     affects_inventory: boolean("affects_inventory").default(false).notNull(),
     is_deleted: boolean("is_deleted").default(false).notNull(),
     deleted_at: timestamp("deleted_at"),
