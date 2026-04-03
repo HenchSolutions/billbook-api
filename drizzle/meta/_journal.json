@@ -120,6 +120,20 @@
       "when": 1775161236439,
       "tag": "0016_heavy_secret_warriors",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1775280000000,
+      "tag": "0017_purchase_line_selling_price",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1775212885593,
+      "tag": "0018_glossy_james_howlett",
+      "breakpoints": true
     }
   ]
 }

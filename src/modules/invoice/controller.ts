@@ -36,6 +36,7 @@ export class InvoiceController {
       validated.discountPercent,
       validated.roundOffAmount,
       validated.notes,
+      validated.sellingPriceMarginPercent,
       getUserId(req),
       getUser(req).role
     );

@@ -4,6 +4,8 @@ import { config } from "../../config.js";
 import { ApiError, ErrorCode } from "../../constants/index.js";
 import {
   INVOICE_STATUS_DRAFT,
+  INVOICE_TYPE_PURCHASE_INVOICE,
+  INVOICE_TYPE_PURCHASE_RETURN,
   INVOICE_TYPE_SALE_INVOICE,
   INVOICE_TYPE_SALE_RETURN,
   isPurchaseDocumentInvoiceType,
@@ -36,15 +38,20 @@ import {
 } from "../../utils/profile-completion.js";
 import { getClientIpFromContext } from "../../utils/request-context.js";
 import { getSignedUrl, uploadFile } from "../../utils/storage.js";
-import { parseInvoiceLineItemsForType } from "../../utils/validation/invoice.js";
+import {
+  parseInvoiceLineItemsForType,
+  type InvoiceLineItemInput,
+} from "../../utils/validation/invoice.js";
 import { checkLowStockAlert } from "../alerts/service.js";
 import { auditService } from "../audit/service.js";
 import { businessRepository } from "../business/repository.js";
+import { stockEntryRepository } from "../inventory/stock-entry.repository.js";
 import { partyLedgerService } from "../parties/ledger.service.js";
 import { partyConsigneeRepository } from "../parties/party-consignee.repository.js";
 import { partyRepository } from "../parties/repository.js";
 import { subscriptionService } from "../subscription/service.js";
 import {
+  assertPurchaseLineCatalogItems,
   buildLineItemsFromStockInput,
   buildPurchaseLineItemsFromInput,
   saleLineToPersisted,
@@ -130,6 +137,7 @@ export class InvoiceService {
     discountPercent: string | undefined,
     roundOffAmount: string | undefined,
     notes: string | undefined,
+    sellingPriceMarginPercent: string | undefined,
     createdBy: number,
     actorRole?: string
   ) {
@@ -224,6 +232,10 @@ export class InvoiceService {
       }
     }
 
+    if (isPurchaseDocumentInvoiceType(invoiceType)) {
+      await assertPurchaseLineCatalogItems(businessId, invoiceItemsInput as InvoiceLineItemInput[]);
+    }
+
     const persistedLines = isPurchaseDocumentInvoiceType(invoiceType)
       ? buildPurchaseLineItemsFromInput(businessId, business, party, invoiceItemsInput)
       : (await buildLineItemsFromStockInput(businessId, business, party, invoiceItemsInput)).map(
@@ -269,6 +281,7 @@ export class InvoiceService {
           total_tax: totalTax,
           total_amount: totalAmount,
           paid_amount: "0",
+          selling_price_margin_percent: sellingPriceMarginPercent ?? null,
           notes: notes || null,
           created_by: createdBy,
           organization_code: business.organization_code,
@@ -290,6 +303,7 @@ export class InvoiceService {
           line_sac_code: li.lineSacCode,
           quantity: li.quantity,
           unit_price: li.unitPrice,
+          selling_price: li.sellingPrice,
           discount_percent: li.discountPercent,
           discount_amount: li.discountAmount,
           line_total: li.lineTotal,
@@ -462,6 +476,7 @@ export class InvoiceService {
       discountAmount?: string;
       discountPercent?: string;
       roundOffAmount?: string;
+      sellingPriceMarginPercent?: string;
       items?: unknown[];
     },
     userId: number,
@@ -496,6 +511,9 @@ export class InvoiceService {
 
       const lineInvoiceType = (updates.invoiceType ?? invoice.invoice_type) as InvoiceType;
       const parsedItems = parseInvoiceLineItemsForType(lineInvoiceType, updates.items);
+      if (isPurchaseDocumentInvoiceType(lineInvoiceType)) {
+        await assertPurchaseLineCatalogItems(businessId, parsedItems as InvoiceLineItemInput[]);
+      }
       const persistedLines = isPurchaseDocumentInvoiceType(lineInvoiceType)
         ? buildPurchaseLineItemsFromInput(businessId, business, party, parsedItems)
         : (await buildLineItemsFromStockInput(businessId, business, party, parsedItems)).map(
@@ -570,6 +588,9 @@ export class InvoiceService {
       if (updates.notes !== undefined) {
         updatePayload.notes = updates.notes;
       }
+      if (updates.sellingPriceMarginPercent !== undefined) {
+        updatePayload.selling_price_margin_percent = updates.sellingPriceMarginPercent;
+      }
 
       const createdIp = getClientIpFromContext() ?? undefined;
       await invoiceRepository.transaction(async (tx) => {
@@ -584,6 +605,7 @@ export class InvoiceService {
             line_sac_code: li.lineSacCode,
             quantity: li.quantity,
             unit_price: li.unitPrice,
+            selling_price: li.sellingPrice,
             discount_percent: li.discountPercent,
             discount_amount: li.discountAmount,
             line_total: li.lineTotal,
@@ -626,6 +648,9 @@ export class InvoiceService {
     if (updates.discountPercent !== undefined)
       updateData.discount_percent = updates.discountPercent;
     if (updates.roundOffAmount !== undefined) updateData.round_off_amount = updates.roundOffAmount;
+    if (updates.sellingPriceMarginPercent !== undefined) {
+      updateData.selling_price_margin_percent = updates.sellingPriceMarginPercent;
+    }
 
     if (updates.partyId !== undefined) {
       const party = await partyRepository.findById(updates.partyId);
@@ -895,15 +920,121 @@ export class InvoiceService {
       return finalized;
     }
 
-    // PURCHASE_INVOICE / PURCHASE_RETURN: document-only finalize — no stock_ledger, no party ledger.
-    // (Purchase lines are vendor-copy only until inventory-from-purchase is implemented.)
-    if (invoice.invoice_type !== INVOICE_TYPE_SALE_INVOICE) {
+    // PURCHASE_RETURN: document-only finalize — no stock from this path.
+    if (invoice.invoice_type === INVOICE_TYPE_PURCHASE_RETURN) {
       const finalized = await invoiceRepository.finalizeInvoice(invoiceId, undefined, {
         updatedIp: getClientIpFromContext() ?? undefined,
       });
       if (!finalized) {
         throw new ApiError(404, "Invoice not found", { code: ErrorCode.NOT_FOUND });
       }
+      await auditService.logAction(
+        businessId,
+        userId,
+        "FINALIZE",
+        "INVOICE",
+        invoiceId,
+        {
+          invoiceNumber: invoice.invoice_number,
+          invoiceType: invoice.invoice_type,
+          totalAmount: invoice.total_amount,
+        },
+        actorRole
+      );
+      return finalized;
+    }
+
+    // PURCHASE_INVOICE: finalize document + create stock batches for lines linked to catalog items.
+    if (invoice.invoice_type === INVOICE_TYPE_PURCHASE_INVOICE) {
+      const purchaseDate =
+        invoice.invoice_date instanceof Date
+          ? invoice.invoice_date.toISOString().slice(0, 10)
+          : String(invoice.invoice_date).slice(0, 10);
+      const createdIp = getClientIpFromContext() ?? undefined;
+
+      await invoiceRepository.transaction(async (tx) => {
+        const rows: InvoiceItemRow[] = await tx
+          .select()
+          .from(invoiceItems)
+          .where(eq(invoiceItems.invoice_id, invoiceId));
+
+        const catalogIds = [
+          ...new Set(rows.map((r) => r.item_id).filter((id): id is number => id != null)),
+        ];
+        const catalogRows = catalogIds.length
+          ? await tx
+              .select({ id: items.id, type: items.type })
+              .from(items)
+              .where(and(eq(items.business_id, businessId), inArray(items.id, catalogIds)))
+          : [];
+        const typeByItemId = new Map(catalogRows.map((r) => [r.id, r.type]));
+
+        for (const row of rows) {
+          if (row.item_id == null) continue;
+          const itype = typeByItemId.get(row.item_id);
+          if (!itype) {
+            throw new ApiError(404, `Item ${row.item_id} not found`, {
+              code: ErrorCode.NOT_FOUND,
+            });
+          }
+          if (itype !== "STOCK" && itype !== "SERVICE") continue;
+
+          let qty = toMoneyString(row.quantity);
+          if (itype === "SERVICE") {
+            if (moneyCompare(qty, "1") !== 0) {
+              throw new ApiError(
+                400,
+                "SERVICE catalog lines on purchase invoices must have quantity 1",
+                {
+                  code: ErrorCode.BAD_REQUEST,
+                  details: { invoiceItemId: row.id },
+                }
+              );
+            }
+            qty = "1";
+          }
+
+          const sellingForBatch =
+            row.selling_price != null && String(row.selling_price).trim() !== ""
+              ? toMoneyString(row.selling_price)
+              : null;
+
+          const entry = await stockEntryRepository.createStockEntry(
+            {
+              businessId,
+              itemId: row.item_id,
+              purchaseDate,
+              quantity: qty,
+              sellingPrice: sellingForBatch ?? undefined,
+              purchasePrice: toMoneyString(row.unit_price),
+              supplierId: invoice.party_id,
+              createdBy: userId,
+              createdIp,
+            },
+            tx,
+            { skipLedger: itype === "SERVICE" }
+          );
+
+          await tx
+            .update(invoiceItems)
+            .set({ stock_entry_id: entry.id })
+            .where(eq(invoiceItems.id, row.id));
+        }
+
+        await tx
+          .update(invoices)
+          .set({
+            status: "FINAL",
+            finalized_at: new Date(),
+            updated_at: new Date(),
+            updated_ip: createdIp,
+          })
+          .where(eq(invoices.id, invoiceId));
+      });
+
+      const finalized = await invoiceRepository.getInvoiceWithItems(invoiceId);
+      if (!finalized) throw new ApiError(404, "Invoice not found", { code: ErrorCode.NOT_FOUND });
+
       await auditService.logAction(
         businessId,
         userId,

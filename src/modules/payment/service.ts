@@ -68,6 +68,8 @@ export class OutboundPaymentService {
 
     let partyId: number | null = null;
     let invoiceId: number | null = null;
+    /** Cumulative refunds after this payment — used to sync `invoices.paid_amount` (dashboard / status). */
+    let saleReturnInvoicePaidAmountAfter: string | undefined;
     const createdIp = getClientIpFromContext() ?? undefined;
 
     if (input.category === "SALE_RETURN_REFUND") {
@@ -112,6 +114,7 @@ export class OutboundPaymentService {
           details: { maxRefundable: moneySubtract(total, already) },
         });
       }
+      saleReturnInvoicePaidAmountAfter = after;
       partyId = pid;
       invoiceId = invId;
     } else if (input.category === "PARTY_PAYMENT") {
@@ -176,6 +179,17 @@ export class OutboundPaymentService {
           },
           tx
         );
+      }
+
+      if (saleReturnInvoicePaidAmountAfter != null && invoiceId != null) {
+        await tx
+          .update(invoices)
+          .set({
+            paid_amount: saleReturnInvoicePaidAmountAfter,
+            storage_path: null,
+            updated_at: new Date(),
+          })
+          .where(eq(invoices.id, invoiceId));
       }
 
       return p;

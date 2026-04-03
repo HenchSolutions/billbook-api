@@ -59,6 +59,11 @@ export const invoices = pgTable(
     total_tax: decimal("total_tax", { precision: 15, scale: 2 }).default("0"),
     total_amount: decimal("total_amount", { precision: 15, scale: 2 }).notNull(),
     paid_amount: decimal("paid_amount", { precision: 15, scale: 2 }).default("0"),
+    /** Optional document-level margin % (e.g. purchase invoice editor). */
+    selling_price_margin_percent: decimal("selling_price_margin_percent", {
+      precision: 15,
+      scale: 2,
+    }),
     notes: text("notes"),
     /** Set when status becomes CANCELLED (draft cancellation). */
     cancellation_reason: text("cancellation_reason"),
@@ -136,6 +141,8 @@ export const invoiceItems = pgTable(
     line_sac_code: varchar("line_sac_code", { length: 20 }),
     quantity: decimal("quantity", { precision: 15, scale: 2 }).notNull(),
     unit_price: decimal("unit_price", { precision: 15, scale: 2 }).notNull(),
+    /** Per-unit selling/list price excl. line GST (purchase lines); drives stock batch selling_price on finalize. */
+    selling_price: decimal("selling_price", { precision: 15, scale: 2 }),
     discount_percent: decimal("discount_percent", { precision: 5, scale: 2 }).default("0"),
     discount_amount: decimal("discount_amount", { precision: 15, scale: 2 }).default("0"),
     line_total: decimal("line_total", { precision: 15, scale: 2 }).notNull(),
