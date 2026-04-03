@@ -84,6 +84,10 @@ interface InvoicePdfData {
   invoiceNumber: string;
   invoiceDate: Date;
   dueDate?: Date | null;
+  /** Vendor's original bill reference (purchase documents). */
+  originalBillNumber?: string | null;
+  originalBillDate?: Date | null;
+  paymentTermsDays?: number | null;
   /** SALE_INVOICE | SALE_RETURN | PURCHASE_INVOICE | PURCHASE_RETURN — used for document title in PDF. */
   invoiceType?: string | null;
   /** Dynamic role title for counterparty card (e.g. Customer/Vendor based on invoice type). */
@@ -719,11 +723,32 @@ export async function renderInvoicePdf(data: InvoicePdfData): Promise<Uint8Array
     );
   };
 
+  const isPurchaseDoc =
+    data.invoiceType === "PURCHASE_INVOICE" || data.invoiceType === "PURCHASE_RETURN";
+
   const MetaCard = () =>
     h(
       View,
       { style: styles.metaCard },
-      h(Text, { style: styles.metaLine }, `Invoice Date: ${formatDate(data.invoiceDate)}`),
+      isPurchaseDoc
+        ? h(Text, { style: styles.metaLine }, `Purchase Bill Date: ${formatDate(data.invoiceDate)}`)
+        : h(Text, { style: styles.metaLine }, `Invoice Date: ${formatDate(data.invoiceDate)}`),
+      isPurchaseDoc && (data.originalBillNumber?.trim() || data.originalBillDate)
+        ? h(
+            Text,
+            { style: styles.metaLine },
+            `Original Bill: ${data.originalBillNumber?.trim() || "—"}${
+              data.originalBillDate ? ` · ${formatDate(data.originalBillDate)}` : ""
+            }`
+          )
+        : null,
+      isPurchaseDoc && data.paymentTermsDays != null
+        ? h(
+            Text,
+            { style: styles.metaLine },
+            `Payment Terms: ${data.paymentTermsDays} day${data.paymentTermsDays === 1 ? "" : "s"}`
+          )
+        : null,
       h(Text, { style: styles.metaLine }, `Due Date: ${formatDate(data.dueDate)}`)
     );
 

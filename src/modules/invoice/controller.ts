@@ -38,6 +38,9 @@ export class InvoiceController {
       validated.notes,
       validated.sellingPriceMarginPercent,
       validated.sourceInvoiceId,
+      validated.originalBillNumber,
+      validated.originalBillDate,
+      validated.paymentTermsDays,
       getUserId(req),
       getUser(req).role
     );

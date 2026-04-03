@@ -108,6 +108,12 @@ export interface InvoiceResponseDto {
   consigneePostalCode: string | null;
   invoiceDate: Date;
   dueDate: Date | null;
+  /** Vendor's original bill no. (purchase documents); mirrors physical invoice from supplier. */
+  originalBillNumber: string | null;
+  /** Date on vendor's original bill. */
+  originalBillDate: Date | null;
+  /** Payment terms in days (vendor); informational alongside dueDate. */
+  paymentTermsDays: number | null;
   status: string;
   subTotal: string;
   discountAmount: string | null;
@@ -238,6 +244,9 @@ export function toInvoiceResponseDto(invoice: InvoiceRowWithParty): InvoiceRespo
     consigneePostalCode: invoice.consignee_postal_code ?? null,
     invoiceDate: invoice.invoice_date,
     dueDate: invoice.due_date,
+    originalBillNumber: invoice.original_bill_number ?? null,
+    originalBillDate: invoice.original_bill_date ?? null,
+    paymentTermsDays: invoice.payment_terms_days ?? null,
     status: invoice.status,
     subTotal: invoice.sub_total,
     discountAmount: invoice.discount_amount,

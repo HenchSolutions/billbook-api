@@ -98,6 +98,9 @@ export async function buildInvoicePdfData(invoice: InvoiceWithItems, businessId:
     invoiceNumber: invoice.invoice_number,
     invoiceDate: invoice.invoice_date,
     dueDate: invoice.due_date,
+    originalBillNumber: invoice.original_bill_number ?? null,
+    originalBillDate: invoice.original_bill_date ?? null,
+    paymentTermsDays: invoice.payment_terms_days ?? null,
     invoiceType: invoice.invoice_type ?? undefined,
     roundOffAmount: invoice.round_off_amount ?? undefined,
     business: {

@@ -42,6 +42,12 @@ export const invoices = pgTable(
     invoice_number: varchar("invoice_number", { length: 50 }).notNull(),
     invoice_date: timestamp("invoice_date").notNull(),
     due_date: timestamp("due_date"),
+    /** Vendor's paper invoice no. (free text); PURCHASE_INVOICE / PURCHASE_RETURN. */
+    original_bill_number: varchar("original_bill_number", { length: 100 }),
+    /** Date on vendor's original bill. */
+    original_bill_date: timestamp("original_bill_date"),
+    /** Net days from vendor terms (informational; due_date is the payable date). */
+    payment_terms_days: integer("payment_terms_days"),
     // Financial year derived from business.financialYearStart + invoiceDate.
     // Format: "2025-2026". Ensures invoice numbering is unique per (business_id, financial_year).
     financial_year: varchar("financial_year", { length: 9 }),

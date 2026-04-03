@@ -1843,6 +1843,25 @@ export const swaggerComponents = {
             "SALE_RETURN: original SALE_INVOICE id. PURCHASE_RETURN: original PURCHASE_INVOICE id. When set, cumulative returns per line are capped (requires `sourceInvoiceItemId` per line).",
         },
         notes: { type: "string" as const },
+        originalBillNumber: {
+          type: "string" as const,
+          maxLength: 100,
+          description:
+            "PURCHASE_INVOICE / PURCHASE_RETURN only: vendor's original bill / invoice number (free text, as printed on their document).",
+        },
+        originalBillDate: {
+          type: "string" as const,
+          format: "date",
+          nullable: true,
+          description: "Vendor's original bill date (YYYY-MM-DD or ISO datetime).",
+        },
+        paymentTermsDays: {
+          type: "integer" as const,
+          minimum: 0,
+          maximum: 3650,
+          nullable: true,
+          description: "Net payment terms in days from vendor; informational alongside dueDate.",
+        },
       },
     },
     Invoice: {
@@ -1884,6 +1903,22 @@ export const swaggerComponents = {
         consigneePostalCode: { type: "string" as const, nullable: true },
         invoiceDate: { type: "string" as const, format: "date-time" },
         dueDate: { type: "string" as const, format: "date-time", nullable: true },
+        originalBillNumber: {
+          type: "string" as const,
+          nullable: true,
+          description: "Vendor original bill number (purchase documents).",
+        },
+        originalBillDate: {
+          type: "string" as const,
+          format: "date-time",
+          nullable: true,
+          description: "Vendor original bill date.",
+        },
+        paymentTermsDays: {
+          type: "integer" as const,
+          nullable: true,
+          description: "Vendor payment terms in days.",
+        },
         subTotal: { type: "string" as const },
         discountAmount: { type: "string" as const, nullable: true },
         discountPercent: { type: "string" as const, nullable: true },
@@ -2309,6 +2344,22 @@ export const swaggerComponents = {
           type: "integer" as const,
           nullable: true,
           description: "SALE_RETURN / PURCHASE_RETURN: link to original invoice; null clears.",
+        },
+        originalBillNumber: {
+          type: "string" as const,
+          nullable: true,
+          description: "Purchase documents: vendor original bill no.; null clears.",
+        },
+        originalBillDate: {
+          type: "string" as const,
+          format: "date",
+          nullable: true,
+          description: "Purchase documents: vendor original bill date; null clears.",
+        },
+        paymentTermsDays: {
+          type: "integer" as const,
+          nullable: true,
+          description: "Purchase documents: payment terms in days; null clears.",
         },
         items: {
           type: "array" as const,
