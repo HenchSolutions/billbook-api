@@ -153,7 +153,7 @@ export class ReceiptService {
 
       for (const [invoiceId, amount] of merged) {
         if (moneyCompare(amount, "0.00") <= 0) continue;
-        await tx.execute(sql.raw(`SELECT id FROM invoices WHERE id = ${invoiceId} FOR UPDATE`));
+        await tx.execute(sql`SELECT id FROM invoices WHERE id = ${invoiceId} FOR UPDATE`);
         const invRows = await tx
           .select()
           .from(invoices)
@@ -258,7 +258,7 @@ export class ReceiptService {
 
       const ids = [...affectedInvoiceIds];
       for (const iid of ids) {
-        await tx.execute(sql.raw(`SELECT id FROM invoices WHERE id = ${iid} FOR UPDATE`));
+        await tx.execute(sql`SELECT id FROM invoices WHERE id = ${iid} FOR UPDATE`);
       }
 
       for (const old of oldAllocs) {

@@ -19,7 +19,12 @@ export class AuditController {
   async getAuditLogsByAction(req: Request, res: Response) {
     const validated = AuditActionSchema.parse(req.query);
 
-    const result = await auditService.getAuditLogsByAction(getBusinessId(req), validated.action);
+    const result = await auditService.getAuditLogsByAction(
+      getBusinessId(req),
+      validated.action,
+      validated.page,
+      validated.pageSize
+    );
     return ResponseHelper.success(res, result, "Audit logs filtered by action");
   }
 

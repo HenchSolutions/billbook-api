@@ -3,7 +3,7 @@ import { toCreditNoteResponseDto } from "../../dtos/index.js";
 import { getBusinessId, getUserId, getUser } from "../../utils/request.helpers.js";
 import { ResponseHelper } from "../../utils/response.helper.js";
 import { parsePathId } from "../../utils/route-params.js";
-import { CreditNoteSchema } from "../../utils/validation/index.js";
+import { CreditNoteSchema, limitQuery, offsetQuery } from "../../utils/validation/index.js";
 import { creditNoteService } from "./service.js";
 
 export class CreditNoteController {
@@ -42,6 +42,8 @@ export class CreditNoteController {
 
   async listCreditNotes(req: Request, res: Response) {
     const { invoiceId } = req.query;
+    const limit = limitQuery().parse(req.query.limit as string | undefined);
+    const offset = offsetQuery.parse(req.query.offset as string | undefined);
 
     let creditNotes;
     if (invoiceId) {
@@ -50,7 +52,7 @@ export class CreditNoteController {
         getBusinessId(req)
       );
     } else {
-      creditNotes = await creditNoteService.listCreditNotes(getBusinessId(req));
+      creditNotes = await creditNoteService.listCreditNotes(getBusinessId(req), limit, offset);
     }
 
     return ResponseHelper.success(

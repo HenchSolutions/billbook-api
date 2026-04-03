@@ -4,6 +4,7 @@ import { config } from "../../config.js";
 import { ApiError, ErrorCode } from "../../constants/index.js";
 import {
   INVOICE_STATUS_DRAFT,
+  INVOICE_STATUS_FINAL,
   INVOICE_TYPE_PURCHASE_INVOICE,
   INVOICE_TYPE_PURCHASE_RETURN,
   INVOICE_TYPE_SALE_INVOICE,
@@ -58,6 +59,11 @@ import {
 } from "./line-items.js";
 import { buildInvoicePdfData } from "./pdf-data.js";
 import { invoiceRepository } from "./repository.js";
+import {
+  batchSumFinalReturnQuantityBySourceItemIds,
+  validatePurchaseReturnAgainstSourceInvoice,
+  validateSaleReturnAgainstSourceInvoice,
+} from "./return-source-validation.js";
 import { calculateInvoiceLineTax, sumInvoiceLineItemTax } from "./tax.js";
 
 type InvoiceItemRow = InferSelectModel<typeof invoiceItems>;
@@ -138,6 +144,7 @@ export class InvoiceService {
     roundOffAmount: string | undefined,
     notes: string | undefined,
     sellingPriceMarginPercent: string | undefined,
+    sourceInvoiceId: number | undefined,
     createdBy: number,
     actorRole?: string
   ) {
@@ -150,7 +157,8 @@ export class InvoiceService {
           });
         }
       } catch (error) {
-        if (error instanceof ApiError && error.statusCode === 403) throw error;
+        if (error instanceof ApiError) throw error;
+        console.error("[subscription-check] Unexpected error during invoice limit check:", error);
       }
     }
 
@@ -241,6 +249,29 @@ export class InvoiceService {
       : (await buildLineItemsFromStockInput(businessId, business, party, invoiceItemsInput)).map(
           saleLineToPersisted
         );
+
+    const returnLinesForSource = persistedLines.map((li) => ({
+      quantity: li.quantity,
+      stockEntryId: li.stockEntryId,
+      sourceInvoiceItemId: li.sourceInvoiceItemId,
+    }));
+    if (invoiceType === INVOICE_TYPE_SALE_RETURN && sourceInvoiceId != null) {
+      await validateSaleReturnAgainstSourceInvoice({
+        businessId,
+        partyId,
+        sourceInvoiceId,
+        lines: returnLinesForSource,
+      });
+    }
+    if (invoiceType === INVOICE_TYPE_PURCHASE_RETURN && sourceInvoiceId != null) {
+      await validatePurchaseReturnAgainstSourceInvoice({
+        businessId,
+        partyId,
+        sourceInvoiceId,
+        lines: returnLinesForSource,
+      });
+    }
+
     const consigneeSelection = await this.resolveConsigneeSelection(partyId, consigneeId);
 
     const subTotal = moneySum(persistedLines.map((li) => li.lineTotal));
@@ -282,6 +313,7 @@ export class InvoiceService {
           total_amount: totalAmount,
           paid_amount: "0",
           selling_price_margin_percent: sellingPriceMarginPercent ?? null,
+          source_invoice_id: sourceInvoiceId ?? null,
           notes: notes || null,
           created_by: createdBy,
           organization_code: business.organization_code,
@@ -304,6 +336,7 @@ export class InvoiceService {
           quantity: li.quantity,
           unit_price: li.unitPrice,
           selling_price: li.sellingPrice,
+          source_invoice_item_id: li.sourceInvoiceItemId,
           discount_percent: li.discountPercent,
           discount_amount: li.discountAmount,
           line_total: li.lineTotal,
@@ -357,6 +390,46 @@ export class InvoiceService {
     }
 
     return invoice;
+  }
+
+  /**
+   * For finalized SALE_INVOICE / PURCHASE_INVOICE: per-line cumulative return stats so the client can validate return qty before submit.
+   */
+  async computeReturnEligibilityBySourceLine(
+    invoice: NonNullable<Awaited<ReturnType<typeof invoiceRepository.getInvoiceWithItems>>>
+  ): Promise<Map<
+    number,
+    { quantityAlreadyReturned: string; quantityReturnableRemaining: string }
+  > | null> {
+    if (invoice.status !== INVOICE_STATUS_FINAL) return null;
+    if (
+      invoice.invoice_type !== INVOICE_TYPE_SALE_INVOICE &&
+      invoice.invoice_type !== INVOICE_TYPE_PURCHASE_INVOICE
+    ) {
+      return null;
+    }
+    const lines = invoice.items ?? [];
+    if (lines.length === 0) return null;
+    const ids = lines.map((l) => l.id);
+    const returnType =
+      invoice.invoice_type === INVOICE_TYPE_SALE_INVOICE
+        ? INVOICE_TYPE_SALE_RETURN
+        : INVOICE_TYPE_PURCHASE_RETURN;
+    const sums = await batchSumFinalReturnQuantityBySourceItemIds(ids, returnType);
+    const map = new Map<
+      number,
+      { quantityAlreadyReturned: string; quantityReturnableRemaining: string }
+    >();
+    for (const line of lines) {
+      const orig = toMoneyString(line.quantity);
+      const already = sums.get(line.id) ?? "0.00";
+      const remaining = moneySubtract(orig, already);
+      map.set(line.id, {
+        quantityAlreadyReturned: already,
+        quantityReturnableRemaining: remaining,
+      });
+    }
+    return map;
   }
 
   /**
@@ -477,6 +550,8 @@ export class InvoiceService {
       discountPercent?: string;
       roundOffAmount?: string;
       sellingPriceMarginPercent?: string;
+      /** SALE_RETURN: link to original sale invoice for return quantity caps. */
+      sourceInvoiceId?: number | null;
       items?: unknown[];
     },
     userId: number,
@@ -519,6 +594,32 @@ export class InvoiceService {
         : (await buildLineItemsFromStockInput(businessId, business, party, parsedItems)).map(
             saleLineToPersisted
           );
+
+      const effectiveSourceId =
+        updates.sourceInvoiceId !== undefined
+          ? updates.sourceInvoiceId
+          : (invoice.source_invoice_id ?? null);
+      const returnLinesForSource = persistedLines.map((li) => ({
+        quantity: li.quantity,
+        stockEntryId: li.stockEntryId,
+        sourceInvoiceItemId: li.sourceInvoiceItemId,
+      }));
+      if (lineInvoiceType === INVOICE_TYPE_SALE_RETURN && effectiveSourceId != null) {
+        await validateSaleReturnAgainstSourceInvoice({
+          businessId,
+          partyId: effectivePartyId,
+          sourceInvoiceId: effectiveSourceId,
+          lines: returnLinesForSource,
+        });
+      }
+      if (lineInvoiceType === INVOICE_TYPE_PURCHASE_RETURN && effectiveSourceId != null) {
+        await validatePurchaseReturnAgainstSourceInvoice({
+          businessId,
+          partyId: effectivePartyId,
+          sourceInvoiceId: effectiveSourceId,
+          lines: returnLinesForSource,
+        });
+      }
 
       const invDiscountPct =
         updates.discountPercent !== undefined
@@ -591,6 +692,9 @@ export class InvoiceService {
       if (updates.sellingPriceMarginPercent !== undefined) {
         updatePayload.selling_price_margin_percent = updates.sellingPriceMarginPercent;
       }
+      if (updates.sourceInvoiceId !== undefined) {
+        updatePayload.source_invoice_id = updates.sourceInvoiceId;
+      }
 
       const createdIp = getClientIpFromContext() ?? undefined;
       await invoiceRepository.transaction(async (tx) => {
@@ -606,6 +710,7 @@ export class InvoiceService {
             quantity: li.quantity,
             unit_price: li.unitPrice,
             selling_price: li.sellingPrice,
+            source_invoice_item_id: li.sourceInvoiceItemId,
             discount_percent: li.discountPercent,
             discount_amount: li.discountAmount,
             line_total: li.lineTotal,
@@ -650,6 +755,9 @@ export class InvoiceService {
     if (updates.roundOffAmount !== undefined) updateData.round_off_amount = updates.roundOffAmount;
     if (updates.sellingPriceMarginPercent !== undefined) {
       updateData.selling_price_margin_percent = updates.sellingPriceMarginPercent;
+    }
+    if (updates.sourceInvoiceId !== undefined) {
+      updateData.source_invoice_id = updates.sourceInvoiceId;
     }
 
     if (updates.partyId !== undefined) {
@@ -804,6 +912,39 @@ export class InvoiceService {
       }
     }
 
+    if (
+      updates.sourceInvoiceId !== undefined &&
+      updates.items === undefined &&
+      ((updates.invoiceType ?? invoice.invoice_type) === INVOICE_TYPE_SALE_RETURN ||
+        (updates.invoiceType ?? invoice.invoice_type) === INVOICE_TYPE_PURCHASE_RETURN)
+    ) {
+      const detail = await invoiceRepository.getInvoiceWithItems(invoiceId);
+      const sid = updates.sourceInvoiceId ?? detail?.source_invoice_id ?? null;
+      if (detail && sid != null && detail.items?.length) {
+        const lines = detail.items.map((r) => ({
+          quantity: toMoneyString(r.quantity),
+          stockEntryId: r.stock_entry_id,
+          sourceInvoiceItemId: r.source_invoice_item_id,
+        }));
+        const t = updates.invoiceType ?? invoice.invoice_type;
+        if (t === INVOICE_TYPE_SALE_RETURN) {
+          await validateSaleReturnAgainstSourceInvoice({
+            businessId,
+            partyId: detail.party_id,
+            sourceInvoiceId: sid,
+            lines,
+          });
+        } else if (t === INVOICE_TYPE_PURCHASE_RETURN) {
+          await validatePurchaseReturnAgainstSourceInvoice({
+            businessId,
+            partyId: detail.party_id,
+            sourceInvoiceId: sid,
+            lines,
+          });
+        }
+      }
+    }
+
     const result = await invoiceRepository.update(invoiceId, updateData);
     if (!result) throw new ApiError(404, "Invoice not found", { code: ErrorCode.NOT_FOUND });
 
@@ -846,6 +987,20 @@ export class InvoiceService {
         .select()
         .from(invoiceItems)
         .where(eq(invoiceItems.invoice_id, invoiceId));
+
+      if (invoice.source_invoice_id != null) {
+        await validateSaleReturnAgainstSourceInvoice({
+          businessId,
+          partyId: invoice.party_id,
+          sourceInvoiceId: invoice.source_invoice_id,
+          lines: invoiceItemRows.map((r) => ({
+            quantity: toMoneyString(r.quantity),
+            stockEntryId: r.stock_entry_id,
+            sourceInvoiceItemId: r.source_invoice_item_id,
+          })),
+        });
+      }
+
       const itemIds = [
         ...new Set(invoiceItemRows.map((r) => r.item_id).filter((id): id is number => id != null)),
       ];
@@ -922,6 +1077,22 @@ export class InvoiceService {
 
     // PURCHASE_RETURN: document-only finalize — no stock from this path.
     if (invoice.invoice_type === INVOICE_TYPE_PURCHASE_RETURN) {
+      if (invoice.source_invoice_id != null) {
+        const prItemRows: InvoiceItemRow[] = await db
+          .select()
+          .from(invoiceItems)
+          .where(eq(invoiceItems.invoice_id, invoiceId));
+        await validatePurchaseReturnAgainstSourceInvoice({
+          businessId,
+          partyId: invoice.party_id,
+          sourceInvoiceId: invoice.source_invoice_id,
+          lines: prItemRows.map((r) => ({
+            quantity: toMoneyString(r.quantity),
+            stockEntryId: r.stock_entry_id,
+            sourceInvoiceItemId: r.source_invoice_item_id,
+          })),
+        });
+      }
       const finalized = await invoiceRepository.finalizeInvoice(invoiceId, undefined, {
         updatedIp: getClientIpFromContext() ?? undefined,
       });

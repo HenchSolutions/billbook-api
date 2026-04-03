@@ -42,6 +42,8 @@ export interface InvoiceItemResponseDto {
   unitPrice: string;
   /** Purchase lines: per-unit selling/list price excl. line GST (nullable on sale lines). */
   sellingPrice: string | null;
+  /** SALE_RETURN / PURCHASE_RETURN: original line id when linked to source invoice. */
+  sourceInvoiceItemId: number | null;
   discountPercent: string | null;
   discountAmount: string | null;
   lineTotal: string;
@@ -52,6 +54,14 @@ export interface InvoiceItemResponseDto {
   sgstAmount: string | null;
   igstAmount: string | null;
   createdAt: Date;
+  /**
+   * Finalized SALE_INVOICE / PURCHASE_INVOICE only: qty already returned (finalized returns) against this line.
+   */
+  quantityAlreadyReturned?: string | null;
+  /**
+   * Finalized SALE_INVOICE / PURCHASE_INVOICE only: max qty still returnable on this line (`quantity` − already returned).
+   */
+  quantityReturnableRemaining?: string | null;
 }
 
 export interface PaymentResponseDto {
@@ -112,6 +122,8 @@ export interface InvoiceResponseDto {
   notes: string | null;
   /** Optional document-level margin % (e.g. purchase bills). */
   sellingPriceMarginPercent: string | null;
+  /** SALE_RETURN / PURCHASE_RETURN: original invoice id when linked (quantity caps). */
+  sourceInvoiceId: number | null;
   storagePath: string | null;
   finalizedAt: Date | null;
   deletedAt: Date | null;
@@ -151,6 +163,7 @@ export function toInvoiceItemResponseDto(item: InvoiceItemWithRelations): Invoic
     quantity: item.quantity,
     unitPrice: item.unit_price,
     sellingPrice: item.selling_price != null ? toMoneyString(item.selling_price) : null,
+    sourceInvoiceItemId: item.source_invoice_item_id,
     discountPercent: item.discount_percent,
     discountAmount: item.discount_amount,
     lineTotal: item.line_total,
@@ -241,6 +254,7 @@ export function toInvoiceResponseDto(invoice: InvoiceRowWithParty): InvoiceRespo
       invoice.selling_price_margin_percent != null
         ? toMoneyString(invoice.selling_price_margin_percent)
         : null,
+    sourceInvoiceId: invoice.source_invoice_id ?? null,
     storagePath: invoice.storage_path,
     finalizedAt: invoice.finalized_at,
     deletedAt: invoice.deleted_at,
@@ -305,11 +319,24 @@ export function mergeInvoicePaymentLines(
 
 export function toInvoiceDetailResponseDto(
   invoice: InvoiceWithRelations,
-  receiptAllocationRows: ReceiptAllocRow[] = []
+  receiptAllocationRows: ReceiptAllocRow[] = [],
+  returnEligibilityByLineId?: Map<
+    number,
+    { quantityAlreadyReturned: string; quantityReturnableRemaining: string }
+  > | null
 ): InvoiceDetailResponseDto {
   return {
     ...toInvoiceResponseDto(invoice),
-    items: (invoice.items || []).map(toInvoiceItemResponseDto),
+    items: (invoice.items || []).map((item) => {
+      const base = toInvoiceItemResponseDto(item);
+      const e = returnEligibilityByLineId?.get(item.id);
+      if (!e) return base;
+      return {
+        ...base,
+        quantityAlreadyReturned: e.quantityAlreadyReturned,
+        quantityReturnableRemaining: e.quantityReturnableRemaining,
+      };
+    }),
     payments: mergeInvoicePaymentLines(invoice, receiptAllocationRows),
   };
 }

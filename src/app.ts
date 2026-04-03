@@ -18,6 +18,10 @@ const swaggerUiHtml = readFileSync(join(__dirname, "static/swagger-ui.html"), "u
 export const createApp = (): Express => {
   const app: Express = express();
 
+  // Trust the first proxy (e.g. nginx, cloud LB) so req.ip reflects the real client IP.
+  // Without this, rate limiting and audit logging see the proxy's IP instead.
+  app.set("trust proxy", 1);
+
   // CORS — restrict origins in production
   const allowedOrigins = process.env.ALLOWED_ORIGINS
     ? process.env.ALLOWED_ORIGINS.split(",").map((o) => o.trim())
@@ -35,10 +39,12 @@ export const createApp = (): Express => {
   app.use(express.json({ limit: UPLOAD.MAX_SIZE }));
   app.use(express.urlencoded({ limit: UPLOAD.MAX_SIZE, extended: true }));
 
+  // Request ID first so all responses (including 429) include requestId
+  app.use(requestIdMiddleware);
+
   // Rate limiting (higher limits in development to avoid hitting 429 during local testing)
   const maxRequests = config.isDev ? 2000 : RATE_LIMIT.MAX_REQUESTS;
   app.use(rateLimit(RATE_LIMIT.WINDOW_MS, maxRequests));
-  app.use(requestIdMiddleware);
 
   // Swagger API docs - serve spec as JSON
   app.get("/api/docs/swagger.json", (_req, res) => {
