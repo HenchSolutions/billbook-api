@@ -145,6 +145,9 @@ export class InvoiceService {
     notes: string | undefined,
     sellingPriceMarginPercent: string | undefined,
     sourceInvoiceId: number | undefined,
+    originalBillNumber: string | undefined,
+    originalBillDate: string | null | undefined,
+    paymentTermsDays: number | null | undefined,
     createdBy: number,
     actorRole?: string
   ) {
@@ -287,6 +290,12 @@ export class InvoiceService {
 
     const totalAmount = moneyAdd(moneyAdd(finalSubTotal, totalTax), appliedRoundOff);
 
+    const isPurchaseDoc = isPurchaseDocumentInvoiceType(invoiceType);
+    const vendorBillNo =
+      isPurchaseDoc && originalBillNumber?.trim() ? originalBillNumber.trim() : null;
+    const vendorBillDate = isPurchaseDoc && originalBillDate ? new Date(originalBillDate) : null;
+    const termsDays = isPurchaseDoc ? (paymentTermsDays ?? null) : null;
+
     // Use transaction for atomicity
     const invoice = await invoiceRepository.transaction(async (tx) => {
       const invoiceResult = await tx
@@ -299,6 +308,9 @@ export class InvoiceService {
           invoice_number: invoiceNumber,
           invoice_date: new Date(invoiceDate),
           due_date: effectiveDueDate ? new Date(effectiveDueDate) : null,
+          original_bill_number: vendorBillNo,
+          original_bill_date: vendorBillDate,
+          payment_terms_days: termsDays,
           financial_year: financialYear,
           invoice_type: invoiceType,
           status: INVOICE_STATUS_DRAFT,
@@ -552,12 +564,30 @@ export class InvoiceService {
       sellingPriceMarginPercent?: string;
       /** SALE_RETURN: link to original sale invoice for return quantity caps. */
       sourceInvoiceId?: number | null;
+      originalBillNumber?: string | null;
+      originalBillDate?: string | null;
+      paymentTermsDays?: number | null;
       items?: unknown[];
     },
     userId: number,
     actorRole?: string
   ) {
     const invoice = await this.getOwnedInvoice(invoiceId, businessId);
+
+    const effectiveTypeForVendor = (updates.invoiceType ?? invoice.invoice_type) as InvoiceType;
+    const vendorFieldsInRequest =
+      updates.originalBillNumber !== undefined ||
+      updates.originalBillDate !== undefined ||
+      updates.paymentTermsDays !== undefined;
+    if (vendorFieldsInRequest && !isPurchaseDocumentInvoiceType(effectiveTypeForVendor)) {
+      throw new ApiError(
+        400,
+        "originalBillNumber, originalBillDate, paymentTermsDays apply only to purchase documents",
+        {
+          code: ErrorCode.BAD_REQUEST,
+        }
+      );
+    }
 
     // Immutability guard: FINAL and CANCELLED invoices cannot be edited
     if (invoice.status === "FINAL") {
@@ -679,6 +709,11 @@ export class InvoiceService {
       if (updates.invoiceType !== undefined) {
         updatePayload.invoice_type = updates.invoiceType;
         updatePayload.debit_credit_indicator = updates.invoiceType.startsWith("SALE") ? "D" : "C";
+        if (!isPurchaseDocumentInvoiceType(updates.invoiceType)) {
+          updatePayload.original_bill_number = null;
+          updatePayload.original_bill_date = null;
+          updatePayload.payment_terms_days = null;
+        }
       }
       if (updates.invoiceDate !== undefined) {
         updatePayload.invoice_date = new Date(updates.invoiceDate);
@@ -694,6 +729,17 @@ export class InvoiceService {
       }
       if (updates.sourceInvoiceId !== undefined) {
         updatePayload.source_invoice_id = updates.sourceInvoiceId;
+      }
+      if (updates.originalBillNumber !== undefined) {
+        updatePayload.original_bill_number = updates.originalBillNumber?.trim() || null;
+      }
+      if (updates.originalBillDate !== undefined) {
+        updatePayload.original_bill_date = updates.originalBillDate
+          ? new Date(updates.originalBillDate)
+          : null;
+      }
+      if (updates.paymentTermsDays !== undefined) {
+        updatePayload.payment_terms_days = updates.paymentTermsDays;
       }
 
       const createdIp = getClientIpFromContext() ?? undefined;
@@ -759,6 +805,17 @@ export class InvoiceService {
     if (updates.sourceInvoiceId !== undefined) {
       updateData.source_invoice_id = updates.sourceInvoiceId;
     }
+    if (updates.originalBillNumber !== undefined) {
+      updateData.original_bill_number = updates.originalBillNumber?.trim() || null;
+    }
+    if (updates.originalBillDate !== undefined) {
+      updateData.original_bill_date = updates.originalBillDate
+        ? new Date(updates.originalBillDate)
+        : null;
+    }
+    if (updates.paymentTermsDays !== undefined) {
+      updateData.payment_terms_days = updates.paymentTermsDays;
+    }
 
     if (updates.partyId !== undefined) {
       const party = await partyRepository.findById(updates.partyId);
@@ -784,6 +841,11 @@ export class InvoiceService {
 
     if (updates.invoiceType !== undefined) {
       updateData.debit_credit_indicator = updates.invoiceType.startsWith("SALE") ? "D" : "C";
+      if (!isPurchaseDocumentInvoiceType(updates.invoiceType)) {
+        updateData.original_bill_number = null;
+        updateData.original_bill_date = null;
+        updateData.payment_terms_days = null;
+      }
     }
 
     // Recalculate totals when party/discount/round-off changes.

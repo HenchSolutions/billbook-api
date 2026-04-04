@@ -3,6 +3,7 @@ import type { InvoiceType } from "../../constants/enums.js";
 import {
   INVOICE_COMMUNICATION_CHANNELS,
   INVOICE_STATUSES,
+  INVOICE_TYPE_PURCHASE_INVOICE,
   INVOICE_TYPE_PURCHASE_RETURN,
   INVOICE_TYPE_SALE_INVOICE,
   INVOICE_TYPE_SALE_RETURN,
@@ -148,6 +149,17 @@ export const CreateInvoiceSchema = z
     /** SALE_RETURN / PURCHASE_RETURN: optional link to original invoice (enforces quantity caps). */
     sourceInvoiceId: z.number().int().positive().optional(),
     notes: z.string().optional(),
+    /** Vendor's original bill no. (free text); only for purchase documents. */
+    originalBillNumber: z.string().trim().max(100).optional(),
+    /** Vendor's original bill date. */
+    originalBillDate: z
+      .string()
+      .datetime()
+      .or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/))
+      .optional()
+      .nullable(),
+    /** Payment terms in days (vendor); informational alongside dueDate. */
+    paymentTermsDays: z.number().int().min(0).max(3650).optional().nullable(),
   })
   .superRefine((data, ctx) => {
     if (
@@ -159,6 +171,22 @@ export const CreateInvoiceSchema = z
         code: z.ZodIssueCode.custom,
         message: "sourceInvoiceId is only valid when invoiceType is SALE_RETURN or PURCHASE_RETURN",
         path: ["sourceInvoiceId"],
+      });
+    }
+    const hasVendorMeta =
+      (data.originalBillNumber?.trim()?.length ?? 0) > 0 ||
+      data.originalBillDate != null ||
+      data.paymentTermsDays != null;
+    if (
+      hasVendorMeta &&
+      data.invoiceType !== INVOICE_TYPE_PURCHASE_INVOICE &&
+      data.invoiceType !== INVOICE_TYPE_PURCHASE_RETURN
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message:
+          "originalBillNumber, originalBillDate, and paymentTermsDays are only valid for PURCHASE_INVOICE or PURCHASE_RETURN",
+        path: ["originalBillNumber"],
       });
     }
     for (const issue of validateInvoiceLineItemsForType(data.invoiceType, data.items)) {
@@ -209,6 +237,14 @@ export const UpdateInvoiceSchema = z.object({
   roundOffAmount: moneyString("roundOffAmount").optional(),
   sellingPriceMarginPercent: positiveMoneyString("sellingPriceMarginPercent").optional(),
   sourceInvoiceId: z.number().int().positive().nullable().optional(),
+  originalBillNumber: z.string().trim().max(100).nullable().optional(),
+  originalBillDate: z
+    .string()
+    .datetime()
+    .or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/))
+    .nullable()
+    .optional(),
+  paymentTermsDays: z.number().int().min(0).max(3650).nullable().optional(),
   /** Same line shape as create invoice; validated against effective invoice type in the service. */
   items: z.array(z.unknown()).min(1, "At least one item required").optional(),
 });
