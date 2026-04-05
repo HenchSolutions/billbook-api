@@ -33,11 +33,11 @@ export const config = {
   supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY || "",
   supabaseStorageBucket: process.env.SUPABASE_STORAGE_BUCKET || "invoices",
 
-  /**
-   * When `true`, creating invoices checks subscription plan invoice limits.
-   * Default **false** (limits off) until subscriptions are launched; set `SUBSCRIPTION_ENFORCEMENT=true` to enable.
-   */
-  subscriptionEnforcementEnabled: process.env.SUBSCRIPTION_ENFORCEMENT === "true",
+  /** Trial length for self-serve registration (days), stored as `businesses.validity_end`. */
+  trialRegistrationValidityDays: parseInt(process.env.TRIAL_REGISTRATION_VALIDITY_DAYS || "30", 10),
+
+  /** Internal: new business registration alert (after email verification). */
+  registrationNotifyEmail: process.env.REGISTRATION_NOTIFY_EMAIL?.trim() || "it@henchsolutions.com",
 };
 
 /**

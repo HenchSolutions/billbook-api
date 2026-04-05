@@ -1,8 +1,10 @@
 import { eq, sql } from "drizzle-orm";
 import { ApiError, ErrorCode } from "../../constants/index.js";
 import { creditNotes } from "../../db/schema/index.js";
+import { assertBusinessValidityForDocuments } from "../../utils/business-validity.js";
 import { moneyAdd, moneyCompare, moneyIsPositive, toMoneyString } from "../../utils/money.js";
 import { auditService } from "../audit/service.js";
+import { businessRepository } from "../business/repository.js";
 import { invoiceRepository } from "../invoice/repository.js";
 import { partyLedgerService } from "../parties/ledger.service.js";
 import { creditNoteRepository } from "./repository.js";
@@ -26,6 +28,12 @@ export class CreditNoteService {
     affectsInventory: boolean = false,
     actorRole?: string
   ) {
+    const business = await businessRepository.findById(businessId);
+    if (!business) {
+      throw new ApiError(404, "Business not found", { code: ErrorCode.NOT_FOUND });
+    }
+    assertBusinessValidityForDocuments(business);
+
     // Verify the invoice exists and belongs to this business
     const invoice = await invoiceRepository.findById(invoiceId);
     if (!invoice || invoice.business_id !== businessId || invoice.is_deleted) {

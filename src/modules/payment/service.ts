@@ -4,6 +4,7 @@ import { INVOICE_STATUS_FINAL, type OutboundPaymentCategory } from "../../consta
 import { INVOICE_TYPE_SALE_RETURN } from "../../constants/invoice.js";
 import { db } from "../../db/client.js";
 import { businessSettings, invoices, parties, payments } from "../../db/schema/index.js";
+import { assertBusinessValidityForDocuments } from "../../utils/business-validity.js";
 import { computeFinancialYear } from "../../utils/financial-year.js";
 import { buildFormattedAddress } from "../../utils/format-address.js";
 import { moneyAdd, moneyCompare, moneySubtract, toMoneyString } from "../../utils/money.js";
@@ -50,6 +51,8 @@ export class OutboundPaymentService {
     const paidAt = input.paidAt ?? new Date();
     const business = await businessRepository.findById(businessId);
     if (!business) throw new ApiError(404, "Business not found", { code: ErrorCode.NOT_FOUND });
+
+    assertBusinessValidityForDocuments(business);
 
     const settingsRows = await db
       .select()

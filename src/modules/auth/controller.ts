@@ -11,6 +11,7 @@ import { getClientIp } from "../../utils/request-context.js";
 import { getUser, getUserId } from "../../utils/request.helpers.js";
 import { ResponseHelper } from "../../utils/response.helper.js";
 import {
+  AdminLoginSchema,
   RequestSignupOtpSchema,
   VerifySignupOtpSchema,
   RequestLoginOtpSchema,
@@ -109,6 +110,30 @@ export class AuthController {
     const result = await authService.verifyLoginOtp(
       validated.email,
       validated.otp,
+      validated.organizationCode,
+      { ipAddress: getClientIp(req), userAgent: req.get("user-agent") ?? undefined }
+    );
+
+    const response: VerifyLoginOtpResponseDto = {
+      success: true,
+      message: "Login successful",
+      user: result.user,
+      business: result.business,
+      tokens: result.tokens,
+    };
+
+    return ResponseHelper.success(res, response, "Login successful");
+  }
+
+  /**
+   * POST /auth/admin/login — password-only login for reserved admin organization code (no OTP).
+   */
+  async adminLogin(req: Request, res: Response) {
+    const validated = AdminLoginSchema.parse(req.body);
+
+    const result = await authService.adminLogin(
+      validated.email,
+      validated.password,
       validated.organizationCode,
       { ipAddress: getClientIp(req), userAgent: req.get("user-agent") ?? undefined }
     );
@@ -237,6 +262,7 @@ export class AuthController {
         signatureUrl: business.signature_url ?? null,
         logoUrl: business.logo_url ?? null,
         email: business.email ?? null,
+        validityEnd: business.validity_end ? business.validity_end.toISOString() : null,
       },
     };
 

@@ -62,6 +62,16 @@ router.post(
   asyncHandler((req, res) => authController.verifyLoginOtp(req, res))
 );
 
+/**
+ * POST /auth/admin/login
+ * Password-only login for the reserved admin organization (see ADMIN_ORGANIZATION_CODE).
+ */
+router.post(
+  "/admin/login",
+  authRateLimit,
+  asyncHandler((req, res) => authController.adminLogin(req, res))
+);
+
 // ========== FORGOT PASSWORD ==========
 
 /**

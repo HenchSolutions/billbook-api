@@ -7,6 +7,7 @@ import {
 } from "../../constants/invoice.js";
 import { db } from "../../db/client.js";
 import { businessSettings, invoices, receiptAllocations, receipts } from "../../db/schema/index.js";
+import { assertBusinessValidityForDocuments } from "../../utils/business-validity.js";
 import { computeFinancialYear } from "../../utils/financial-year.js";
 import { buildFormattedAddress } from "../../utils/format-address.js";
 import { moneyAdd, moneyCompare, moneySubtract, toMoneyString } from "../../utils/money.js";
@@ -85,6 +86,8 @@ export class ReceiptService {
 
     const business = await businessRepository.findById(businessId);
     if (!business) throw new ApiError(404, "Business not found", { code: ErrorCode.NOT_FOUND });
+
+    assertBusinessValidityForDocuments(business);
 
     const settingsRows = await db
       .select()

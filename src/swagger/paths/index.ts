@@ -1,3 +1,4 @@
+import { swaggerPathsAdmin } from "./admin.js";
 import { swaggerPathsAlerts } from "./alerts.js";
 import { swaggerPathsAudit } from "./audit.js";
 import { swaggerPathsAuth } from "./auth.js";
@@ -11,12 +12,12 @@ import { swaggerPathsParties } from "./parties.js";
 import { swaggerPathsPayments } from "./payments.js";
 import { swaggerPathsReceipts } from "./receipts.js";
 import { swaggerPathsReports } from "./reports.js";
-import { swaggerPathsSubscriptions } from "./subscriptions.js";
 import { swaggerPathsTax } from "./tax.js";
 
 export const swaggerPaths = {
   ...swaggerPathsHealth,
   ...swaggerPathsAuth,
+  ...swaggerPathsAdmin,
   ...swaggerPathsBusiness,
   ...swaggerPathsItems,
   ...swaggerPathsParties,
@@ -26,7 +27,6 @@ export const swaggerPaths = {
   ...swaggerPathsInvoicesExtra,
   ...swaggerPathsTax,
   ...swaggerPathsReports,
-  ...swaggerPathsSubscriptions,
   ...swaggerPathsCreditNotes,
   ...swaggerPathsAlerts,
   ...swaggerPathsAudit,

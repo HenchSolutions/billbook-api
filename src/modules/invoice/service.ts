@@ -1,6 +1,5 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { InferSelectModel } from "drizzle-orm";
-import { config } from "../../config.js";
 import { ApiError, ErrorCode } from "../../constants/index.js";
 import {
   INVOICE_STATUS_DRAFT,
@@ -21,6 +20,7 @@ import {
   stockLedger,
 } from "../../db/schema/index.js";
 import { ICreateInvoiceItem, IInvoiceListFilters } from "../../interfaces/index.js";
+import { assertBusinessValidityForDocuments } from "../../utils/business-validity.js";
 import { computeFinancialYear } from "../../utils/financial-year.js";
 import { resolveInvoiceNumberingFromSettings } from "../../utils/invoice-numbering.js";
 import { renderInvoicePdf } from "../../utils/invoice-pdf.js";
@@ -50,7 +50,6 @@ import { stockEntryRepository } from "../inventory/stock-entry.repository.js";
 import { partyLedgerService } from "../parties/ledger.service.js";
 import { partyConsigneeRepository } from "../parties/party-consignee.repository.js";
 import { partyRepository } from "../parties/repository.js";
-import { subscriptionService } from "../subscription/service.js";
 import {
   assertPurchaseLineCatalogItems,
   buildLineItemsFromStockInput,
@@ -151,20 +150,6 @@ export class InvoiceService {
     createdBy: number,
     actorRole?: string
   ) {
-    if (config.subscriptionEnforcementEnabled) {
-      try {
-        const withinLimit = await subscriptionService.checkInvoiceLimit(businessId);
-        if (!withinLimit) {
-          throw new ApiError(403, "Invoice limit exceeded for current subscription plan", {
-            code: ErrorCode.INVOICE_LIMIT_EXCEEDED,
-          });
-        }
-      } catch (error) {
-        if (error instanceof ApiError) throw error;
-        console.error("[subscription-check] Unexpected error during invoice limit check:", error);
-      }
-    }
-
     // Fetch business and party
     const business = await businessRepository.findById(businessId);
     if (!business) {
@@ -172,6 +157,8 @@ export class InvoiceService {
         code: ErrorCode.NOT_FOUND,
       });
     }
+
+    assertBusinessValidityForDocuments(business);
 
     // Require at least 75% profile completion to create invoices
     const profileCompletion = getProfileCompletion({
@@ -365,14 +352,6 @@ export class InvoiceService {
 
       return inv;
     });
-
-    // Increment subscription invoice counter
-    try {
-      const { subscriptionRepository } = await import("../subscription/repository.js");
-      await subscriptionRepository.incrementInvoiceCount(businessId);
-    } catch {
-      // Non-critical — don't fail invoice creation if counter update fails
-    }
 
     // Audit log
     await auditService.logAction(

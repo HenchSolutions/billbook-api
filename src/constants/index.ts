@@ -10,6 +10,7 @@ export const UPLOAD = {
 } as const;
 
 // Export error classes, enums, and module constants
+export * from "./admin.js";
 export * from "./errors.js";
 export * from "./enums.js";
 export * from "./invoice.js";

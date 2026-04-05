@@ -2,6 +2,7 @@
 export * from "./alerts.schema.js";
 export * from "./audit.schema.js";
 export * from "./business.schema.js";
+export * from "./business-validity-audit.schema.js";
 export * from "./business-settings.schema.js";
 export * from "./categories.schema.js";
 export * from "./idempotency.schema.js";
@@ -14,7 +15,6 @@ export * from "./receipts.schema.js";
 export * from "./password-reset.schema.js";
 export * from "./items.schema.js";
 export * from "./stock.schema.js";
-export * from "./subscriptions.schema.js";
 export * from "./users.schema.js";
 export * from "./user-login-log.schema.js";
 export * from "./units.schema.js";
