@@ -65,9 +65,9 @@ export interface StockEntryResponseDto {
   quantityPurchased: string;
   /** Net adjustment attributed to this batch (ADJUSTMENT movements with reference_type STOCK_ENTRY). */
   quantityAdjusted: string;
-  /** Units leaving this batch: sales plus purchase returns to vendor (SALE + PURCHASE_RETURN ledger). */
+  /** Net units out of this batch: quantity + quantityAdjusted − actualQuantity (actualQuantity = sum of ledger rows for this batch). */
   quantitySold: string;
-  /** quantityPurchased + quantityAdjusted - quantitySold (per-batch remaining). */
+  /** On-hand in this batch: SUM(stock_ledger.quantity) for reference_type STOCK_ENTRY and this batch id. */
   actualQuantity: string;
   createdAt: Date;
   updatedAt: Date;

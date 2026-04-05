@@ -70,7 +70,7 @@ export class InventoryService {
       const cat = await categoryRepository.getByIdAndBusiness(item.category_id, businessId);
       categoryName = cat?.name ?? null;
     }
-    const currentStock = await itemRepository.getCurrentStock(itemId);
+    const currentStock = await itemRepository.getCurrentStock(itemId, businessId);
     return { item, categoryName, currentStock };
   }
 
@@ -260,9 +260,9 @@ export class InventoryService {
     itemId: number,
     quantity: string,
     userId: number,
-    reason?: string,
-    actorRole?: string,
-    stockEntryId?: number
+    reason: string,
+    stockEntryId: number,
+    actorRole?: string
   ) {
     const item = await itemRepository.getItemByIdAndBusiness(itemId, businessId);
     if (!item) throw new ApiError(404, "Item not found", { code: ErrorCode.NOT_FOUND });
@@ -272,28 +272,26 @@ export class InventoryService {
       });
     }
 
-    if (stockEntryId != null) {
-      const entry = await stockEntryRepository.getByIdAndBusiness(stockEntryId, businessId);
-      if (!entry) throw new ApiError(404, "Stock entry not found", { code: ErrorCode.NOT_FOUND });
-      if (entry.item_id !== itemId) {
-        throw new ApiError(400, "Stock entry does not belong to this item", {
-          code: ErrorCode.BAD_REQUEST,
-        });
-      }
+    const entry = await stockEntryRepository.getByIdAndBusiness(stockEntryId, businessId);
+    if (!entry) throw new ApiError(404, "Stock entry not found", { code: ErrorCode.NOT_FOUND });
+    if (entry.item_id !== itemId) {
+      throw new ApiError(400, "Stock entry does not belong to this item", {
+        code: ErrorCode.BAD_REQUEST,
+      });
     }
 
-    const beforeQuantity = await itemRepository.getCurrentStock(itemId);
+    const beforeQuantity = await itemRepository.getCurrentStock(itemId, businessId);
     const movement = await itemRepository.recordStockMovement({
       businessId,
       itemId,
       movementType: "ADJUSTMENT",
       quantity,
-      referenceType: stockEntryId != null ? "STOCK_ENTRY" : "ADJUSTMENT",
+      referenceType: "STOCK_ENTRY",
       referenceId: stockEntryId,
       notes: reason,
       createdBy: userId,
     });
-    const afterQuantity = await itemRepository.getCurrentStock(itemId);
+    const afterQuantity = await itemRepository.getCurrentStock(itemId, businessId);
 
     await auditService.logAction(
       businessId,
@@ -309,7 +307,7 @@ export class InventoryService {
         afterQuantity,
         reason: reason || "No reason provided",
         actorUserId: userId,
-        ...(stockEntryId != null && { stockEntryId }),
+        stockEntryId,
       },
       actorRole
     );
@@ -322,7 +320,7 @@ export class InventoryService {
   async getStockLedger(itemId: number, businessId: number) {
     const item = await itemRepository.getItemByIdAndBusiness(itemId, businessId);
     if (!item) throw new ApiError(404, "Item not found", { code: ErrorCode.NOT_FOUND });
-    return itemRepository.getStockLedger(itemId);
+    return itemRepository.getStockLedger(itemId, businessId);
   }
 
   async createStockEntry(
@@ -389,18 +387,17 @@ export class InventoryService {
   async getStockEntry(entryId: number, businessId: number) {
     const entry = await stockEntryRepository.getByIdAndBusiness(entryId, businessId);
     if (!entry) throw new ApiError(404, "Stock entry not found", { code: ErrorCode.NOT_FOUND });
-    const [adjustmentTotals, saleTotals] = await Promise.all([
-      stockEntryRepository.getAdjustmentTotalsByEntryIds([entry.id]),
-      stockEntryRepository.getSaleTotalsByEntryIds([entry.id]),
+    const [adjustmentTotals, ledgerNet] = await Promise.all([
+      stockEntryRepository.getAdjustmentTotalsByEntryIds([entry.id], businessId),
+      stockEntryRepository.getLedgerNetQuantityByEntryIds([entry.id], businessId),
     ]);
     const quantityAdjusted = adjustmentTotals.get(entry.id) ?? "0";
     const quantityPurchased = String(entry.quantity);
-    const saleQuantity = saleTotals.get(entry.id) ?? "0";
-    const quantitySold = Math.abs(parseFloat(saleQuantity)).toFixed(2);
-    const actualQuantity = (
+    const actualQuantity = ledgerNet.get(entry.id) ?? "0";
+    const quantitySold = (
       parseFloat(quantityPurchased) +
       parseFloat(quantityAdjusted) -
-      Math.abs(parseFloat(saleQuantity))
+      parseFloat(actualQuantity)
     ).toFixed(2);
     return {
       entry,
@@ -452,22 +449,21 @@ export class InventoryService {
     if (!item) throw new ApiError(404, "Item not found", { code: ErrorCode.NOT_FOUND });
     const entries = await stockEntryRepository.listByItem(itemId, businessId);
     const entryIds = entries.map((e) => e.id);
-    const [adjustmentTotals, saleTotals] =
+    const [adjustmentTotals, ledgerNet] =
       entryIds.length > 0
         ? await Promise.all([
-            stockEntryRepository.getAdjustmentTotalsByEntryIds(entryIds),
-            stockEntryRepository.getSaleTotalsByEntryIds(entryIds),
+            stockEntryRepository.getAdjustmentTotalsByEntryIds(entryIds, businessId),
+            stockEntryRepository.getLedgerNetQuantityByEntryIds(entryIds, businessId),
           ])
         : [new Map<number, string>(), new Map<number, string>()];
     return entries.map((e) => {
       const quantityPurchased = String(e.quantity);
       const quantityAdjusted = adjustmentTotals.get(e.id) ?? "0";
-      const saleQuantity = saleTotals.get(e.id) ?? "0";
-      const quantitySold = Math.abs(parseFloat(saleQuantity)).toFixed(2);
-      const actualQuantity = (
+      const actualQuantity = ledgerNet.get(e.id) ?? "0";
+      const quantitySold = (
         parseFloat(quantityPurchased) +
         parseFloat(quantityAdjusted) -
-        Math.abs(parseFloat(saleQuantity))
+        parseFloat(actualQuantity)
       ).toFixed(2);
       return {
         entry: e,

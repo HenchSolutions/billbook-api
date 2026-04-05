@@ -85,7 +85,8 @@ export const StockAdjustmentSchema = z.object({
       message: `Adjustment quantity must not exceed ±${MAX_STOCK_ADJUSTMENT_QUANTITY}`,
     }),
   reason: z.string().min(1, "Reason is required for stock adjustments"),
-  stockEntryId: z.number().int().positive().optional(),
+  /** Required: adjustment is always applied to a specific batch so batch and item stock stay aligned. */
+  stockEntryId: z.number().int().positive(),
 });
 
 export const ListItemsQuerySchema = z.object({

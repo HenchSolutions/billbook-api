@@ -199,13 +199,13 @@ export class ItemRepository extends BaseRepository<typeof items> {
     return this.setItemActiveState(id, false, tx);
   }
 
-  async getCurrentStock(itemId: number): Promise<number> {
+  async getCurrentStock(itemId: number, businessId: number): Promise<number> {
     const result = await db
       .select({
         totalQuantity: sql`COALESCE(SUM(CAST(${stockLedger.quantity} AS numeric)), 0)`,
       })
       .from(stockLedger)
-      .where(eq(stockLedger.item_id, itemId));
+      .where(and(eq(stockLedger.item_id, itemId), eq(stockLedger.business_id, businessId)));
 
     return Number(result[0]?.totalQuantity || 0);
   }
@@ -541,11 +541,11 @@ export class ItemRepository extends BaseRepository<typeof items> {
     return result[0];
   }
 
-  async getStockLedger(itemId: number, limit: number = 100) {
+  async getStockLedger(itemId: number, businessId: number, limit: number = 100) {
     return db
       .select()
       .from(stockLedger)
-      .where(eq(stockLedger.item_id, itemId))
+      .where(and(eq(stockLedger.item_id, itemId), eq(stockLedger.business_id, businessId)))
       .orderBy(sql`${stockLedger.created_at} DESC`)
       .limit(limit);
   }

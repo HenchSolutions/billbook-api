@@ -1100,18 +1100,28 @@ export class InvoiceService {
           tx
         );
 
-        // Stock: returned items increase stock (movement_type RETURN, positive quantity)
+        // Stock: returned items increase stock (RETURN + STOCK_ENTRY so batch and item ledgers match).
         for (const row of invoiceItemRows) {
           if (row.item_id == null) continue;
           const master = itemMap.get(row.item_id);
           if (!master || master.type !== "STOCK") continue;
+          if (row.stock_entry_id == null) {
+            throw new ApiError(
+              400,
+              "Sale return lines for inventory items must include stockEntryId (the batch being credited)",
+              {
+                code: ErrorCode.BAD_REQUEST,
+                details: { invoiceItemId: row.id, itemId: row.item_id },
+              }
+            );
+          }
           await tx.insert(stockLedger).values({
             business_id: businessId,
             item_id: row.item_id,
             movement_type: "RETURN",
             quantity: row.quantity,
-            reference_id: invoiceId,
-            reference_type: "INVOICE",
+            reference_id: row.stock_entry_id,
+            reference_type: "STOCK_ENTRY",
             created_by: userId,
             notes: `Sale return ${invoice.invoice_number}`,
           });
@@ -1512,14 +1522,21 @@ export class InvoiceService {
         if (row.item_id == null) continue;
         const master = itemMap.get(row.item_id);
         if (!master || master.type !== "STOCK") continue;
+        const stockEntryId = row.stock_entry_id;
+        if (stockEntryId == null) {
+          throw new ApiError(400, "Stock entry is required for STOCK invoice lines", {
+            code: ErrorCode.BAD_REQUEST,
+            itemId: row.item_id,
+          });
+        }
 
         await tx.insert(stockLedger).values({
           business_id: businessId,
           item_id: row.item_id,
           movement_type: "SALE",
           quantity: moneyNegate(row.quantity),
-          reference_id: row.stock_entry_id ?? invoiceId,
-          reference_type: row.stock_entry_id ? "STOCK_ENTRY" : "INVOICE",
+          reference_id: stockEntryId,
+          reference_type: "STOCK_ENTRY",
           notes: `Sale invoice ${invoice.invoice_number}`,
         });
         stockItemIds.push(row.item_id);

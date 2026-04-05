@@ -19,7 +19,7 @@ export async function checkLowStockAlert(businessId: number, itemId: number): Pr
   const threshold = parseFloat(String(thresholdRaw));
   if (Number.isNaN(threshold)) return;
 
-  const currentStock = await itemRepository.getCurrentStock(itemId);
+  const currentStock = await itemRepository.getCurrentStock(itemId, businessId);
   if (currentStock >= threshold) return;
 
   const alreadyHas = await alertRepository.hasUnreadLowStockForItem(businessId, itemId);
