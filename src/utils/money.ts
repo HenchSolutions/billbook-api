@@ -120,3 +120,21 @@ export function toMoneyString(value: string | number | null | undefined): string
   const s = typeof value === "number" ? value.toString() : value;
   return moneyRound(s);
 }
+
+/**
+ * Quantity (2-decimal) whose share of `totalAmount` matches `creditAmount`'s share, i.e.
+ * round(creditAmount × quantity / totalAmount). Used when apportioning a credit note to invoice lines.
+ */
+export function moneyProportionalQuantity(
+  creditAmount: string,
+  quantity: string,
+  totalAmount: string
+): string {
+  const c = toMinorUnits(creditAmount);
+  const q = toMinorUnits(quantity);
+  const t = toMinorUnits(totalAmount);
+  if (t <= 0) {
+    throw new Error(`totalAmount must be positive, got "${totalAmount}"`);
+  }
+  return fromMinorUnits(Math.round((c * q) / t));
+}

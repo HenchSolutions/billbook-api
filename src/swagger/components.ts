@@ -2174,7 +2174,8 @@ export const swaggerComponents = {
         affectsInventory: {
           type: "boolean" as const,
           default: false,
-          description: "Whether to reverse inventory on finalization",
+          description:
+            "Sale invoices only. When true, finalizing posts stock_ledger RETURN rows: per stock line, quantity ≈ creditAmount × lineQty ÷ invoiceTotal.",
         },
       },
     },
@@ -2189,7 +2190,7 @@ export const swaggerComponents = {
         reason: { type: "string" as const, nullable: true },
         affectsInventory: {
           type: "boolean" as const,
-          description: "Whether inventory was reversed",
+          description: "If true, finalization added RETURN stock movements for this credit amount",
         },
         status: { type: "string" as const, enum: [INVOICE_STATUSES[0], INVOICE_STATUSES[1]] },
         createdAt: { type: "string" as const, format: "date-time" },

@@ -56,10 +56,13 @@ export function validateInvoiceLineItemsForType(
           path: ["items", i, "stockEntryId"],
         });
       }
-      if (row.itemId != null) {
+      // SALE_INVOICE: lines are keyed by stockEntryId only. SALE_RETURN: optional itemId
+      // when sourceInvoiceItemId is set — required by API validation for STOCK source lines.
+      if (row.itemId != null && invoiceType === INVOICE_TYPE_SALE_INVOICE) {
         issues.push({
           code: z.ZodIssueCode.custom,
-          message: "itemId is only valid on purchase invoice lines",
+          message:
+            "itemId is not used on sale invoices (use stockEntryId). On SALE_RETURN it is allowed to match the source sale line.",
           path: ["items", i, "itemId"],
         });
       }

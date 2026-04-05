@@ -213,6 +213,22 @@ export async function validateReturnAgainstSourceInvoice(opts: {
     }
   }
 
+  const catalogItemIds = [
+    ...new Set(
+      [...sourceById.values()].map((r) => r.item_id).filter((id): id is number => id != null)
+    ),
+  ];
+  const typeByItemId = new Map<number, string>();
+  if (catalogItemIds.length > 0) {
+    const itemRows = await db
+      .select({ id: items.id, type: items.type })
+      .from(items)
+      .where(and(eq(items.business_id, businessId), inArray(items.id, catalogItemIds)));
+    for (const r of itemRows) {
+      typeByItemId.set(r.id, r.type);
+    }
+  }
+
   /**
    * Purchase return vs finalized purchase invoice: if the source line added inventory (STOCK catalog + batch),
    * the return line must carry the same `itemId` and `stockEntryId` so finalize can post PURCHASE_RETURN to stock_ledger.
@@ -221,22 +237,6 @@ export async function validateReturnAgainstSourceInvoice(opts: {
     returnInvoiceType === INVOICE_TYPE_PURCHASE_RETURN &&
     expectedSourceType === INVOICE_TYPE_PURCHASE_INVOICE
   ) {
-    const catalogItemIds = [
-      ...new Set(
-        [...sourceById.values()].map((r) => r.item_id).filter((id): id is number => id != null)
-      ),
-    ];
-    const typeByItemId = new Map<number, string>();
-    if (catalogItemIds.length > 0) {
-      const itemRows = await db
-        .select({ id: items.id, type: items.type })
-        .from(items)
-        .where(and(eq(items.business_id, businessId), inArray(items.id, catalogItemIds)));
-      for (const r of itemRows) {
-        typeByItemId.set(r.id, r.type);
-      }
-    }
-
     for (const li of lines) {
       if (li.sourceInvoiceItemId == null) continue;
       const srcLine = sourceById.get(li.sourceInvoiceItemId);
@@ -264,6 +264,54 @@ export async function validateReturnAgainstSourceInvoice(opts: {
           throw new ApiError(
             400,
             "Purchase return lines for stock items must include stockEntryId matching the source purchase batch.",
+            {
+              code: ErrorCode.BAD_REQUEST,
+              details: {
+                sourceInvoiceItemId: li.sourceInvoiceItemId,
+                expectedStockEntryId: srcLine.stock_entry_id,
+              },
+            }
+          );
+        }
+      }
+    }
+  }
+
+  /**
+   * Sale return vs finalized sale invoice: if the source line sold inventory (STOCK catalog + batch),
+   * the return line must carry the same `itemId` and `stockEntryId` so finalize can post RETURN to stock_ledger.
+   */
+  if (
+    returnInvoiceType === INVOICE_TYPE_SALE_RETURN &&
+    expectedSourceType === INVOICE_TYPE_SALE_INVOICE
+  ) {
+    for (const li of lines) {
+      if (li.sourceInvoiceItemId == null) continue;
+      const srcLine = sourceById.get(li.sourceInvoiceItemId);
+      if (!srcLine || srcLine.item_id == null) continue;
+
+      const masterType = typeByItemId.get(srcLine.item_id);
+      if (masterType !== "STOCK") continue;
+
+      if (li.itemId == null || li.itemId !== srcLine.item_id) {
+        throw new ApiError(
+          400,
+          "Sale return lines that reference a stock item on the source sale invoice must include itemId matching that catalog line so inventory can be restored.",
+          {
+            code: ErrorCode.BAD_REQUEST,
+            details: {
+              sourceInvoiceItemId: li.sourceInvoiceItemId,
+              expectedItemId: srcLine.item_id,
+            },
+          }
+        );
+      }
+
+      if (srcLine.stock_entry_id != null) {
+        if (li.stockEntryId == null || li.stockEntryId !== srcLine.stock_entry_id) {
+          throw new ApiError(
+            400,
+            "Sale return lines for stock items must include stockEntryId matching the source sale batch.",
             {
               code: ErrorCode.BAD_REQUEST,
               details: {
