@@ -903,6 +903,12 @@ export const swaggerComponents = {
         itemId: { type: "integer" as const },
         item: { $ref: "#/components/schemas/Item" },
         itemName: { type: "string" as const, description: "Item name (list responses)." },
+        entrySource: {
+          type: "string" as const,
+          enum: ["ADD_STOCK", "PURCHASE_INVOICE"],
+          description:
+            "ADD_STOCK = manual add-stock; PURCHASE_INVOICE = batch created when a purchase invoice is finalized.",
+        },
         hsnCode: { type: "string" as const, nullable: true },
         sacCode: { type: "string" as const, nullable: true },
         isTaxable: { type: "boolean" as const },
@@ -936,7 +942,8 @@ export const swaggerComponents = {
         quantitySold: {
           type: "string" as const,
           nullable: true,
-          description: "Sold from batch (STOCK). Null for SERVICE.",
+          description:
+            "Units leaving this batch: sales plus purchase returns (STOCK). Null for SERVICE.",
         },
         actualQuantity: {
           type: "string" as const,

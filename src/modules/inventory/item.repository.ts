@@ -357,7 +357,8 @@ export class ItemRepository extends BaseRepository<typeof items> {
       const sum = Number(row.sum_qty ?? 0);
       if (row.movement_type === "PURCHASE") v.purchased += sum;
       else if (row.movement_type === "ADJUSTMENT") v.adjusted += sum;
-      else if (row.movement_type === "SALE") v.sold += sum;
+      else if (row.movement_type === "SALE" || row.movement_type === "PURCHASE_RETURN")
+        v.sold += sum;
       else if (row.movement_type === "RETURN") v.returned += sum;
     }
     const priceByItem = new Map<number, string | null>();

@@ -20,6 +20,8 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
       supplierId?: number | null;
       createdBy?: number | null;
       createdIp?: string | null;
+      /** Default ADD_STOCK (manual); PURCHASE_INVOICE when created from finalizing a purchase bill. */
+      entrySource?: "ADD_STOCK" | "PURCHASE_INVOICE";
     },
     tx?: DrizzleTx,
     options?: { skipLedger?: boolean }
@@ -30,6 +32,7 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
       .values({
         business_id: data.businessId,
         item_id: data.itemId,
+        entry_source: data.entrySource ?? "ADD_STOCK",
         purchase_date: data.purchaseDate,
         quantity: data.quantity,
         selling_price: data.sellingPrice ?? null,
@@ -128,6 +131,7 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
           itemIsActive: items.is_active,
           itemCreatedAt: items.created_at,
           itemUpdatedAt: items.updated_at,
+          entrySource: stockEntries.entry_source,
           purchaseDate: stockEntries.purchase_date,
           quantity: stockEntries.quantity,
           sellingPrice: stockEntries.selling_price,
@@ -170,17 +174,18 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
         const isService = itemType === "SERVICE";
         const qtyPurchased = String(r.quantity);
         const qtyAdjusted = adjustmentTotals.get(r.id) ?? "0";
-        const saleQty = saleTotals.get(r.id) ?? "0";
-        const qtySold = Math.abs(parseFloat(saleQty)).toFixed(2);
+        const outboundQty = saleTotals.get(r.id) ?? "0";
+        const qtySold = Math.abs(parseFloat(outboundQty)).toFixed(2);
         const actualQty = (
           parseFloat(qtyPurchased) +
           parseFloat(qtyAdjusted) -
-          Math.abs(parseFloat(saleQty))
+          Math.abs(parseFloat(outboundQty))
         ).toFixed(2);
         return {
           id: r.id,
           businessId: r.businessId,
           itemId: r.itemId,
+          entrySource: r.entrySource,
           itemBusinessId: r.itemBusinessId,
           itemName: r.itemName,
           hsnCode: r.hsnCode,
@@ -247,8 +252,8 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
   }
 
   /**
-   * Net sold quantity per stock entry (ledger: SALE + reference_type STOCK_ENTRY + reference_id = entry id).
-   * SALE quantities are stored as negative values.
+   * Net quantity leaving this batch: SALE and PURCHASE_RETURN ledger rows (reference_type STOCK_ENTRY).
+   * Quantities are stored as negative values.
    */
   async getSaleTotalsByEntryIds(entryIds: number[]): Promise<Map<number, string>> {
     if (entryIds.length === 0) return new Map();
@@ -260,7 +265,7 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
       .from(stockLedger)
       .where(
         and(
-          eq(stockLedger.movement_type, "SALE"),
+          inArray(stockLedger.movement_type, ["SALE", "PURCHASE_RETURN"]),
           eq(stockLedger.reference_type, "STOCK_ENTRY"),
           inArray(stockLedger.reference_id, entryIds)
         )

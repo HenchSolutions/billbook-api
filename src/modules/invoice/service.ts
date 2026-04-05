@@ -1137,13 +1137,14 @@ export class InvoiceService {
       return finalized;
     }
 
-    // PURCHASE_RETURN: document-only finalize — no stock from this path.
+    // PURCHASE_RETURN: finalize + remove stock from linked batches (same pattern as SALE_INVOICE availability).
     if (invoice.invoice_type === INVOICE_TYPE_PURCHASE_RETURN) {
+      const prItemRows: InvoiceItemRow[] = await db
+        .select()
+        .from(invoiceItems)
+        .where(eq(invoiceItems.invoice_id, invoiceId));
+
       if (invoice.source_invoice_id != null) {
-        const prItemRows: InvoiceItemRow[] = await db
-          .select()
-          .from(invoiceItems)
-          .where(eq(invoiceItems.invoice_id, invoiceId));
         await validatePurchaseReturnAgainstSourceInvoice({
           businessId,
           partyId: invoice.party_id,
@@ -1155,12 +1156,113 @@ export class InvoiceService {
           })),
         });
       }
-      const finalized = await invoiceRepository.finalizeInvoice(invoiceId, undefined, {
-        updatedIp: getClientIpFromContext() ?? undefined,
+
+      const prTx = await invoiceRepository.transaction(async (tx) => {
+        const catalogIds = [
+          ...new Set(prItemRows.map((r) => r.item_id).filter((id): id is number => id != null)),
+        ];
+        const catalogRows = catalogIds.length
+          ? await tx
+              .select({ id: items.id, type: items.type })
+              .from(items)
+              .where(and(eq(items.business_id, businessId), inArray(items.id, catalogIds)))
+          : [];
+        const typeByItemId = new Map(catalogRows.map((r) => [r.id, r.type]));
+
+        const stockRequirements = new Map<number, { required: string; itemId: number }>();
+        for (const row of prItemRows) {
+          if (row.item_id == null) continue;
+          const itype = typeByItemId.get(row.item_id);
+          if (itype !== "STOCK") continue;
+          if (row.stock_entry_id == null) {
+            throw new ApiError(
+              400,
+              "Purchase return lines for inventory items must include stockEntryId (the batch being returned)",
+              {
+                code: ErrorCode.BAD_REQUEST,
+                details: { invoiceItemId: row.id, itemId: row.item_id },
+              }
+            );
+          }
+          const existing = stockRequirements.get(row.stock_entry_id);
+          stockRequirements.set(row.stock_entry_id, {
+            itemId: row.item_id,
+            required: moneyAdd(existing?.required ?? "0.00", toMoneyString(row.quantity)),
+          });
+        }
+
+        const requiredStockEntryIds = [...stockRequirements.keys()];
+        const availableByEntry = new Map<number, string>();
+        if (requiredStockEntryIds.length > 0) {
+          const availabilityRows = await tx
+            .select({
+              stockEntryId: stockLedger.reference_id,
+              totalQuantity: sql<string>`COALESCE(SUM(CAST(${stockLedger.quantity} AS numeric)), 0)`,
+            })
+            .from(stockLedger)
+            .where(
+              and(
+                eq(stockLedger.business_id, businessId),
+                eq(stockLedger.reference_type, "STOCK_ENTRY"),
+                inArray(stockLedger.reference_id, requiredStockEntryIds)
+              )
+            )
+            .groupBy(stockLedger.reference_id);
+          for (const row of availabilityRows) {
+            if (row.stockEntryId != null) {
+              availableByEntry.set(row.stockEntryId, toMoneyString(row.totalQuantity ?? 0));
+            }
+          }
+        }
+        for (const [stockEntryId, requirement] of stockRequirements) {
+          const available = availableByEntry.get(stockEntryId) ?? "0";
+          if (moneyCompare(available, requirement.required) < 0) {
+            throw new ApiError(409, "Insufficient stock in batch to finalize purchase return", {
+              code: ErrorCode.CONFLICT,
+              itemId: requirement.itemId,
+              stockEntryId,
+              required: requirement.required,
+              available,
+            });
+          }
+        }
+
+        await tx
+          .update(invoices)
+          .set({
+            status: "FINAL",
+            finalized_at: new Date(),
+            updated_at: new Date(),
+            updated_ip: getClientIpFromContext() ?? undefined,
+          })
+          .where(eq(invoices.id, invoiceId));
+
+        const stockItemIds: number[] = [];
+        for (const row of prItemRows) {
+          if (row.item_id == null) continue;
+          const itype = typeByItemId.get(row.item_id);
+          if (itype !== "STOCK") continue;
+          if (row.stock_entry_id == null) continue;
+
+          await tx.insert(stockLedger).values({
+            business_id: businessId,
+            item_id: row.item_id,
+            movement_type: "PURCHASE_RETURN",
+            quantity: moneyNegate(toMoneyString(row.quantity)),
+            reference_id: row.stock_entry_id,
+            reference_type: "STOCK_ENTRY",
+            created_by: userId,
+            notes: `Purchase return ${invoice.invoice_number}`,
+          });
+          stockItemIds.push(row.item_id);
+        }
+
+        return { stockItemIds: [...new Set(stockItemIds)] };
       });
-      if (!finalized) {
-        throw new ApiError(404, "Invoice not found", { code: ErrorCode.NOT_FOUND });
-      }
+
+      const finalized = await invoiceRepository.getInvoiceWithItems(invoiceId);
+      if (!finalized) throw new ApiError(404, "Invoice not found", { code: ErrorCode.NOT_FOUND });
+
       await auditService.logAction(
         businessId,
         userId,
@@ -1174,6 +1276,9 @@ export class InvoiceService {
         },
         actorRole
       );
+
+      await Promise.all(prTx.stockItemIds.map((itemId) => checkLowStockAlert(businessId, itemId)));
+
       return finalized;
     }
 
@@ -1243,6 +1348,7 @@ export class InvoiceService {
               supplierId: invoice.party_id,
               createdBy: userId,
               createdIp,
+              entrySource: "PURCHASE_INVOICE",
             },
             tx,
             { skipLedger: itype === "SERVICE" }
