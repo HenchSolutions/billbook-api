@@ -1,12 +1,12 @@
 import { randomBytes } from "crypto";
 import { config } from "../../config.js";
+import { ADMIN_ORGANIZATION_CODE } from "../../constants/admin.js";
 import { ApiError, ErrorCode } from "../../constants/index.js";
 import { IJWTPayload, ITokenPair } from "../../interfaces/index.js";
 import { emailService } from "../../utils/email.js";
 import { hashPassword, hashToken, verifyPassword } from "../../utils/hash.js";
 import { createTokenPair, verifyRefreshToken } from "../../utils/jwt.js";
 import { otpService } from "../../utils/otp.js";
-import { subscriptionRepository } from "../subscription/repository.js";
 import { authRepository } from "./repository.js";
 
 /** Request OTP: invalid org, unknown/inactive email, or user not in org — same copy (cannot tell which). */
@@ -175,10 +175,10 @@ export class AuthService {
       });
     }
 
-    // Create user and business (validity 30 days; team can extend)
+    // Create user and business (trial validity; team can extend via admin)
     const passwordHash = await hashPassword(password);
     const validityEnd = new Date();
-    validityEnd.setDate(validityEnd.getDate() + 30);
+    validityEnd.setDate(validityEnd.getDate() + config.trialRegistrationValidityDays);
     const { user, business } = await authRepository.createUserWithBusiness(
       { email, passwordHash, firstName, lastName },
       businessName,
@@ -191,27 +191,6 @@ export class AuthService {
 
     // Mark email as verified
     await authRepository.markEmailVerified(user.id);
-
-    // Automatically assign free subscription to new businesses
-    try {
-      const freePlan = await subscriptionRepository.getFreePlan();
-      if (freePlan) {
-        const now = new Date();
-        const endDate = new Date(now);
-        endDate.setFullYear(endDate.getFullYear() + 100); // Free plan valid for 100 years
-
-        await subscriptionRepository.createSubscription({
-          businessId: business.id,
-          planId: freePlan.id,
-          status: "ACTIVE",
-          startDate: now,
-          endDate: endDate,
-        });
-      }
-    } catch (error) {
-      // Log error but don't fail signup if subscription creation fails
-      console.error("Failed to create free subscription:", error);
-    }
 
     // Create JWT tokens
     const payload: IJWTPayload = {
@@ -232,6 +211,18 @@ export class AuthService {
       businessName: business.name,
       organizationCode: business.organization_code,
     });
+
+    try {
+      await emailService.sendRegistrationNotifyEmail({
+        notifyEmail: config.registrationNotifyEmail,
+        registrantEmail: user.email,
+        businessName: business.name,
+        organizationCode: business.organization_code,
+        ownerName: [user.first_name, user.last_name].filter(Boolean).join(" ") || null,
+      });
+    } catch (e) {
+      console.error("[registration-notify-email]", e);
+    }
 
     return {
       user: {
@@ -263,6 +254,12 @@ export class AuthService {
     if (!business) {
       throw new ApiError(404, "Organization not found", {
         code: ErrorCode.NOT_FOUND,
+      });
+    }
+
+    if (business.organization_code === ADMIN_ORGANIZATION_CODE) {
+      throw new ApiError(400, "Use the admin login endpoint for this organization code.", {
+        code: ErrorCode.BAD_REQUEST,
       });
     }
 
@@ -382,6 +379,12 @@ export class AuthService {
       });
     }
 
+    if (business.organization_code === ADMIN_ORGANIZATION_CODE) {
+      throw new ApiError(400, "Use the admin login endpoint for this organization code.", {
+        code: ErrorCode.BAD_REQUEST,
+      });
+    }
+
     // Verify user has access to business
     const businessUser = await authRepository.getBusinessUser(business.id, user.id);
     if (!businessUser) {
@@ -395,7 +398,7 @@ export class AuthService {
       userId: user.id,
       email: user.email,
       businessId: business.id,
-      role: businessUser.role as "OWNER" | "STAFF",
+      role: businessUser.role as "OWNER" | "STAFF" | "ADMIN",
     };
     const tokens = createTokenPair(payload);
 
@@ -403,6 +406,85 @@ export class AuthService {
     await authRepository.storeRefreshTokenHash(user.id, hashToken(tokens.refreshToken));
 
     // Record login for audit and last_login_at
+    await authRepository.updateLastLoginAt(user.id);
+    await authRepository.insertLoginLog(user.id, {
+      ipAddress: opts?.ipAddress,
+      userAgent: opts?.userAgent,
+      success: true,
+    });
+
+    return {
+      user: {
+        id: user.id,
+        email: user.email,
+        firstName: user.first_name,
+        lastName: user.last_name,
+      },
+      tokens,
+      business: {
+        id: business.id,
+        name: business.name,
+        organizationCode: business.organization_code,
+      },
+    };
+  }
+
+  /**
+   * Password-only login for the reserved admin organization (no OTP).
+   */
+  async adminLogin(
+    email: string,
+    password: string,
+    organizationCode: string,
+    opts?: { ipAddress?: string; userAgent?: string }
+  ): Promise<{
+    user: { id: number; email: string; firstName: string | null; lastName: string | null };
+    tokens: ITokenPair;
+    business: { id: number; name: string; organizationCode: string };
+  }> {
+    const raw = organizationCode.trim().toUpperCase();
+    /** DB stores reserved 6-char code `ADMIN0`; clients may send `ADMIN`. */
+    const normalizedOrg = raw === "ADMIN" ? ADMIN_ORGANIZATION_CODE : raw;
+    if (normalizedOrg !== ADMIN_ORGANIZATION_CODE) {
+      throw new ApiError(400, "Invalid admin organization code", {
+        code: ErrorCode.BAD_REQUEST,
+      });
+    }
+
+    const business = await authRepository.getBusinessByOrgCode(normalizedOrg);
+    if (!business || business.organization_code !== ADMIN_ORGANIZATION_CODE) {
+      throw new ApiError(404, "Organization not found", { code: ErrorCode.NOT_FOUND });
+    }
+
+    const user = await authRepository.getUserByEmail(email);
+    if (!user || !user.is_active) {
+      throw new ApiError(401, "Invalid credentials", {
+        code: ErrorCode.INVALID_CREDENTIALS,
+      });
+    }
+
+    const isPasswordValid = await verifyPassword(password, user.password_hash);
+    if (!isPasswordValid) {
+      throw new ApiError(401, "Invalid credentials", {
+        code: ErrorCode.INVALID_CREDENTIALS,
+      });
+    }
+
+    const businessUser = await authRepository.getBusinessUser(business.id, user.id);
+    if (!businessUser || businessUser.role !== "ADMIN") {
+      throw new ApiError(403, "User does not have access to this organization", {
+        code: ErrorCode.FORBIDDEN,
+      });
+    }
+
+    const payload: IJWTPayload = {
+      userId: user.id,
+      email: user.email,
+      businessId: business.id,
+      role: "ADMIN",
+    };
+    const tokens = createTokenPair(payload);
+    await authRepository.storeRefreshTokenHash(user.id, hashToken(tokens.refreshToken));
     await authRepository.updateLastLoginAt(user.id);
     await authRepository.insertLoginLog(user.id, {
       ipAddress: opts?.ipAddress,
@@ -440,6 +522,12 @@ export class AuthService {
 
     const business = await authRepository.getBusinessByOrgCode(organizationCode);
     if (!business) {
+      throw new ApiError(400, PASSWORD_RESET_REQUEST_INVALID_MSG, {
+        code: ErrorCode.PASSWORD_RESET_FAILED,
+      });
+    }
+
+    if (business.organization_code === ADMIN_ORGANIZATION_CODE) {
       throw new ApiError(400, PASSWORD_RESET_REQUEST_INVALID_MSG, {
         code: ErrorCode.PASSWORD_RESET_FAILED,
       });
@@ -514,6 +602,13 @@ export class AuthService {
     const business = await authRepository.getBusinessByOrgCode(organizationCode);
     const user = await authRepository.getUserByEmail(email);
     if (!business || !user || !user.is_active) {
+      await authRepository.clearOtp(email, "RESET_PASSWORD");
+      throw new ApiError(400, PASSWORD_RESET_VERIFY_FAILED_MSG, {
+        code: ErrorCode.PASSWORD_RESET_FAILED,
+      });
+    }
+
+    if (business.organization_code === ADMIN_ORGANIZATION_CODE) {
       await authRepository.clearOtp(email, "RESET_PASSWORD");
       throw new ApiError(400, PASSWORD_RESET_VERIFY_FAILED_MSG, {
         code: ErrorCode.PASSWORD_RESET_FAILED,

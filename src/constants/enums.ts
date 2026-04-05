@@ -50,11 +50,8 @@ export const PARTY_LEDGER_ENTRY_TYPES = [
 ] as const;
 export type PartyLedgerEntryType = (typeof PARTY_LEDGER_ENTRY_TYPES)[number];
 
-export const USER_ROLES = ["OWNER", "STAFF"] as const;
+export const USER_ROLES = ["OWNER", "STAFF", "ADMIN"] as const;
 export type UserRole = (typeof USER_ROLES)[number];
-
-export const SUBSCRIPTION_STATUSES = ["ACTIVE", "EXPIRED", "CANCELLED"] as const;
-export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
 
 export const STOCK_MOVEMENT_TYPES = [
   "SALE",

@@ -1,4 +1,5 @@
 import { Router } from "express";
+import adminRoutes from "./modules/admin/routes.js";
 import alertRoutes from "./modules/alerts/routes.js";
 import auditRoutes from "./modules/audit/routes.js";
 import authRoutes from "./modules/auth/routes.js";
@@ -10,7 +11,6 @@ import partyRoutes from "./modules/parties/routes.js";
 import paymentRoutes from "./modules/payment/routes.js";
 import receiptRoutes from "./modules/receipt/routes.js";
 import reportingRoutes from "./modules/reporting/routes.js";
-import subscriptionRoutes from "./modules/subscription/routes.js";
 import taxRoutes from "./modules/tax/routes.js";
 import { ResponseHelper } from "./utils/response.helper.js";
 
@@ -23,6 +23,7 @@ router.get("/health", (_req, res) => {
 
 // API routes
 router.use("/auth", authRoutes);
+router.use("/admin", adminRoutes);
 router.use("/alerts", alertRoutes);
 router.use("/business", businessRoutes);
 router.use("/invoices", invoiceRoutes);
@@ -32,7 +33,6 @@ router.use("/receipts", receiptRoutes);
 router.use("/payments", paymentRoutes);
 router.use("/tax", taxRoutes);
 router.use("/reports", reportingRoutes);
-router.use("/subscriptions", subscriptionRoutes);
 router.use("/credit-notes", creditNoteRoutes);
 router.use("/audit", auditRoutes);
 

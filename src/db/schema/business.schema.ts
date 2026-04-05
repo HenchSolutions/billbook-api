@@ -15,7 +15,6 @@ import { invoices } from "./invoices.schema.js";
 import { items } from "./items.schema.js";
 import { parties } from "./parties.schema.js";
 import { stockLedger } from "./stock.schema.js";
-import { subscriptions } from "./subscriptions.schema.js";
 import { users } from "./users.schema.js";
 
 export const businesses = pgTable(
@@ -72,7 +71,6 @@ export const businessesRelations = relations(businesses, ({ many }) => ({
   items: many(items),
   parties: many(parties),
   stockLedger: many(stockLedger),
-  subscription: many(subscriptions),
   auditLogs: many(auditLogs),
 }));
 

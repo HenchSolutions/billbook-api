@@ -32,6 +32,14 @@ interface SendWelcomeEmailOptions {
   organizationCode: string;
 }
 
+interface SendRegistrationNotifyEmailOptions {
+  notifyEmail: string;
+  registrantEmail: string;
+  businessName: string;
+  organizationCode: string;
+  ownerName: string | null;
+}
+
 interface SendLowStockAlertOptions {
   email: string;
   itemName: string;
@@ -270,6 +278,32 @@ export class EmailService {
       subject,
       html: htmlContent,
     });
+  }
+
+  /**
+   * Internal notification: new business registered after email verification (OTP signup).
+   */
+  async sendRegistrationNotifyEmail(options: SendRegistrationNotifyEmailOptions): Promise<void> {
+    const { notifyEmail, registrantEmail, businessName, organizationCode, ownerName } = options;
+    const subject = "Billbook — New business registration";
+    const ownerLine = ownerName ? escapeHtml(ownerName) : "—";
+    const htmlContent = `
+      <!DOCTYPE html>
+      <html>
+      <head><meta charset="UTF-8"></head>
+      <body style="font-family: system-ui, sans-serif; color: #0f172a; line-height: 1.5;">
+        <p>A new business has completed registration (email verified).</p>
+        <ul>
+          <li><strong>Business:</strong> ${escapeHtml(businessName)}</li>
+          <li><strong>Owner:</strong> ${ownerLine}</li>
+          <li><strong>Registrant email:</strong> ${escapeHtml(registrantEmail)}</li>
+          <li><strong>Organization code:</strong> ${escapeHtml(organizationCode)}</li>
+        </ul>
+        <p style="font-size: 12px; color: #64748b;">This is an automated message from Billbook.</p>
+      </body>
+      </html>
+    `;
+    await this.sendEmail({ to: notifyEmail, subject, html: htmlContent });
   }
 
   /**

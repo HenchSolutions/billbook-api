@@ -115,6 +115,45 @@ export const swaggerPathsAuth = {
       },
     },
   },
+  "/api/auth/admin/login": {
+    post: {
+      summary: "Admin login (password only)",
+      description:
+        "Signs in the seeded platform admin user using email + password + reserved organization code (`ADMIN0`, or `ADMIN`). No OTP. Regular `/auth/login/*` is rejected for this organization — use this endpoint.",
+      tags: ["Auth"],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: {
+              type: "object" as const,
+              required: ["email", "password", "organizationCode"],
+              properties: {
+                email: { type: "string" as const, format: "email" },
+                password: { type: "string" as const },
+                organizationCode: { type: "string" as const, example: "ADMIN0" },
+              },
+            },
+          },
+        },
+      },
+      responses: {
+        "200": {
+          description: "Login successful — same `data` shape as verify-otp login",
+          content: {
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/VerifyOtpAuthResponse"),
+            },
+          },
+        },
+        "400": { $ref: "#/components/responses/ValidationError" },
+        "401": { description: "Invalid credentials" },
+        "403": { description: "Not an admin user for this organization" },
+        "404": { description: "Organization not found" },
+        "429": { $ref: "#/components/responses/TooManyRequests" },
+      },
+    },
+  },
   "/api/auth/password/request-otp": {
     post: {
       summary: "Request password reset OTP",

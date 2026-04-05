@@ -9,5 +9,4 @@ export * from "./invoice.dto.js";
 export * from "./party.dto.js";
 export * from "./receipt.dto.js";
 export * from "./reporting.dto.js";
-export * from "./subscription.dto.js";
 export * from "./tax.dto.js";

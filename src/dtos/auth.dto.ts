@@ -5,7 +5,7 @@ export interface CurrentUserResponseDto {
     email: string;
     firstName: string | null;
     lastName: string | null;
-    role: "OWNER" | "STAFF";
+    role: "OWNER" | "STAFF" | "ADMIN";
   };
   business: {
     id: number;
@@ -14,6 +14,8 @@ export interface CurrentUserResponseDto {
     signatureUrl: string | null;
     logoUrl: string | null;
     email: string | null;
+    /** ISO timestamp when trial/access validity ends; null means no fixed end (e.g. legacy). */
+    validityEnd: string | null;
   };
 }
 

@@ -13,7 +13,6 @@ import {
   PAYMENT_METHODS,
   PDF_ONLY_FORMAT,
   STOCK_MOVEMENT_TYPES,
-  SUBSCRIPTION_STATUSES,
   USER_ROLES,
 } from "../constants/index.js";
 
@@ -289,6 +288,12 @@ export const swaggerComponents = {
             signatureUrl: { type: "string" as const, nullable: true },
             logoUrl: { type: "string" as const, nullable: true },
             email: { type: "string" as const, nullable: true },
+            validityEnd: {
+              type: "string" as const,
+              format: "date-time",
+              nullable: true,
+              description: "Trial or access validity end; null if not set.",
+            },
           },
         },
       },
@@ -2095,61 +2100,6 @@ export const swaggerComponents = {
         referenceNumber: { type: "string" as const, nullable: true },
         notes: { type: "string" as const, nullable: true },
         createdAt: { type: "string" as const, format: "date-time" },
-      },
-    },
-    SubscriptionPlan: {
-      type: "object" as const,
-      properties: {
-        id: { type: "integer" as const },
-        name: { type: "string" as const },
-        description: { type: "string" as const, nullable: true },
-        price: { type: "string" as const },
-        currency: { type: "string" as const },
-        invoiceLimit: { type: "integer" as const },
-        userLimit: { type: "integer" as const },
-        storageLimitGb: { type: "integer" as const },
-        isActive: { type: "boolean" as const },
-        createdAt: { type: "string" as const, format: "date-time" },
-      },
-    },
-    Subscription: {
-      type: "object" as const,
-      properties: {
-        id: { type: "integer" as const },
-        planId: { type: "integer" as const },
-        status: { type: "string" as const, enum: SUBSCRIPTION_STATUSES },
-        startDate: { type: "string" as const, format: "date-time" },
-        endDate: { type: "string" as const, format: "date-time", nullable: true },
-        invoicesThisMonth: { type: "integer" as const, nullable: true },
-        usersCount: { type: "integer" as const, nullable: true },
-        createdAt: { type: "string" as const, format: "date-time" },
-        updatedAt: { type: "string" as const, format: "date-time" },
-      },
-    },
-    SubscriptionPlansListData: {
-      type: "object" as const,
-      required: ["plans", "count"] as const,
-      properties: {
-        plans: {
-          type: "array" as const,
-          items: { $ref: "#/components/schemas/SubscriptionPlan" },
-        },
-        count: { type: "integer" as const },
-      },
-    },
-    SubscriptionWithPlanData: {
-      type: "object" as const,
-      required: ["subscription", "plan"] as const,
-      properties: {
-        subscription: { $ref: "#/components/schemas/Subscription" },
-        plan: { $ref: "#/components/schemas/SubscriptionPlan" },
-      },
-    },
-    CreateSubscription: {
-      type: "object" as const,
-      required: ["planId"],
-      properties: {
-        planId: { type: "integer" as const, example: 1 },
       },
     },
     AuditLog: {
