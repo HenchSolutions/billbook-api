@@ -244,6 +244,7 @@ export class InvoiceService {
       quantity: li.quantity,
       stockEntryId: li.stockEntryId,
       sourceInvoiceItemId: li.sourceInvoiceItemId,
+      itemId: li.itemId,
     }));
     if (invoiceType === INVOICE_TYPE_SALE_RETURN && sourceInvoiceId != null) {
       await validateSaleReturnAgainstSourceInvoice({
@@ -612,6 +613,7 @@ export class InvoiceService {
         quantity: li.quantity,
         stockEntryId: li.stockEntryId,
         sourceInvoiceItemId: li.sourceInvoiceItemId,
+        itemId: li.itemId,
       }));
       if (lineInvoiceType === INVOICE_TYPE_SALE_RETURN && effectiveSourceId != null) {
         await validateSaleReturnAgainstSourceInvoice({
@@ -966,6 +968,7 @@ export class InvoiceService {
           quantity: toMoneyString(r.quantity),
           stockEntryId: r.stock_entry_id,
           sourceInvoiceItemId: r.source_invoice_item_id,
+          itemId: r.item_id,
         }));
         const t = updates.invoiceType ?? invoice.invoice_type;
         if (t === INVOICE_TYPE_SALE_RETURN) {
@@ -1038,6 +1041,7 @@ export class InvoiceService {
             quantity: toMoneyString(r.quantity),
             stockEntryId: r.stock_entry_id,
             sourceInvoiceItemId: r.source_invoice_item_id,
+            itemId: r.item_id,
           })),
         });
       }
@@ -1142,6 +1146,7 @@ export class InvoiceService {
             quantity: toMoneyString(r.quantity),
             stockEntryId: r.stock_entry_id,
             sourceInvoiceItemId: r.source_invoice_item_id,
+            itemId: r.item_id,
           })),
         });
       }
