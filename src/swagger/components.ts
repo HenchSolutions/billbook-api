@@ -903,6 +903,12 @@ export const swaggerComponents = {
         itemId: { type: "integer" as const },
         item: { $ref: "#/components/schemas/Item" },
         itemName: { type: "string" as const, description: "Item name (list responses)." },
+        entrySource: {
+          type: "string" as const,
+          enum: ["ADD_STOCK", "PURCHASE_INVOICE"],
+          description:
+            "ADD_STOCK = manual add-stock; PURCHASE_INVOICE = batch created when a purchase invoice is finalized.",
+        },
         hsnCode: { type: "string" as const, nullable: true },
         sacCode: { type: "string" as const, nullable: true },
         isTaxable: { type: "boolean" as const },
@@ -936,7 +942,8 @@ export const swaggerComponents = {
         quantitySold: {
           type: "string" as const,
           nullable: true,
-          description: "Sold from batch (STOCK). Null for SERVICE.",
+          description:
+            "Net units out of this batch: opening quantity + adjustments minus on-hand (ledger sum). Null for SERVICE.",
         },
         actualQuantity: {
           type: "string" as const,
@@ -1135,9 +1142,9 @@ export const swaggerComponents = {
     },
     StockAdjustment: {
       type: "object" as const,
-      required: ["quantity", "reason"],
+      required: ["quantity", "reason", "stockEntryId"],
       description:
-        "OWNER-only operation. Item ID comes from path (/items/:itemId/adjust-stock). Quantity bounded to ±10,000 per adjustment. Reason is mandatory. Optional stockEntryId attributes the adjustment to a specific batch (for audit/ledger); quantity is still deducted at item level.",
+        "OWNER-only operation. Item ID comes from path (/items/:itemId/adjust-stock). Quantity bounded to ±10,000 per adjustment. stockEntryId is required so the adjustment applies to a specific batch and stays consistent with item-level stock.",
       properties: {
         quantity: {
           type: "string" as const,
@@ -1155,7 +1162,7 @@ export const swaggerComponents = {
         stockEntryId: {
           type: "integer" as const,
           description:
-            "Optional. When provided, this adjustment is attributed to the given stock entry (batch) for ledger and audit. Must belong to this item. Use batch id from GET /items/stock-entries or GET /items/:itemId/stock-entries.",
+            "Required. Stock entry (batch) this adjustment applies to; must belong to this item. Use batch id from GET /items/stock-entries or GET /items/:itemId/stock-entries.",
         },
       },
     },

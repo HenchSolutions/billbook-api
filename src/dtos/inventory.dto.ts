@@ -54,6 +54,8 @@ export interface StockEntryResponseDto {
   id: number;
   businessId: number;
   itemId: number;
+  /** ADD_STOCK = created via add-stock API; PURCHASE_INVOICE = batch from a finalized purchase bill. */
+  entrySource: "ADD_STOCK" | "PURCHASE_INVOICE";
   purchaseDate: string;
   quantity: string;
   sellingPrice: string | null;
@@ -63,9 +65,9 @@ export interface StockEntryResponseDto {
   quantityPurchased: string;
   /** Net adjustment attributed to this batch (ADJUSTMENT movements with reference_type STOCK_ENTRY). */
   quantityAdjusted: string;
-  /** Sold from this batch (from SALE movements attributed to this stock entry). */
+  /** Net units out of this batch: quantity + quantityAdjusted − actualQuantity (actualQuantity = sum of ledger rows for this batch). */
   quantitySold: string;
-  /** quantityPurchased + quantityAdjusted - quantitySold (per-batch remaining when sales are batch-attributed). */
+  /** On-hand in this batch: SUM(stock_ledger.quantity) for reference_type STOCK_ENTRY and this batch id. */
   actualQuantity: string;
   createdAt: Date;
   updatedAt: Date;
@@ -244,6 +246,7 @@ export function toStockEntryResponseDto(
     id: row.id,
     businessId: row.business_id,
     itemId: row.item_id,
+    entrySource: row.entry_source ?? "ADD_STOCK",
     purchaseDate,
     quantity: row.quantity,
     sellingPrice: row.selling_price,

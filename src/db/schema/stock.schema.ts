@@ -27,6 +27,11 @@ export const stockEntries = pgTable(
     item_id: integer("item_id")
       .notNull()
       .references(() => items.id, { onDelete: "cascade" }),
+    /** ADD_STOCK = manual add-stock API; PURCHASE_INVOICE = batch created when a purchase invoice is finalized. */
+    entry_source: varchar("entry_source", { length: 30 })
+      .notNull()
+      .default("ADD_STOCK")
+      .$type<"ADD_STOCK" | "PURCHASE_INVOICE">(),
     purchase_date: date("purchase_date").notNull(),
     quantity: decimal("quantity", { precision: 15, scale: 2 }).notNull(),
     selling_price: decimal("selling_price", { precision: 15, scale: 2 }),

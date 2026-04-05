@@ -106,7 +106,7 @@ router.delete(
   asyncHandler((req, res) => inventoryController.deleteItem(req, res))
 );
 
-/** POST /items/:itemId/adjust-stock — OWNER only. Body: { quantity, reason } */
+/** POST /items/:itemId/adjust-stock — OWNER only. Body: { quantity, reason, stockEntryId } */
 router.post(
   "/:itemId/adjust-stock",
   authorizeRole("OWNER"),

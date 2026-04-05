@@ -261,7 +261,7 @@ export const swaggerPathsInvoices = {
     post: {
       summary: "Finalize a draft invoice (OWNER only, idempotent)",
       description:
-        "Requires OWNER role. Requires `Idempotency-Key` header (returns 400 without it). Changes status to FINAL and makes the invoice immutable. Stock deduction and stock-availability checks apply only to `SALE_INVOICE`; other invoice types finalize without stock movement. **Idempotent:** if the invoice is already FINAL, returns the existing invoice without duplicate side effects.",
+        "Requires OWNER role. Requires `Idempotency-Key` header (returns 400 without it). Changes status to FINAL and makes the invoice immutable. **Stock:** `SALE_INVOICE` deducts stock; `SALE_RETURN` adds stock back; `PURCHASE_INVOICE` creates inventory batches for catalog lines; `PURCHASE_RETURN` removes stock from linked batches (requires `stockEntryId` on lines for STOCK items). **Idempotent:** if the invoice is already FINAL, returns the existing invoice without duplicate side effects.",
       tags: ["Invoices"],
       security: [{ BearerAuth: [] }],
       parameters: [
@@ -294,7 +294,7 @@ export const swaggerPathsInvoices = {
         "404": { $ref: "#/components/responses/NotFound" },
         "409": {
           description:
-            "Only DRAFT invoices can be finalized, or insufficient stock is available for SALE_INVOICE lines",
+            "Only DRAFT invoices can be finalized, or insufficient stock for SALE_INVOICE / PURCHASE_RETURN lines",
         },
       },
     },

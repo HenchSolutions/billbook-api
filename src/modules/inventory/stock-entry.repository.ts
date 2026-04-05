@@ -20,6 +20,8 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
       supplierId?: number | null;
       createdBy?: number | null;
       createdIp?: string | null;
+      /** Default ADD_STOCK (manual); PURCHASE_INVOICE when created from finalizing a purchase bill. */
+      entrySource?: "ADD_STOCK" | "PURCHASE_INVOICE";
     },
     tx?: DrizzleTx,
     options?: { skipLedger?: boolean }
@@ -30,6 +32,7 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
       .values({
         business_id: data.businessId,
         item_id: data.itemId,
+        entry_source: data.entrySource ?? "ADD_STOCK",
         purchase_date: data.purchaseDate,
         quantity: data.quantity,
         selling_price: data.sellingPrice ?? null,
@@ -128,6 +131,7 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
           itemIsActive: items.is_active,
           itemCreatedAt: items.created_at,
           itemUpdatedAt: items.updated_at,
+          entrySource: stockEntries.entry_source,
           purchaseDate: stockEntries.purchase_date,
           quantity: stockEntries.quantity,
           sellingPrice: stockEntries.selling_price,
@@ -156,11 +160,11 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
 
     const total = countResult[0]?.count ?? 0;
     const entryIds = rows.map((r) => r.id);
-    const [adjustmentTotals, saleTotals] =
+    const [adjustmentTotals, ledgerNet] =
       entryIds.length > 0
         ? await Promise.all([
-            this.getAdjustmentTotalsByEntryIds(entryIds),
-            this.getSaleTotalsByEntryIds(entryIds),
+            this.getAdjustmentTotalsByEntryIds(entryIds, businessId),
+            this.getLedgerNetQuantityByEntryIds(entryIds, businessId),
           ])
         : [new Map<number, string>(), new Map<number, string>()];
 
@@ -170,17 +174,17 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
         const isService = itemType === "SERVICE";
         const qtyPurchased = String(r.quantity);
         const qtyAdjusted = adjustmentTotals.get(r.id) ?? "0";
-        const saleQty = saleTotals.get(r.id) ?? "0";
-        const qtySold = Math.abs(parseFloat(saleQty)).toFixed(2);
-        const actualQty = (
+        const actualQty = ledgerNet.get(r.id) ?? "0";
+        const qtySold = (
           parseFloat(qtyPurchased) +
           parseFloat(qtyAdjusted) -
-          Math.abs(parseFloat(saleQty))
+          parseFloat(actualQty)
         ).toFixed(2);
         return {
           id: r.id,
           businessId: r.businessId,
           itemId: r.itemId,
+          entrySource: r.entrySource,
           itemBusinessId: r.itemBusinessId,
           itemName: r.itemName,
           hsnCode: r.hsnCode,
@@ -221,9 +225,12 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
   }
 
   /**
-   * Net adjustment quantity per stock entry (ledger: ADJUSTMENT + reference_type STOCK_ENTRY + reference_id = entry id).
+   * Net adjustment quantity per stock entry (ADJUSTMENT + reference_type STOCK_ENTRY).
    */
-  async getAdjustmentTotalsByEntryIds(entryIds: number[]): Promise<Map<number, string>> {
+  async getAdjustmentTotalsByEntryIds(
+    entryIds: number[],
+    businessId: number
+  ): Promise<Map<number, string>> {
     if (entryIds.length === 0) return new Map();
     const rows = await db
       .select({
@@ -233,6 +240,7 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
       .from(stockLedger)
       .where(
         and(
+          eq(stockLedger.business_id, businessId),
           eq(stockLedger.movement_type, "ADJUSTMENT"),
           eq(stockLedger.reference_type, "STOCK_ENTRY"),
           inArray(stockLedger.reference_id, entryIds)
@@ -247,10 +255,13 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
   }
 
   /**
-   * Net sold quantity per stock entry (ledger: SALE + reference_type STOCK_ENTRY + reference_id = entry id).
-   * SALE quantities are stored as negative values.
+   * Single source of truth for on-hand quantity in a batch: SUM(stock_ledger.quantity)
+   * for reference_type STOCK_ENTRY (PURCHASE, ADJUSTMENT, SALE, RETURN, PURCHASE_RETURN, …).
    */
-  async getSaleTotalsByEntryIds(entryIds: number[]): Promise<Map<number, string>> {
+  async getLedgerNetQuantityByEntryIds(
+    entryIds: number[],
+    businessId: number
+  ): Promise<Map<number, string>> {
     if (entryIds.length === 0) return new Map();
     const rows = await db
       .select({
@@ -260,7 +271,7 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
       .from(stockLedger)
       .where(
         and(
-          eq(stockLedger.movement_type, "SALE"),
+          eq(stockLedger.business_id, businessId),
           eq(stockLedger.reference_type, "STOCK_ENTRY"),
           inArray(stockLedger.reference_id, entryIds)
         )

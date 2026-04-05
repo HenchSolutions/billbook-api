@@ -565,7 +565,7 @@ export const swaggerPathsItems = {
     post: {
       summary: "Adjust stock for an item (OWNER only)",
       description:
-        "Requires OWNER role. Quantity bounded to ±10,000. Reason is mandatory. Optional body field stockEntryId attributes the adjustment to a specific batch. Audit log records before/after stock quantities. Response is the created ledger movement (referenceType/referenceId set when stockEntryId was provided).",
+        "Requires OWNER role. Quantity bounded to ±10,000. Reason and stockEntryId are mandatory (adjustment applies to that batch). Audit log records before/after stock quantities.",
       tags: ["Items"],
       security: [{ BearerAuth: [] }],
       parameters: [
@@ -585,7 +585,7 @@ export const swaggerPathsItems = {
       responses: {
         "201": {
           description:
-            "Stock movement created (id, itemId, movementType ADJUSTMENT, quantity, referenceId, referenceType: STOCK_ENTRY when stockEntryId was sent, else ADJUSTMENT; notes, createdBy, createdAt)",
+            "Stock movement created (referenceType STOCK_ENTRY, referenceId = batch id; notes, createdBy, createdAt)",
           content: {
             "application/json": {
               schema: successEnvelope("#/components/schemas/StockMovement"),

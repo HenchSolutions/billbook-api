@@ -56,8 +56,18 @@ export type UserRole = (typeof USER_ROLES)[number];
 export const SUBSCRIPTION_STATUSES = ["ACTIVE", "EXPIRED", "CANCELLED"] as const;
 export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
 
-export const STOCK_MOVEMENT_TYPES = ["SALE", "PURCHASE", "ADJUSTMENT", "RETURN"] as const;
+export const STOCK_MOVEMENT_TYPES = [
+  "SALE",
+  "PURCHASE",
+  "ADJUSTMENT",
+  "RETURN",
+  "PURCHASE_RETURN",
+] as const;
 export type StockMovementType = (typeof STOCK_MOVEMENT_TYPES)[number];
+
+/** How a stock batch row was created (immutable after insert). */
+export const STOCK_ENTRY_SOURCES = ["ADD_STOCK", "PURCHASE_INVOICE"] as const;
+export type StockEntrySource = (typeof STOCK_ENTRY_SOURCES)[number];
 
 export const PARTY_OUTSTANDING_STATUSES = ["PAID", "PARTIAL", "UNPAID"] as const;
 export type PartyOutstandingStatus = (typeof PARTY_OUTSTANDING_STATUSES)[number];

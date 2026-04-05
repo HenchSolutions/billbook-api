@@ -199,13 +199,13 @@ export class ItemRepository extends BaseRepository<typeof items> {
     return this.setItemActiveState(id, false, tx);
   }
 
-  async getCurrentStock(itemId: number): Promise<number> {
+  async getCurrentStock(itemId: number, businessId: number): Promise<number> {
     const result = await db
       .select({
         totalQuantity: sql`COALESCE(SUM(CAST(${stockLedger.quantity} AS numeric)), 0)`,
       })
       .from(stockLedger)
-      .where(eq(stockLedger.item_id, itemId));
+      .where(and(eq(stockLedger.item_id, itemId), eq(stockLedger.business_id, businessId)));
 
     return Number(result[0]?.totalQuantity || 0);
   }
@@ -357,7 +357,8 @@ export class ItemRepository extends BaseRepository<typeof items> {
       const sum = Number(row.sum_qty ?? 0);
       if (row.movement_type === "PURCHASE") v.purchased += sum;
       else if (row.movement_type === "ADJUSTMENT") v.adjusted += sum;
-      else if (row.movement_type === "SALE") v.sold += sum;
+      else if (row.movement_type === "SALE" || row.movement_type === "PURCHASE_RETURN")
+        v.sold += sum;
       else if (row.movement_type === "RETURN") v.returned += sum;
     }
     const priceByItem = new Map<number, string | null>();
@@ -540,11 +541,11 @@ export class ItemRepository extends BaseRepository<typeof items> {
     return result[0];
   }
 
-  async getStockLedger(itemId: number, limit: number = 100) {
+  async getStockLedger(itemId: number, businessId: number, limit: number = 100) {
     return db
       .select()
       .from(stockLedger)
-      .where(eq(stockLedger.item_id, itemId))
+      .where(and(eq(stockLedger.item_id, itemId), eq(stockLedger.business_id, businessId)))
       .orderBy(sql`${stockLedger.created_at} DESC`)
       .limit(limit);
   }

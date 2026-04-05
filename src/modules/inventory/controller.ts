@@ -183,8 +183,8 @@ export class InventoryController {
       validated.quantity,
       getUserId(req),
       validated.reason,
-      getUser(req).role,
-      validated.stockEntryId
+      validated.stockEntryId,
+      getUser(req).role
     );
     return ResponseHelper.created(
       res,
@@ -319,6 +319,7 @@ export class InventoryController {
       categoryId: e.categoryId,
       categoryName: e.categoryName,
       purchaseDate: e.purchaseDate,
+      entrySource: e.entrySource,
       quantity: e.quantity,
       sellingPrice: e.sellingPrice,
       purchasePrice: e.purchasePrice,
