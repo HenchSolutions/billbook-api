@@ -263,8 +263,8 @@ export const creditNotes = pgTable(
     amount: decimal("amount", { precision: 15, scale: 2 }).notNull(),
     reason: text("reason"),
     status: varchar("status", { length: 20 }).default("DRAFT").notNull(),
-    // Reserved for future use: when true, finalize should reverse stock ledger entries.
-    // Currently stored but NOT acted upon — stock reversal is not yet implemented.
+    // When true, finalizing the credit note posts RETURN rows to stock_ledger for the linked
+    // finalized sale invoice (quantity apportioned: creditAmount × lineQty / invoiceTotal per stock line).
     affects_inventory: boolean("affects_inventory").default(false).notNull(),
     is_deleted: boolean("is_deleted").default(false).notNull(),
     deleted_at: timestamp("deleted_at"),

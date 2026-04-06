@@ -113,7 +113,7 @@ export const swaggerPathsCreditNotes = {
     post: {
       summary: "Finalize a credit note",
       description:
-        "Requires OWNER role. Locks the credit note. Re-validates that total credited amount does not exceed invoice total.",
+        "Requires OWNER role. Locks the credit note. Re-validates that total credited amount does not exceed invoice total. If affectsInventory, posts stock RETURN lines for the linked sale invoice.",
       tags: ["Credit Notes"],
       security: [{ BearerAuth: [] }],
       parameters: [
