@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ApiError, ErrorCode } from "../../constants/index.js";
+import { toMoneyString } from "../../utils/money.js";
 import {
   BusinessProfileSchema,
   type UpdateBusinessSettingsInput,
@@ -37,6 +38,8 @@ export type BusinessSettingsResponseDto = {
   financialYearStartMonth: number;
   financialYearStartMonthSource: "business_settings" | "business_profile";
   businessProfileFinancialYearStart: number;
+  /** Default % markup on purchase cost → line selling price when omitted on purchase bills. */
+  defaultSellingPriceMarginPercent: string | null;
 };
 
 export class BusinessService {
@@ -230,6 +233,10 @@ export class BusinessService {
       financialYearStartMonth: fy,
       financialYearStartMonthSource: fySetting != null ? "business_settings" : "business_profile",
       businessProfileFinancialYearStart: business.financial_year_start,
+      defaultSellingPriceMarginPercent:
+        row?.default_selling_price_margin_percent != null
+          ? toMoneyString(row.default_selling_price_margin_percent)
+          : null,
     };
   }
 
@@ -285,6 +292,9 @@ export class BusinessService {
     }
     if (input.defaultDueDays !== undefined) {
       patch.default_due_days = input.defaultDueDays;
+    }
+    if (input.defaultSellingPriceMarginPercent !== undefined) {
+      patch.default_selling_price_margin_percent = input.defaultSellingPriceMarginPercent;
     }
     if (input.financialYearStartMonth !== undefined) {
       patch.financial_year_start_month = input.financialYearStartMonth;

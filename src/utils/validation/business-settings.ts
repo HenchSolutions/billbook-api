@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { positiveMoneyString } from "./common.js";
 
 const prefixField = z.union([z.string().max(20), z.null()]).optional();
 const seqField = z.union([z.number().int().min(1).max(999_999), z.null()]).optional();
@@ -19,6 +20,10 @@ export const UpdateBusinessSettingsSchema = z
     paymentPrefix: prefixField,
     paymentSequenceStart: seqField,
     defaultDueDays: z.union([z.number().int().min(0).max(366), z.null()]).optional(),
+    /** Purchase bills: default % markup on unit cost → line selling price when `sellingPrice` is omitted. Null clears. */
+    defaultSellingPriceMarginPercent: z
+      .union([positiveMoneyString("defaultSellingPriceMarginPercent"), z.null()])
+      .optional(),
     financialYearStartMonth: z.union([z.number().int().min(1).max(12), z.null()]).optional(),
   })
   .strict()

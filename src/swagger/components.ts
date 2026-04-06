@@ -429,6 +429,13 @@ export const swaggerComponents = {
           nullable: true,
           description: "If set, draft invoices without dueDate get invoiceDate + N days",
         },
+        defaultSellingPriceMarginPercent: {
+          type: "string" as const,
+          nullable: true,
+          example: "20.00",
+          description:
+            "Purchase bills: default % markup on line unit cost for list/selling price when a line omits `sellingPrice`. Invoice body `sellingPriceMarginPercent` overrides for that document.",
+        },
         financialYearStartMonth: {
           type: "integer" as const,
           minimum: 1,
@@ -495,6 +502,12 @@ export const swaggerComponents = {
           nullable: true,
         },
         defaultDueDays: { type: "integer" as const, minimum: 0, maximum: 366, nullable: true },
+        defaultSellingPriceMarginPercent: {
+          type: "string" as const,
+          nullable: true,
+          pattern: "^\\d+(\\.\\d{1,2})?$",
+          description: "Non-negative decimal string; null clears the default margin",
+        },
         financialYearStartMonth: {
           type: "integer" as const,
           minimum: 1,
@@ -1741,7 +1754,7 @@ export const swaggerComponents = {
       type: "object" as const,
       required: ["quantity"],
       description:
-        "Same object for sale and purchase. SALE_*: `stockEntryId` required; `unitPrice` optional (defaults from stock entry). PURCHASE_*: do not send `stockEntryId`. `itemName` and `unitPrice` required; optional `itemId` (catalog link for stock batches on finalize), `sellingPrice` (per-unit excl. line GST; sets batch selling price), `hsnCode`/`sacCode`/GST rates.",
+        "Same object for sale and purchase. SALE_*: `stockEntryId` required; `unitPrice` optional (defaults from stock entry). PURCHASE_*: do not send `stockEntryId`. `itemName` and `unitPrice` required; optional `itemId` (catalog link for stock batches on finalize), `sellingPrice` (per-unit excl. line GST; sets batch selling price — if omitted, server fills from invoice `sellingPriceMarginPercent` or GET /business/settings `defaultSellingPriceMarginPercent`), `hsnCode`/`sacCode`/GST rates.",
       properties: {
         stockEntryId: {
           type: "integer" as const,
@@ -1766,7 +1779,7 @@ export const swaggerComponents = {
           type: "string" as const,
           pattern: "^\\d+(\\.\\d{1,2})?$",
           description:
-            "PURCHASE_* only. Optional per-unit selling/list price excl. line GST; persisted on the line and applied to new stock batch selling price on finalize (not derived from unitPrice).",
+            "PURCHASE_* only. Optional per-unit list/selling price excl. line GST. If omitted, derived as unitPrice + (unitPrice × margin%) using invoice margin or business default.",
         },
         sourceInvoiceItemId: {
           type: "integer" as const,
@@ -1847,7 +1860,8 @@ export const swaggerComponents = {
         sellingPriceMarginPercent: {
           type: "string" as const,
           pattern: "^\\d+(\\.\\d{1,2})?$",
-          description: "Optional document-level margin % (e.g. purchase invoices).",
+          description:
+            "PURCHASE_INVOICE / PURCHASE_RETURN: document-level % markup on line unit cost for default list/selling price when a line omits `sellingPrice`. Overrides GET /business/settings `defaultSellingPriceMarginPercent` for this invoice only.",
         },
         sourceInvoiceId: {
           type: "integer" as const,
@@ -1945,7 +1959,8 @@ export const swaggerComponents = {
         sellingPriceMarginPercent: {
           type: "string" as const,
           nullable: true,
-          description: "Document-level margin % when set (e.g. purchase bills).",
+          description:
+            "Purchase documents: effective % markup used for default line selling prices (invoice override or business default).",
         },
         sourceInvoiceId: {
           type: "integer" as const,
@@ -2296,7 +2311,8 @@ export const swaggerComponents = {
         sellingPriceMarginPercent: {
           type: "string" as const,
           pattern: "^\\d+(\\.\\d{1,2})?$",
-          description: "Optional document-level margin % (e.g. purchase invoices).",
+          description:
+            "Purchase documents: overrides business default margin when replacing line items; same semantics as create.",
         },
         sourceInvoiceId: {
           type: "integer" as const,

@@ -46,6 +46,7 @@ import {
 import { checkLowStockAlert } from "../alerts/service.js";
 import { auditService } from "../audit/service.js";
 import { businessRepository } from "../business/repository.js";
+import { findBusinessSettings } from "../business/settings.repository.js";
 import { stockEntryRepository } from "../inventory/stock-entry.repository.js";
 import { partyLedgerService } from "../parties/ledger.service.js";
 import { partyConsigneeRepository } from "../parties/party-consignee.repository.js";
@@ -234,8 +235,22 @@ export class InvoiceService {
       await assertPurchaseLineCatalogItems(businessId, invoiceItemsInput as InvoiceLineItemInput[]);
     }
 
+    const defaultSellingMarginFromSettings =
+      settings?.default_selling_price_margin_percent != null
+        ? toMoneyString(settings.default_selling_price_margin_percent)
+        : null;
+    const effectivePurchaseMargin = isPurchaseDocumentInvoiceType(invoiceType)
+      ? (sellingPriceMarginPercent ?? defaultSellingMarginFromSettings ?? null)
+      : null;
+
     const persistedLines = isPurchaseDocumentInvoiceType(invoiceType)
-      ? buildPurchaseLineItemsFromInput(businessId, business, party, invoiceItemsInput)
+      ? buildPurchaseLineItemsFromInput(
+          businessId,
+          business,
+          party,
+          invoiceItemsInput,
+          effectivePurchaseMargin
+        )
       : (await buildLineItemsFromStockInput(businessId, business, party, invoiceItemsInput)).map(
           saleLineToPersisted
         );
@@ -312,7 +327,9 @@ export class InvoiceService {
           total_tax: totalTax,
           total_amount: totalAmount,
           paid_amount: "0",
-          selling_price_margin_percent: sellingPriceMarginPercent ?? null,
+          selling_price_margin_percent: isPurchaseDocumentInvoiceType(invoiceType)
+            ? effectivePurchaseMargin
+            : (sellingPriceMarginPercent ?? null),
           source_invoice_id: sourceInvoiceId ?? null,
           notes: notes || null,
           created_by: createdBy,
@@ -595,12 +612,33 @@ export class InvoiceService {
       }
 
       const lineInvoiceType = (updates.invoiceType ?? invoice.invoice_type) as InvoiceType;
+      const settingsRow = await findBusinessSettings(businessId);
+      const defaultSellingMarginFromSettings =
+        settingsRow?.default_selling_price_margin_percent != null
+          ? toMoneyString(settingsRow.default_selling_price_margin_percent)
+          : null;
+      const effectivePurchaseMarginForLines = isPurchaseDocumentInvoiceType(lineInvoiceType)
+        ? ((updates.sellingPriceMarginPercent !== undefined
+            ? updates.sellingPriceMarginPercent
+            : invoice.selling_price_margin_percent != null
+              ? toMoneyString(invoice.selling_price_margin_percent)
+              : null) ??
+          defaultSellingMarginFromSettings ??
+          null)
+        : null;
+
       const parsedItems = parseInvoiceLineItemsForType(lineInvoiceType, updates.items);
       if (isPurchaseDocumentInvoiceType(lineInvoiceType)) {
         await assertPurchaseLineCatalogItems(businessId, parsedItems as InvoiceLineItemInput[]);
       }
       const persistedLines = isPurchaseDocumentInvoiceType(lineInvoiceType)
-        ? buildPurchaseLineItemsFromInput(businessId, business, party, parsedItems)
+        ? buildPurchaseLineItemsFromInput(
+            businessId,
+            business,
+            party,
+            parsedItems,
+            effectivePurchaseMarginForLines
+          )
         : (await buildLineItemsFromStockInput(businessId, business, party, parsedItems)).map(
             saleLineToPersisted
           );
@@ -705,7 +743,9 @@ export class InvoiceService {
       if (updates.notes !== undefined) {
         updatePayload.notes = updates.notes;
       }
-      if (updates.sellingPriceMarginPercent !== undefined) {
+      if (isPurchaseDocumentInvoiceType(lineInvoiceType)) {
+        updatePayload.selling_price_margin_percent = effectivePurchaseMarginForLines;
+      } else if (updates.sellingPriceMarginPercent !== undefined) {
         updatePayload.selling_price_margin_percent = updates.sellingPriceMarginPercent;
       }
       if (updates.sourceInvoiceId !== undefined) {

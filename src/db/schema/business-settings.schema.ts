@@ -1,5 +1,5 @@
 import { relations } from "drizzle-orm";
-import { index, integer, pgTable, timestamp, varchar } from "drizzle-orm/pg-core";
+import { decimal, index, integer, pgTable, timestamp, varchar } from "drizzle-orm/pg-core";
 import { businesses } from "./business.schema.js";
 
 export const businessSettings = pgTable(
@@ -23,6 +23,14 @@ export const businessSettings = pgTable(
     payment_prefix: varchar("payment_prefix", { length: 20 }),
     payment_sequence_start: integer("payment_sequence_start"),
     financial_year_start_month: integer("financial_year_start_month"),
+    /**
+     * Default margin % on purchase cost for per-line list/selling price when `sellingPrice` is omitted.
+     * Invoice-level `sellingPriceMarginPercent` overrides for that document.
+     */
+    default_selling_price_margin_percent: decimal("default_selling_price_margin_percent", {
+      precision: 15,
+      scale: 2,
+    }),
     created_at: timestamp("created_at").defaultNow().notNull(),
     updated_at: timestamp("updated_at").defaultNow().notNull(),
   },
