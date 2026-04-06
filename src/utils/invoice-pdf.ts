@@ -93,7 +93,10 @@ interface InvoicePdfData {
   /** Dynamic role title for counterparty card (e.g. Customer/Vendor based on invoice type). */
   partyCardTitle?: string;
   business: InvoicePdfBusiness;
+  /** Counterparty primary profile (billing/default address). */
   party: InvoicePdfParty;
+  /** Optional delivery/consignee snapshot captured on invoice. */
+  shippingParty?: InvoicePdfParty | null;
   items: InvoicePdfItem[];
   subTotal: string;
   discountAmount: string | null;
@@ -182,6 +185,29 @@ function formatAddress(
 ): string {
   const parts = [address, city, state, postalCode].filter(Boolean);
   return parts.length ? parts.join(", ") : "-";
+}
+
+function parseOriginalBillParts(
+  originalBillNumber?: string | null,
+  originalBillDate?: Date | null
+): { number: string; date: Date | null } {
+  const rawNo = originalBillNumber?.trim() ?? "";
+  if (!rawNo) {
+    return { number: "-", date: originalBillDate ?? null };
+  }
+
+  // Backward-compatible fallback for previously concatenated values like: "7989 · 7 Apr 2026"
+  if (!originalBillDate && rawNo.includes("·")) {
+    const [noPart, datePart] = rawNo.split(/\s*·\s*/, 2);
+    const parsed = datePart ? new Date(datePart) : null;
+    const validParsed = parsed && !Number.isNaN(parsed.getTime()) ? parsed : null;
+    return {
+      number: noPart?.trim() || "-",
+      date: validParsed,
+    };
+  }
+
+  return { number: rawNo, date: originalBillDate ?? null };
 }
 
 function estimateRowUnits(item: InvoicePdfItem): number {
@@ -388,6 +414,11 @@ export async function renderInvoicePdf(data: InvoicePdfData): Promise<Uint8Array
       marginBottom: 2,
     },
     twoCol: {
+      flexDirection: "row",
+      gap: 12,
+      marginBottom: 12,
+    },
+    threeCol: {
       flexDirection: "row",
       gap: 12,
       marginBottom: 12,
@@ -727,35 +758,74 @@ export async function renderInvoicePdf(data: InvoicePdfData): Promise<Uint8Array
     data.invoiceType === "PURCHASE_INVOICE" || data.invoiceType === "PURCHASE_RETURN";
 
   const MetaCard = () =>
-    h(
-      View,
-      { style: styles.metaCard },
-      isPurchaseDoc
-        ? h(Text, { style: styles.metaLine }, `Purchase Bill Date: ${formatDate(data.invoiceDate)}`)
-        : h(Text, { style: styles.metaLine }, `Invoice Date: ${formatDate(data.invoiceDate)}`),
-      isPurchaseDoc && (data.originalBillNumber?.trim() || data.originalBillDate)
-        ? h(
+    (() => {
+      if (isPurchaseDoc) {
+        const original = parseOriginalBillParts(data.originalBillNumber, data.originalBillDate);
+        return h(
+          View,
+          { style: styles.metaCard },
+          h(
             Text,
             { style: styles.metaLine },
-            `Original Bill: ${data.originalBillNumber?.trim() || "—"}${
-              data.originalBillDate ? ` · ${formatDate(data.originalBillDate)}` : ""
-            }`
-          )
-        : null,
-      isPurchaseDoc && data.paymentTermsDays != null
-        ? h(
-            Text,
-            { style: styles.metaLine },
-            `Payment Terms: ${data.paymentTermsDays} day${data.paymentTermsDays === 1 ? "" : "s"}`
-          )
-        : null,
-      h(Text, { style: styles.metaLine }, `Due Date: ${formatDate(data.dueDate)}`)
-    );
+            `Purchase Bill Date: ${formatDate(data.invoiceDate)}`
+          ),
+          h(Text, { style: styles.metaLine }, `Original Bill No.: ${original.number}`),
+          h(Text, { style: styles.metaLine }, `Original Bill Date: ${formatDate(original.date)}`),
+          h(Text, { style: styles.metaLine }, `Due Date: ${formatDate(data.dueDate)}`)
+        );
+      }
+      return h(
+        View,
+        { style: styles.metaCard },
+        h(Text, { style: styles.metaLine }, `Invoice Date: ${formatDate(data.invoiceDate)}`),
+        h(Text, { style: styles.metaLine }, `Due Date: ${formatDate(data.dueDate)}`)
+      );
+    })();
 
-  const BillCards = () =>
-    h(
+  const BillCards = () => {
+    if (isPurchaseDoc) {
+      return h(
+        View,
+        { style: styles.twoCol },
+        h(
+          View,
+          { style: styles.card },
+          h(Text, { style: styles.cardTitle }, "Bill From"),
+          h(Text, { style: styles.cardName }, data.party.name),
+          h(Text, { style: styles.muted }, `GSTIN: ${data.party.gstin ?? "-"}`),
+          partyContact ? h(Text, { style: styles.muted }, partyContact) : null,
+          h(
+            Text,
+            { style: styles.muted },
+            formatAddress(
+              data.party.address,
+              data.party.city,
+              data.party.state,
+              data.party.postalCode
+            )
+          )
+        ),
+        h(
+          View,
+          { style: styles.card },
+          h(Text, { style: styles.cardTitle }, "Bill To"),
+          h(Text, { style: styles.cardName }, data.business.name),
+          h(Text, { style: styles.muted }, `GSTIN: ${data.business.gstin ?? "-"}`),
+          businessContact ? h(Text, { style: styles.muted }, businessContact) : null,
+          h(Text, { style: styles.muted }, buildFormattedAddress(data.business) || "-")
+        )
+      );
+    }
+
+    const shipping = data.shippingParty ?? null;
+    const shippingDisplay = shipping ?? data.party;
+    const shippingContact = [shippingDisplay.phone, shippingDisplay.email]
+      .filter(Boolean)
+      .join(" • ");
+
+    return h(
       View,
-      { style: styles.twoCol },
+      { style: styles.threeCol },
       h(
         View,
         { style: styles.card },
@@ -768,7 +838,7 @@ export async function renderInvoicePdf(data: InvoicePdfData): Promise<Uint8Array
       h(
         View,
         { style: styles.card },
-        h(Text, { style: styles.cardTitle }, data.partyCardTitle ?? "Bill To"),
+        h(Text, { style: styles.cardTitle }, "Billing Address"),
         h(Text, { style: styles.cardName }, data.party.name),
         h(Text, { style: styles.muted }, `GSTIN: ${data.party.gstin ?? "-"}`),
         partyContact ? h(Text, { style: styles.muted }, partyContact) : null,
@@ -782,8 +852,28 @@ export async function renderInvoicePdf(data: InvoicePdfData): Promise<Uint8Array
             data.party.postalCode
           )
         )
+      ),
+      h(
+        View,
+        { style: styles.card },
+        h(Text, { style: styles.cardTitle }, "Shipping Address"),
+        h(Text, { style: styles.cardName }, shippingDisplay.name || "-"),
+        h(Text, { style: styles.muted }, `GSTIN: ${shippingDisplay.gstin ?? "-"}`),
+        shippingContact ? h(Text, { style: styles.muted }, shippingContact) : null,
+        !shipping ? h(Text, { style: styles.muted }, "Same as billing address") : null,
+        h(
+          Text,
+          { style: styles.muted },
+          formatAddress(
+            shippingDisplay.address,
+            shippingDisplay.city,
+            shippingDisplay.state,
+            shippingDisplay.postalCode
+          )
+        )
       )
     );
+  };
 
   const TaxBreakdown = () =>
     data.taxSummary
