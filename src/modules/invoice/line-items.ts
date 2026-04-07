@@ -7,7 +7,13 @@ import type {
   IPersistedInvoiceLineDraft,
   IInvoiceLineItem,
 } from "../../interfaces/index.js";
-import { moneyMultiply, moneyPercent, moneySubtract, toMoneyString } from "../../utils/money.js";
+import {
+  moneyAdd,
+  moneyMultiply,
+  moneyPercent,
+  moneySubtract,
+  toMoneyString,
+} from "../../utils/money.js";
 import type { InvoiceLineItemInput } from "../../utils/validation/invoice.js";
 import { calculateInvoiceLineTax, type ItemTaxSource } from "./tax.js";
 
@@ -194,15 +200,22 @@ function taxSourceForVendorPurchaseLine(line: ICreateInvoiceItem): ItemTaxSource
   };
 }
 
+/** List/selling price = unit cost + (unit cost × margin%). */
+function sellingPriceFromMarginPercent(unitPrice: string, marginPercent: string): string {
+  return moneyAdd(unitPrice, moneyPercent(unitPrice, toMoneyString(marginPercent)));
+}
+
 /**
  * PURCHASE_INVOICE / PURCHASE_RETURN lines: vendor bill + optional catalog link (`itemId`) and `sellingPrice`.
  * On PURCHASE_INVOICE finalize, lines with `itemId` create stock batches (see invoice service).
+ * When `sellingPrice` is omitted, `documentSellingMarginPercent` fills it (business default or invoice-level %).
  */
 export function buildPurchaseLineItemsFromInput(
   _businessId: number,
   business: { state: string | null },
   party: { state: string | null },
-  lines: ICreateInvoiceItem[]
+  lines: ICreateInvoiceItem[],
+  documentSellingMarginPercent: string | null = null
 ): IPersistedInvoiceLineDraft[] {
   void _businessId;
   const result: IPersistedInvoiceLineDraft[] = [];
@@ -238,10 +251,13 @@ export function buildPurchaseLineItemsFromInput(
     const lineSac = line.sacCode?.trim() || null;
 
     const catalogItemId = line.itemId ?? null;
-    const lineSelling =
+    let lineSelling =
       line.sellingPrice != null && String(line.sellingPrice).trim() !== ""
         ? toMoneyString(line.sellingPrice)
         : null;
+    if (lineSelling == null && documentSellingMarginPercent != null) {
+      lineSelling = sellingPriceFromMarginPercent(lineUnitPrice, documentSellingMarginPercent);
+    }
 
     result.push({
       itemId: catalogItemId,

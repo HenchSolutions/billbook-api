@@ -1,0 +1,1 @@
+ALTER TABLE "business_settings" ADD COLUMN "default_selling_price_margin_percent" numeric(15, 2);

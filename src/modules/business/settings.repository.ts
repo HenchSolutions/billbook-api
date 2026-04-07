@@ -34,6 +34,7 @@ export type BusinessSettingsRow = typeof businessSettings.$inferSelect;
 
 export type BusinessSettingsPatch = Partial<{
   default_due_days: number | null;
+  default_selling_price_margin_percent: string | null;
   invoice_prefix: string | null;
   invoice_sequence_start: number | null;
   sale_return_prefix: string | null;
@@ -74,6 +75,7 @@ export async function upsertBusinessSettingsPatch(
     await db.insert(businessSettings).values({
       business_id: businessId,
       default_due_days: patch.default_due_days ?? null,
+      default_selling_price_margin_percent: patch.default_selling_price_margin_percent ?? null,
       invoice_prefix: patch.invoice_prefix ?? null,
       invoice_sequence_start: patch.invoice_sequence_start ?? null,
       sale_return_prefix: patch.sale_return_prefix ?? null,
