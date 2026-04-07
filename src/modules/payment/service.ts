@@ -14,6 +14,7 @@ import { getClientIpFromContext } from "../../utils/request-context.js";
 import { getSignedUrl, uploadFile } from "../../utils/storage.js";
 import { auditService } from "../audit/service.js";
 import { businessRepository } from "../business/repository.js";
+import { recordBusinessTransactionForExpensePayment } from "../business-transactions/recorder.js";
 import { partyLedgerService } from "../parties/ledger.service.js";
 import { partyRepository } from "../parties/repository.js";
 import { getNextOutboundPaymentNumber } from "./repository.js";
@@ -182,6 +183,22 @@ export class OutboundPaymentService {
           },
           tx
         );
+      } else if (input.category === "EXPENSE") {
+        const payeeForRegister = p.payee_name?.trim();
+        if (!payeeForRegister) {
+          throw new ApiError(500, "Expense payee not persisted");
+        }
+        await recordBusinessTransactionForExpensePayment(tx, {
+          businessId,
+          paymentId: p.id,
+          amount: input.amount,
+          paymentMethod: input.paymentMethod,
+          referenceNumber: input.referenceNumber,
+          notes: input.notes,
+          payeeName: payeeForRegister,
+          expenseCategory: input.expenseCategory,
+          createdAt: p.created_at,
+        });
       }
 
       if (saleReturnInvoicePaidAmountAfter != null && invoiceId != null) {

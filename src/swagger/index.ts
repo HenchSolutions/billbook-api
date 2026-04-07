@@ -14,7 +14,7 @@ const swaggerDefinition = {
       "- **Auth:** OTP-based signup/login; JWT + refresh tokens; RBAC (OWNER / STAFF / ADMIN).",
       "- **Invoicing:** Draft → Final lifecycle; idempotent finalization (requires `Idempotency-Key`); party ledger; **receipts** (money-in + invoice tagging); **outbound payments** (refunds, party payouts, expenses); credit notes.",
       "- **Items & stock:** Items (STOCK/SERVICE), units, categories; append-only stock ledger; OWNER-only adjustments with audit.",
-      "- **Tax & reports:** GST summary, itemized tax report, export; **reports:** receipt/invoice/payout registers, debt register, dashboard (max 12-month range where applicable).",
+      "- **Tax & reports:** GST summary, itemized tax report, export; **reports:** receipt/invoice/payout registers, unified transaction register (`business_transactions`), debt register, dashboard (max 12-month range where applicable).",
       "- **Alerts:** Low-stock and similar; list with optional `?unreadOnly=true`; PATCH to mark read.",
       "",
       "**Security:** All protected routes require `Authorization: Bearer <accessToken>`. Rate limits: 100 req/15min (global), 50 req/15min (auth OTP).",

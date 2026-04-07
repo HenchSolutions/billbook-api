@@ -1,1 +1,0 @@
-ALTER TABLE "stock_entries" ADD COLUMN "entry_source" varchar(30) DEFAULT 'ADD_STOCK' NOT NULL;

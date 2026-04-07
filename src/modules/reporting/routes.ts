@@ -49,6 +49,12 @@ router.get(
   asyncHandler((req, res) => reportingController.getPayoutRegister(req, res))
 );
 
+/** GET /reports/transaction-register?startDate&endDate&limit — unified `business_transactions` */
+router.get(
+  "/transaction-register",
+  asyncHandler((req, res) => reportingController.getTransactionRegister(req, res))
+);
+
 /** GET /reports/dashboard?startDate&endDate — period KPIs + debt snapshot */
 router.get(
   "/dashboard",
