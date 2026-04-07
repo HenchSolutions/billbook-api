@@ -413,6 +413,26 @@ export async function renderInvoicePdf(data: InvoicePdfData): Promise<Uint8Array
       color: "#374151",
       marginBottom: 2,
     },
+    metaRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      gap: 12,
+    },
+    metaCol: {
+      flexGrow: 1,
+      flexBasis: 0,
+    },
+    metaColRight: {
+      flexGrow: 1,
+      flexBasis: 0,
+      alignItems: "flex-end",
+    },
+    metaLineRight: {
+      fontSize: 9,
+      color: "#374151",
+      marginBottom: 2,
+      textAlign: "right" as const,
+    },
     twoCol: {
       flexDirection: "row",
       gap: 12,
@@ -765,21 +785,32 @@ export async function renderInvoicePdf(data: InvoicePdfData): Promise<Uint8Array
           View,
           { style: styles.metaCard },
           h(
-            Text,
-            { style: styles.metaLine },
-            `Purchase Bill Date: ${formatDate(data.invoiceDate)}`
-          ),
-          h(Text, { style: styles.metaLine }, `Original Bill No.: ${original.number}`),
-          h(Text, { style: styles.metaLine }, `Original Bill Date: ${formatDate(original.date)}`),
-          h(Text, { style: styles.metaLine }, `Due Date: ${formatDate(data.dueDate)}`)
+            View,
+            { style: styles.metaRow },
+            h(
+              View,
+              { style: styles.metaCol },
+              h(
+                Text,
+                { style: styles.metaLine },
+                `Purchase Bill Date: ${formatDate(data.invoiceDate)}`
+              ),
+              h(Text, { style: styles.metaLine }, `Due Date: ${formatDate(data.dueDate)}`)
+            ),
+            h(
+              View,
+              { style: styles.metaColRight },
+              h(Text, { style: styles.metaLineRight }, `Original Bill No.: ${original.number}`),
+              h(
+                Text,
+                { style: styles.metaLineRight },
+                `Original Bill Date: ${formatDate(original.date)}`
+              )
+            )
+          )
         );
       }
-      return h(
-        View,
-        { style: styles.metaCard },
-        h(Text, { style: styles.metaLine }, `Invoice Date: ${formatDate(data.invoiceDate)}`),
-        h(Text, { style: styles.metaLine }, `Due Date: ${formatDate(data.dueDate)}`)
-      );
+      return null;
     })();
 
   const BillCards = () => {
@@ -825,50 +856,67 @@ export async function renderInvoicePdf(data: InvoicePdfData): Promise<Uint8Array
 
     return h(
       View,
-      { style: styles.threeCol },
+      null,
       h(
         View,
-        { style: styles.card },
-        h(Text, { style: styles.cardTitle }, "Bill From"),
-        h(Text, { style: styles.cardName }, data.business.name),
-        h(Text, { style: styles.muted }, `GSTIN: ${data.business.gstin ?? "-"}`),
-        businessContact ? h(Text, { style: styles.muted }, businessContact) : null,
-        h(Text, { style: styles.muted }, buildFormattedAddress(data.business) || "-")
-      ),
-      h(
-        View,
-        { style: styles.card },
-        h(Text, { style: styles.cardTitle }, "Billing Address"),
-        h(Text, { style: styles.cardName }, data.party.name),
-        h(Text, { style: styles.muted }, `GSTIN: ${data.party.gstin ?? "-"}`),
-        partyContact ? h(Text, { style: styles.muted }, partyContact) : null,
+        { style: styles.metaCard },
         h(
-          Text,
-          { style: styles.muted },
-          formatAddress(
-            data.party.address,
-            data.party.city,
-            data.party.state,
-            data.party.postalCode
+          View,
+          { style: styles.metaRow },
+          h(
+            View,
+            { style: styles.metaCol },
+            h(Text, { style: styles.metaLine }, `Invoice Date: ${formatDate(data.invoiceDate)}`),
+            h(Text, { style: styles.metaLine }, `Due Date: ${formatDate(data.dueDate)}`)
+          ),
+          h(
+            View,
+            { style: styles.metaCol },
+            h(Text, { style: styles.cardTitle }, "Bill To"),
+            h(Text, { style: styles.cardName }, data.party.name),
+            h(Text, { style: styles.muted }, `GSTIN: ${data.party.gstin ?? "-"}`),
+            partyContact ? h(Text, { style: styles.muted }, partyContact) : null,
+            h(
+              Text,
+              { style: styles.muted },
+              formatAddress(
+                data.party.address,
+                data.party.city,
+                data.party.state,
+                data.party.postalCode
+              )
+            )
           )
         )
       ),
       h(
         View,
-        { style: styles.card },
-        h(Text, { style: styles.cardTitle }, "Shipping Address"),
-        h(Text, { style: styles.cardName }, shippingDisplay.name || "-"),
-        h(Text, { style: styles.muted }, `GSTIN: ${shippingDisplay.gstin ?? "-"}`),
-        shippingContact ? h(Text, { style: styles.muted }, shippingContact) : null,
-        !shipping ? h(Text, { style: styles.muted }, "Same as billing address") : null,
+        { style: styles.twoCol },
         h(
-          Text,
-          { style: styles.muted },
-          formatAddress(
-            shippingDisplay.address,
-            shippingDisplay.city,
-            shippingDisplay.state,
-            shippingDisplay.postalCode
+          View,
+          { style: styles.card },
+          h(Text, { style: styles.cardTitle }, "Bill From"),
+          h(Text, { style: styles.cardName }, data.business.name),
+          h(Text, { style: styles.muted }, `GSTIN: ${data.business.gstin ?? "-"}`),
+          businessContact ? h(Text, { style: styles.muted }, businessContact) : null,
+          h(Text, { style: styles.muted }, buildFormattedAddress(data.business) || "-")
+        ),
+        h(
+          View,
+          { style: styles.card },
+          h(Text, { style: styles.cardTitle }, "Shipping Address"),
+          h(Text, { style: styles.cardName }, shippingDisplay.name || "-"),
+          h(Text, { style: styles.muted }, `GSTIN: ${shippingDisplay.gstin ?? "-"}`),
+          shippingContact ? h(Text, { style: styles.muted }, shippingContact) : null,
+          h(
+            Text,
+            { style: styles.muted },
+            formatAddress(
+              shippingDisplay.address,
+              shippingDisplay.city,
+              shippingDisplay.state,
+              shippingDisplay.postalCode
+            )
           )
         )
       )
