@@ -28,7 +28,7 @@ export const ItemSchema = z.object({
   minStockThreshold: z
     .string()
     .regex(/^\d+(\.\d{1,2})?$/, "Must be a non-negative decimal string")
-    .refine((v) => parseFloat(v) >= 0, { message: "Min stock threshold must be >= 0" })
+    .refine((v) => parseFloat(v) >= 0, { message: "Minimum stock must be >= 0" })
     .optional()
     .nullable(),
   isActive: z.boolean().optional(),

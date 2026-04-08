@@ -785,7 +785,7 @@ export const swaggerComponents = {
           nullable: true,
           pattern: "^\\d+(\\.\\d{1,2})?$",
           description:
-            "Minimum quantity before a LOW_STOCK alert is created. Null = no alert. STOCK items only.",
+            "Minimum stock level: when on-hand quantity falls below this, a LOW_STOCK alert is created. Null = no alert. STOCK items only.",
         },
         isActive: {
           type: "boolean" as const,
@@ -828,7 +828,7 @@ export const swaggerComponents = {
         minStockThreshold: {
           type: "string" as const,
           nullable: true,
-          description: "Minimum quantity before a low-stock alert is created.",
+          description: "Minimum stock level before a low-stock alert is created.",
         },
         isActive: {
           type: "boolean" as const,
@@ -842,7 +842,7 @@ export const swaggerComponents = {
     Alert: {
       type: "object" as const,
       description:
-        "Business-wise alert (e.g. low stock). One unread LOW_STOCK per item when stock drops below threshold.",
+        "Business-wise alert (e.g. low stock). One unread LOW_STOCK per item when stock drops below minimum stock.",
       properties: {
         id: { type: "integer" as const },
         businessId: { type: "integer" as const },
