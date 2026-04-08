@@ -5,7 +5,7 @@ export const swaggerPathsAlerts = {
     get: {
       summary: "List alerts for the business",
       description:
-        "Returns alerts (e.g. LOW_STOCK when item quantity drops below minStockThreshold). Optional ?unreadOnly=true to filter unread only.",
+        "Returns alerts (e.g. LOW_STOCK when quantity drops below minimum stock / minStockThreshold). Optional ?unreadOnly=true to filter unread only.",
       tags: ["Alerts"],
       security: [{ BearerAuth: [] }],
       parameters: [

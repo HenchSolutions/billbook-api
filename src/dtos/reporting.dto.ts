@@ -185,3 +185,29 @@ export interface DashboardResponseDto {
   /** Point-in-time from party ledger: sum of absolute negative balances (what we owe). */
   payables: { totalPayable: string; creditorCount: number };
 }
+
+export interface TransactionRegisterRowDto {
+  id: number;
+  kind: string;
+  amount: string;
+  partyId: number | null;
+  partyName: string | null;
+  referenceType: string | null;
+  referenceId: number | null;
+  invoiceType: string | null;
+  invoiceNumber: string | null;
+  paymentCategory: string | null;
+  paymentMethod: string | null;
+  referenceNumber: string | null;
+  notes: string | null;
+  payeeName: string | null;
+  expenseCategory: string | null;
+  partyLedgerEntryId: number | null;
+  createdAt: Date;
+}
+
+export interface TransactionRegisterResponseDto {
+  period: { startDate: string; endDate: string };
+  limit: number;
+  transactions: TransactionRegisterRowDto[];
+}

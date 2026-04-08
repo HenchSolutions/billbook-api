@@ -148,7 +148,7 @@ export interface StockValueSummaryDto {
   totalPurchasedValue: string;
 }
 
-/** Low Stock summary: items below min threshold. */
+/** Low Stock summary: items below minimum stock level. */
 export interface LowStockSummaryDto {
   totalItems: number;
   totalQuantity: string;

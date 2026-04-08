@@ -27,6 +27,7 @@ import {
   moneySubtract,
   toMoneyString,
 } from "../../utils/money.js";
+import { recordBusinessTransactionForLedgerEntry } from "../business-transactions/recorder.js";
 
 export type PartyLedgerEntryType = "OPENING_BALANCE" | "INVOICE" | "PAYMENT" | "CREDIT_NOTE";
 
@@ -204,7 +205,22 @@ export class PartyLedgerService {
       })
       .returning();
 
-    return inserted[0];
+    const row = inserted[0];
+    const createdAt = row.created_at ?? args.createdAt ?? new Date();
+
+    await recordBusinessTransactionForLedgerEntry(tx, {
+      partyLedgerEntryId: row.id,
+      businessId: args.businessId,
+      partyId: args.partyId,
+      entryType: args.entryType,
+      referenceType: args.referenceType ?? null,
+      referenceId: args.referenceId ?? null,
+      debitAmount: debit,
+      creditAmount: credit,
+      createdAt,
+    });
+
+    return row;
   }
 
   /**

@@ -17,6 +17,7 @@ import {
   invoices,
   invoiceItems,
   items,
+  parties,
   stockLedger,
 } from "../../db/schema/index.js";
 import { ICreateInvoiceItem, IInvoiceListFilters } from "../../interfaces/index.js";
@@ -31,6 +32,8 @@ import {
   moneySum,
   moneyNegate,
   moneyCompare,
+  moneyIsNegative,
+  moneyIsPositive,
   toMoneyString,
 } from "../../utils/money.js";
 import {
@@ -1261,6 +1264,23 @@ export class InvoiceService {
           }
         }
 
+        // Reduce supplier payable (same convention as other purchase-side docs).
+        await tx.execute(
+          sql`SELECT ${parties.id} FROM ${parties} WHERE ${parties.id} = ${invoice.party_id} AND ${parties.business_id} = ${businessId} FOR UPDATE`
+        );
+        await partyLedgerService.appendEntry(
+          {
+            businessId,
+            partyId: invoice.party_id,
+            entryType: "INVOICE",
+            referenceType: "INVOICE",
+            referenceId: invoiceId,
+            debitAmount: toMoneyString(invoice.total_amount),
+            createdAt: new Date(),
+          },
+          tx
+        );
+
         await tx
           .update(invoices)
           .set({
@@ -1324,7 +1344,7 @@ export class InvoiceService {
           : String(invoice.invoice_date).slice(0, 10);
       const createdIp = getClientIpFromContext() ?? undefined;
 
-      await invoiceRepository.transaction(async (tx) => {
+      const purchaseFinalize = await invoiceRepository.transaction(async (tx) => {
         const rows: InvoiceItemRow[] = await tx
           .select()
           .from(invoiceItems)
@@ -1394,6 +1414,37 @@ export class InvoiceService {
             .where(eq(invoiceItems.id, row.id));
         }
 
+        await tx.execute(
+          sql`SELECT ${parties.id} FROM ${parties} WHERE ${parties.id} = ${invoice.party_id} AND ${parties.business_id} = ${businessId} FOR UPDATE`
+        );
+        const prevPartyBalance = await partyLedgerService.getCurrentBalance(
+          businessId,
+          invoice.party_id,
+          tx
+        );
+        const advanceAvailable = moneyIsPositive(prevPartyBalance) ? prevPartyBalance : "0.00";
+        const existingPaid = toMoneyString(invoice.paid_amount);
+        const amountDue = moneySubtract(toMoneyString(invoice.total_amount), existingPaid);
+        let appliedFromAdvance = "0.00";
+        if (moneyCompare(amountDue, "0") > 0 && moneyCompare(advanceAvailable, "0") > 0) {
+          appliedFromAdvance =
+            moneyCompare(amountDue, advanceAvailable) <= 0 ? amountDue : advanceAvailable;
+        }
+
+        await partyLedgerService.appendEntry(
+          {
+            businessId,
+            partyId: invoice.party_id,
+            entryType: "INVOICE",
+            referenceType: "INVOICE",
+            referenceId: invoiceId,
+            creditAmount: toMoneyString(invoice.total_amount),
+            createdAt: new Date(),
+          },
+          tx
+        );
+
+        const newPaidAmount = moneyAdd(existingPaid, appliedFromAdvance);
         await tx
           .update(invoices)
           .set({
@@ -1401,8 +1452,12 @@ export class InvoiceService {
             finalized_at: new Date(),
             updated_at: new Date(),
             updated_ip: createdIp,
+            paid_amount: newPaidAmount,
+            ...(moneyCompare(appliedFromAdvance, "0") > 0 ? { storage_path: null } : {}),
           })
           .where(eq(invoices.id, invoiceId));
+
+        return { appliedFromAdvance };
       });
 
       const finalized = await invoiceRepository.getInvoiceWithItems(invoiceId);
@@ -1418,6 +1473,7 @@ export class InvoiceService {
           invoiceNumber: invoice.invoice_number,
           invoiceType: invoice.invoice_type,
           totalAmount: invoice.total_amount,
+          paidFromAdvanceAmount: purchaseFinalize.appliedFromAdvance,
         },
         actorRole
       );
@@ -1515,19 +1571,27 @@ export class InvoiceService {
         }
       }
 
-      // Finalize invoice
-      const result = await tx
-        .update(invoices)
-        .set({
-          status: "FINAL",
-          finalized_at: new Date(),
-          updated_at: new Date(),
-          updated_ip: getClientIpFromContext() ?? undefined,
-        })
-        .where(eq(invoices.id, invoiceId))
-        .returning();
+      // Serialize with other party ledger writers; read balance before invoice debit.
+      await tx.execute(
+        sql`SELECT ${parties.id} FROM ${parties} WHERE ${parties.id} = ${invoice.party_id} AND ${parties.business_id} = ${businessId} FOR UPDATE`
+      );
+      const prevPartyBalance = await partyLedgerService.getCurrentBalance(
+        businessId,
+        invoice.party_id,
+        tx
+      );
+      const advanceAvailable = moneyIsNegative(prevPartyBalance)
+        ? moneyNegate(prevPartyBalance)
+        : "0.00";
+      const existingPaid = toMoneyString(invoice.paid_amount);
+      const amountDue = moneySubtract(toMoneyString(invoice.total_amount), existingPaid);
+      let appliedFromAdvance = "0.00";
+      if (moneyCompare(amountDue, "0") > 0 && moneyCompare(advanceAvailable, "0") > 0) {
+        appliedFromAdvance =
+          moneyCompare(amountDue, advanceAvailable) <= 0 ? amountDue : advanceAvailable;
+      }
 
-      // Ledger write (append-only): FINAL invoice => DEBIT
+      // Ledger write (append-only): FINAL sale invoice => DEBIT (consumes party advance in running balance)
       await partyLedgerService.appendEntry(
         {
           businessId,
@@ -1540,6 +1604,20 @@ export class InvoiceService {
         },
         tx
       );
+
+      const newPaidAmount = moneyAdd(existingPaid, appliedFromAdvance);
+      const result = await tx
+        .update(invoices)
+        .set({
+          status: "FINAL",
+          finalized_at: new Date(),
+          updated_at: new Date(),
+          updated_ip: getClientIpFromContext() ?? undefined,
+          paid_amount: newPaidAmount,
+          ...(moneyCompare(appliedFromAdvance, "0") > 0 ? { storage_path: null } : {}),
+        })
+        .where(eq(invoices.id, invoiceId))
+        .returning();
 
       const stockItemIds: number[] = [];
       for (const row of invoiceItemRows) {
@@ -1566,7 +1644,7 @@ export class InvoiceService {
         stockItemIds.push(row.item_id);
       }
 
-      return { invoice: result[0], stockItemIds };
+      return { invoice: result[0], stockItemIds, appliedFromAdvance };
     });
 
     const finalized = txResult.invoice;
@@ -1583,6 +1661,7 @@ export class InvoiceService {
       {
         invoiceNumber: invoice.invoice_number,
         totalAmount: invoice.total_amount,
+        paidFromAdvanceAmount: txResult.appliedFromAdvance,
       },
       actorRole
     );

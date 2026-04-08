@@ -1,5 +1,14 @@
-import { relations } from "drizzle-orm";
-import { boolean, index, integer, pgTable, serial, timestamp, varchar } from "drizzle-orm/pg-core";
+import { relations, sql } from "drizzle-orm";
+import {
+  boolean,
+  index,
+  integer,
+  pgTable,
+  serial,
+  timestamp,
+  uniqueIndex,
+  varchar,
+} from "drizzle-orm/pg-core";
 import { businesses } from "./business.schema.js";
 import { users } from "./users.schema.js";
 
@@ -27,6 +36,12 @@ export const units = pgTable(
   (table) => ({
     businessIdx: index("idx_units_business_id").on(table.business_id),
     typeIdx: index("idx_units_type").on(table.type),
+    uqGlobalValue: uniqueIndex("uq_units_global_value")
+      .on(table.value)
+      .where(sql`${table.business_id} is null`),
+    uqBusinessValue: uniqueIndex("uq_units_business_value")
+      .on(table.business_id, table.value)
+      .where(sql`${table.business_id} is not null`),
   })
 );
 

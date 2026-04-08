@@ -1,1 +1,0 @@
-ALTER TABLE "payments" ADD CONSTRAINT "uq_payments_business_fy_number" UNIQUE("business_id","financial_year","payment_number");

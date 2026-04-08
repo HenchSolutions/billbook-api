@@ -1,4 +1,5 @@
 import {
+  BUSINESS_TRANSACTION_KINDS,
   BUSINESS_TAX_TYPES,
   INVOICE_COMMUNICATION_ACTIONS,
   INVOICE_COMMUNICATION_CHANNELS,
@@ -784,7 +785,7 @@ export const swaggerComponents = {
           nullable: true,
           pattern: "^\\d+(\\.\\d{1,2})?$",
           description:
-            "Minimum quantity before a LOW_STOCK alert is created. Null = no alert. STOCK items only.",
+            "Minimum stock level: when on-hand quantity falls below this, a LOW_STOCK alert is created. Null = no alert. STOCK items only.",
         },
         isActive: {
           type: "boolean" as const,
@@ -827,7 +828,7 @@ export const swaggerComponents = {
         minStockThreshold: {
           type: "string" as const,
           nullable: true,
-          description: "Minimum quantity before a low-stock alert is created.",
+          description: "Minimum stock level before a low-stock alert is created.",
         },
         isActive: {
           type: "boolean" as const,
@@ -841,7 +842,7 @@ export const swaggerComponents = {
     Alert: {
       type: "object" as const,
       description:
-        "Business-wise alert (e.g. low stock). One unread LOW_STOCK per item when stock drops below threshold.",
+        "Business-wise alert (e.g. low stock). One unread LOW_STOCK per item when stock drops below minimum stock.",
       properties: {
         id: { type: "integer" as const },
         businessId: { type: "integer" as const },
@@ -2746,6 +2747,50 @@ export const swaggerComponents = {
         payouts: {
           type: "array" as const,
           items: { $ref: "#/components/schemas/PayoutRegisterRow" },
+        },
+      },
+    },
+    TransactionRegisterRow: {
+      type: "object" as const,
+      properties: {
+        id: { type: "integer" as const },
+        kind: { type: "string" as const, enum: BUSINESS_TRANSACTION_KINDS },
+        amount: { type: "string" as const },
+        partyId: { type: "integer" as const, nullable: true },
+        partyName: { type: "string" as const, nullable: true },
+        referenceType: { type: "string" as const, nullable: true },
+        referenceId: { type: "integer" as const, nullable: true },
+        invoiceType: { type: "string" as const, nullable: true, enum: INVOICE_TYPES },
+        invoiceNumber: { type: "string" as const, nullable: true },
+        paymentCategory: {
+          type: "string" as const,
+          nullable: true,
+          description:
+            "Set for outbound payments (e.g. PARTY_PAYMENT, EXPENSE); null for receipts and invoice lines.",
+        },
+        paymentMethod: { type: "string" as const, nullable: true, enum: PAYMENT_METHODS },
+        referenceNumber: { type: "string" as const, nullable: true },
+        notes: { type: "string" as const, nullable: true },
+        payeeName: { type: "string" as const, nullable: true },
+        expenseCategory: { type: "string" as const, nullable: true },
+        partyLedgerEntryId: { type: "integer" as const, nullable: true },
+        createdAt: { type: "string" as const, format: "date-time" },
+      },
+    },
+    TransactionRegisterReport: {
+      type: "object" as const,
+      properties: {
+        period: {
+          type: "object" as const,
+          properties: {
+            startDate: { type: "string" as const, format: "date" },
+            endDate: { type: "string" as const, format: "date" },
+          },
+        },
+        limit: { type: "integer" as const },
+        transactions: {
+          type: "array" as const,
+          items: { $ref: "#/components/schemas/TransactionRegisterRow" },
         },
       },
     },

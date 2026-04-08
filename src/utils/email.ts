@@ -44,7 +44,8 @@ interface SendLowStockAlertOptions {
   email: string;
   itemName: string;
   currentStock: string;
-  threshold: string;
+  /** Minimum stock level configured for the item (reorder / alert level). */
+  minimumStock: string;
   businessName?: string;
 }
 
@@ -310,7 +311,7 @@ export class EmailService {
    * Send low stock alert email to business owner.
    */
   async sendLowStockAlertEmail(options: SendLowStockAlertOptions): Promise<void> {
-    const { email, itemName, currentStock, threshold, businessName } = options;
+    const { email, itemName, currentStock, minimumStock, businessName } = options;
     const subject = "Billbook – Low stock alert";
     const context = businessName ? ` for ${businessName}` : "";
     const htmlContent = `
@@ -339,7 +340,7 @@ export class EmailService {
             <div class="alert-box">
               <strong>${escapeHtml(itemName)}</strong><br>
               Current stock: <strong>${escapeHtml(currentStock)}</strong><br>
-              Minimum threshold: <strong>${escapeHtml(threshold)}</strong>
+              Minimum stock: <strong>${escapeHtml(minimumStock)}</strong>
             </div>
             <p>Consider restocking this item to avoid running out.</p>
             <div class="footer">

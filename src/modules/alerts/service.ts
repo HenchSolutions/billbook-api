@@ -1,5 +1,6 @@
 import { ApiError, ErrorCode } from "../../constants/index.js";
 import { emailService } from "../../utils/email.js";
+import { formatQuantityForDisplay } from "../../utils/format-quantity.js";
 import { businessRepository } from "../business/repository.js";
 import { itemRepository } from "../inventory/repository.js";
 import { alertRepository, ALERT_TYPE_LOW_STOCK } from "./repository.js";
@@ -25,7 +26,9 @@ export async function checkLowStockAlert(businessId: number, itemId: number): Pr
   const alreadyHas = await alertRepository.hasUnreadLowStockForItem(businessId, itemId);
   if (alreadyHas) return;
 
-  const message = `Low stock: ${item.name} (current: ${currentStock.toFixed(2)}, threshold: ${threshold.toFixed(2)})`;
+  const qtyStr = formatQuantityForDisplay(currentStock);
+  const minStr = formatQuantityForDisplay(threshold);
+  const message = `Low stock: ${item.name} (current: ${qtyStr}, minimum stock: ${minStr})`;
   await alertRepository.create({
     businessId,
     itemId,
@@ -40,8 +43,8 @@ export async function checkLowStockAlert(businessId: number, itemId: number): Pr
       await emailService.sendLowStockAlertEmail({
         email: ownerInfo.ownerEmail,
         itemName: item.name,
-        currentStock: currentStock.toFixed(2),
-        threshold: threshold.toFixed(2),
+        currentStock: qtyStr,
+        minimumStock: minStr,
         businessName: ownerInfo.businessName,
       });
     }

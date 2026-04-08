@@ -50,6 +50,23 @@ export const PARTY_LEDGER_ENTRY_TYPES = [
 ] as const;
 export type PartyLedgerEntryType = (typeof PARTY_LEDGER_ENTRY_TYPES)[number];
 
+/** Unified business transaction register (`business_transactions.kind`). */
+export const BUSINESS_TRANSACTION_KINDS = [
+  "OPENING_BALANCE",
+  "OPENING_BALANCE_ADJUSTMENT",
+  "SALE_INVOICE",
+  "PURCHASE_INVOICE",
+  "SALE_RETURN",
+  "PURCHASE_RETURN",
+  "RECEIPT",
+  "OUTBOUND_PAYMENT",
+  "CREDIT_NOTE",
+  "EXPENSE",
+  "INVOICE_OTHER",
+  "PAYMENT_OTHER",
+] as const;
+export type BusinessTransactionKind = (typeof BUSINESS_TRANSACTION_KINDS)[number];
+
 export const USER_ROLES = ["OWNER", "STAFF", "ADMIN"] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 

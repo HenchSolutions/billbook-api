@@ -6,6 +6,7 @@ import type {
   PayoutRegisterResponseDto,
   ReceiptRegisterResponseDto,
   ReceivablesAgingResponseDto,
+  TransactionRegisterResponseDto,
 } from "../../dtos/index.js";
 import { isoDateTime } from "../../utils/report-csv.js";
 
@@ -238,6 +239,50 @@ export function receivablesAgingToCsv(report: ReceivablesAgingResponseDto) {
       dueAmount: l.dueAmount,
       daysPastDue: l.daysPastDue,
       agingBucket: l.agingBucket,
+    })
+  );
+  return { headers, rows };
+}
+
+export function transactionRegisterToCsv(report: TransactionRegisterResponseDto) {
+  const headers = [
+    "id",
+    "kind",
+    "amount",
+    "partyId",
+    "partyName",
+    "referenceType",
+    "referenceId",
+    "invoiceType",
+    "invoiceNumber",
+    "paymentCategory",
+    "paymentMethod",
+    "referenceNumber",
+    "notes",
+    "payeeName",
+    "expenseCategory",
+    "partyLedgerEntryId",
+    "createdAt",
+  ];
+  const rows = report.transactions.map((r) =>
+    row({
+      id: r.id,
+      kind: r.kind,
+      amount: r.amount,
+      partyId: r.partyId ?? "",
+      partyName: r.partyName ?? "",
+      referenceType: r.referenceType ?? "",
+      referenceId: r.referenceId ?? "",
+      invoiceType: r.invoiceType ?? "",
+      invoiceNumber: r.invoiceNumber ?? "",
+      paymentCategory: r.paymentCategory ?? "",
+      paymentMethod: r.paymentMethod ?? "",
+      referenceNumber: r.referenceNumber ?? "",
+      notes: r.notes ?? "",
+      payeeName: r.payeeName ?? "",
+      expenseCategory: r.expenseCategory ?? "",
+      partyLedgerEntryId: r.partyLedgerEntryId ?? "",
+      createdAt: isoDateTime(r.createdAt),
     })
   );
   return { headers, rows };
