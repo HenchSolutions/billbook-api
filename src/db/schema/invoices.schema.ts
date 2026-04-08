@@ -207,7 +207,7 @@ export const payments = pgTable(
     notes: text("notes"),
     created_at: timestamp("created_at").defaultNow().notNull(),
     /**
-     * Outbound only: SALE_RETURN_REFUND | PARTY_PAYMENT | EXPENSE.
+     * Outbound only: SALE_RETURN_REFUND | PARTY_PAYMENT | EXPENSE. PARTY_PAYMENT may set invoice_id for PURCHASE_INVOICE settlement.
      * Null = legacy inbound payment row (pre-receipts).
      */
     payment_category: varchar("payment_category", { length: 40 }),

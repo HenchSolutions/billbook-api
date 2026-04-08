@@ -13,7 +13,7 @@ export const CreateOutboundPaymentSchema = z
     notes: z.string().optional(),
     /** Required for SALE_RETURN_REFUND and PARTY_PAYMENT */
     partyId: z.number().int().positive().optional(),
-    /** Required for SALE_RETURN_REFUND */
+    /** Required for SALE_RETURN_REFUND. Optional for PARTY_PAYMENT when settling a PURCHASE_INVOICE (partial payments allowed). */
     invoiceId: z.number().int().positive().optional(),
     /** Required for EXPENSE (counterparty label) */
     payeeName: z.string().min(1).max(200).optional(),

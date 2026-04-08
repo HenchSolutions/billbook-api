@@ -1,9 +1,13 @@
 import { Request, Response } from "express";
 import {
+  ApiError,
+  ErrorCode,
   INVOICE_COMMUNICATION_ACTION_REMINDER,
   INVOICE_COMMUNICATION_ACTION_SENT,
+  INVOICE_TYPE_PURCHASE_INVOICE,
 } from "../../constants/index.js";
 import { toInvoiceResponseDto, toInvoiceDetailResponseDto } from "../../dtos/index.js";
+import { toMoneyString } from "../../utils/money.js";
 import { getBusinessId, getUserId, getUser } from "../../utils/request.helpers.js";
 import { ResponseHelper } from "../../utils/response.helper.js";
 import { parsePathId } from "../../utils/route-params.js";
@@ -16,6 +20,7 @@ import {
   RecordPaymentSchema,
   UpdateInvoiceSchema,
 } from "../../utils/validation/index.js";
+import { outboundPaymentService } from "../payment/service.js";
 import { receiptService } from "../receipt/service.js";
 import { invoiceCommunicationsService } from "./communications.service.js";
 import { invoiceService } from "./service.js";
@@ -170,6 +175,61 @@ export class InvoiceController {
         partyId: inv.party_id,
       },
       "Payment recorded successfully"
+    );
+  }
+
+  /**
+   * POST /invoices/:invoiceId/supplier-payments — outbound voucher settling a purchase bill (partial payments allowed).
+   */
+  async recordSupplierPayment(req: Request, res: Response) {
+    const { invoiceId } = req.params;
+    const validated = RecordPaymentSchema.parse(req.body);
+    const id = parsePathId(invoiceId, "invoiceId");
+    const businessId = getBusinessId(req);
+    const inv = await invoiceService.getInvoice(id, businessId);
+    if (inv.invoice_type !== INVOICE_TYPE_PURCHASE_INVOICE) {
+      throw new ApiError(400, "Supplier payment only applies to PURCHASE_INVOICE documents", {
+        code: ErrorCode.BAD_REQUEST,
+      });
+    }
+    const row = await outboundPaymentService.createOutbound(
+      businessId,
+      getUserId(req),
+      {
+        category: "PARTY_PAYMENT",
+        amount: validated.amount,
+        paymentMethod: validated.paymentMethod,
+        referenceNumber: validated.referenceNumber,
+        notes: validated.notes,
+        partyId: inv.party_id,
+        invoiceId: id,
+      },
+      getUser(req).role
+    );
+    const invAfter = await invoiceService.getInvoice(id, businessId);
+
+    return ResponseHelper.created(
+      res,
+      {
+        payment: {
+          id: row.id,
+          category: row.payment_category,
+          paymentNumber: row.payment_number,
+          partyId: row.party_id,
+          invoiceId: row.invoice_id,
+          amount: toMoneyString(row.amount),
+          paymentMethod: row.payment_method,
+          referenceNumber: row.reference_number,
+          notes: row.notes,
+          payeeName: row.payee_name,
+          expenseCategory: row.expense_category,
+          createdAt: row.created_at,
+        },
+        allocatedToThisInvoice: validated.amount,
+        invoicePaidAmountAfter: toMoneyString(invAfter.paid_amount),
+        partyId: inv.party_id,
+      },
+      "Supplier payment recorded successfully"
     );
   }
 

@@ -1,7 +1,11 @@
 import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { ApiError, ErrorCode } from "../../constants/index.js";
 import { INVOICE_STATUS_FINAL, type OutboundPaymentCategory } from "../../constants/index.js";
-import { INVOICE_TYPE_SALE_RETURN } from "../../constants/invoice.js";
+import {
+  INVOICE_STATUS_CANCELLED,
+  INVOICE_TYPE_PURCHASE_INVOICE,
+  INVOICE_TYPE_SALE_RETURN,
+} from "../../constants/invoice.js";
 import { db } from "../../db/client.js";
 import { businessSettings, invoices, parties, payments } from "../../db/schema/index.js";
 import { assertBusinessValidityForDocuments } from "../../utils/business-validity.js";
@@ -74,6 +78,8 @@ export class OutboundPaymentService {
     let invoiceId: number | null = null;
     /** Cumulative refunds after this payment — used to sync `invoices.paid_amount` (dashboard / status). */
     let saleReturnInvoicePaidAmountAfter: string | undefined;
+    /** Purchase bill balance after this supplier payment (partial payments supported). */
+    let purchaseInvoicePaidAmountAfter: string | undefined;
     const createdIp = getClientIpFromContext() ?? undefined;
 
     if (input.category === "SALE_RETURN_REFUND") {
@@ -133,6 +139,54 @@ export class OutboundPaymentService {
         throw new ApiError(404, "Party not found", { code: ErrorCode.NOT_FOUND });
       }
       partyId = pid;
+
+      const invId = input.invoiceId;
+      if (invId != null) {
+        const invRows = await db
+          .select()
+          .from(invoices)
+          .where(
+            and(
+              eq(invoices.id, invId),
+              eq(invoices.business_id, businessId),
+              eq(invoices.is_deleted, false)
+            )
+          );
+        const inv = invRows[0];
+        if (!inv) throw new ApiError(404, "Invoice not found", { code: ErrorCode.NOT_FOUND });
+        if (inv.invoice_type !== INVOICE_TYPE_PURCHASE_INVOICE) {
+          throw new ApiError(
+            400,
+            "invoiceId on party payment is only for PURCHASE_INVOICE (supplier bill settlement)",
+            { code: ErrorCode.BAD_REQUEST }
+          );
+        }
+        if (inv.status === INVOICE_STATUS_CANCELLED) {
+          throw new ApiError(409, "Cannot record payment on cancelled invoice", {
+            code: ErrorCode.CONFLICT,
+          });
+        }
+        if (inv.status !== INVOICE_STATUS_FINAL) {
+          throw new ApiError(409, "Invoice must be finalized before recording supplier payment", {
+            code: ErrorCode.CONFLICT,
+          });
+        }
+        if (inv.party_id !== pid) {
+          throw new ApiError(400, "Party does not match invoice", { code: ErrorCode.BAD_REQUEST });
+        }
+        const due = moneySubtract(toMoneyString(inv.total_amount), toMoneyString(inv.paid_amount));
+        if (moneyCompare(due, "0.00") <= 0) {
+          throw new ApiError(400, "Invoice is already fully paid", { code: ErrorCode.BAD_REQUEST });
+        }
+        if (moneyCompare(input.amount, due) > 0) {
+          throw new ApiError(400, "Payment exceeds balance due on purchase invoice", {
+            code: ErrorCode.BAD_REQUEST,
+            details: { maxPayable: due },
+          });
+        }
+        invoiceId = invId;
+        purchaseInvoicePaidAmountAfter = moneyAdd(toMoneyString(inv.paid_amount), input.amount);
+      }
     } else {
       // EXPENSE
       partyId = null;
@@ -206,6 +260,15 @@ export class OutboundPaymentService {
           .update(invoices)
           .set({
             paid_amount: saleReturnInvoicePaidAmountAfter,
+            storage_path: null,
+            updated_at: new Date(),
+          })
+          .where(eq(invoices.id, invoiceId));
+      } else if (purchaseInvoicePaidAmountAfter != null && invoiceId != null) {
+        await tx
+          .update(invoices)
+          .set({
+            paid_amount: purchaseInvoicePaidAmountAfter,
             storage_path: null,
             updated_at: new Date(),
           })

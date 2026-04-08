@@ -6,7 +6,7 @@ export const swaggerPathsPayments = {
     post: {
       summary: "Record outbound payment (voucher)",
       description:
-        "**SALE_RETURN_REFUND** — partyId + invoiceId required (debits party ledger). **PARTY_PAYMENT** — partyId required. **EXPENSE** — payeeName required. Generates payment number (e.g. PAY-…).",
+        "**SALE_RETURN_REFUND** — partyId + invoiceId required (debits party ledger). **PARTY_PAYMENT** — partyId required; optional **invoiceId** for a finalized **PURCHASE_INVOICE** to settle the bill (partial payments must each be ≤ balance due). Omit **invoiceId** for on-account supplier payment. **EXPENSE** — payeeName required. Generates payment number (e.g. PAY-…).",
       tags: ["Payments"],
       security: [{ BearerAuth: [] }],
       requestBody: {

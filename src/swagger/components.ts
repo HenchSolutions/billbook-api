@@ -1621,6 +1621,17 @@ export const swaggerComponents = {
         partyId: { type: "integer" as const },
       },
     },
+    InvoiceSupplierPaymentRecorded: {
+      type: "object" as const,
+      description:
+        "POST supplier payment on a purchase bill: outbound PARTY_PAYMENT voucher; amount must not exceed balance due (partial payments allowed until fully paid).",
+      properties: {
+        payment: { $ref: "#/components/schemas/OutboundPayment" },
+        allocatedToThisInvoice: { type: "string" as const, example: "5000.00" },
+        invoicePaidAmountAfter: { type: "string" as const },
+        partyId: { type: "integer" as const },
+      },
+    },
     CreateOutboundPaymentRequest: {
       type: "object" as const,
       required: ["category", "amount", "paymentMethod"],
@@ -1634,7 +1645,11 @@ export const swaggerComponents = {
           type: "integer" as const,
           description: "Required for SALE_RETURN_REFUND and PARTY_PAYMENT.",
         },
-        invoiceId: { type: "integer" as const, description: "Required for SALE_RETURN_REFUND." },
+        invoiceId: {
+          type: "integer" as const,
+          description:
+            "Required for SALE_RETURN_REFUND. For PARTY_PAYMENT, optional: when set, must be a finalized PURCHASE_INVOICE for partyId; updates invoice paid_amount (partial payments ok). Omit for on-account supplier payment.",
+        },
         payeeName: { type: "string" as const, description: "Required for EXPENSE (paid to)." },
         expenseCategory: { type: "string" as const },
         paidAt: { type: "string" as const, format: "date-time" },
