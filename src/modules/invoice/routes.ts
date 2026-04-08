@@ -54,6 +54,12 @@ router.post(
 );
 
 router.post(
+  "/:invoiceId/supplier-payments",
+  idempotencyGuard(),
+  asyncHandler((req, res) => invoiceController.recordSupplierPayment(req, res))
+);
+
+router.post(
   "/:invoiceId/mark-sent",
   asyncHandler((req, res) => invoiceController.markInvoiceSent(req, res))
 );

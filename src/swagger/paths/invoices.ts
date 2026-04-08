@@ -339,4 +339,45 @@ export const swaggerPathsInvoices = {
       },
     },
   },
+  "/api/invoices/{invoiceId}/supplier-payments": {
+    post: {
+      summary: "Record supplier payment on purchase invoice (outbound voucher)",
+      description:
+        "Creates a **PARTY_PAYMENT** outbound voucher against the vendor (party). **Amount** must be greater than zero and must not exceed **total − paid_amount** on the bill; call repeatedly for partial payments. For payments not tied to a specific bill, use **POST /api/payments/outbound** with `category: PARTY_PAYMENT` and omit `invoiceId`.",
+      tags: ["Invoices"],
+      security: [{ BearerAuth: [] }],
+      parameters: [
+        {
+          name: "invoiceId",
+          in: "path" as const,
+          required: true,
+          schema: { type: "integer" as const },
+        },
+      ],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": { schema: { $ref: "#/components/schemas/RecordPayment" } },
+        },
+      },
+      responses: {
+        "201": {
+          description: "Outbound payment created; purchase invoice paid_amount updated",
+          content: {
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/InvoiceSupplierPaymentRecorded"),
+            },
+          },
+        },
+        "400": {
+          description:
+            "Not a PURCHASE_INVOICE, validation error, already fully paid, or amount over balance due",
+        },
+        "404": { $ref: "#/components/responses/NotFound" },
+        "409": {
+          description: "Invoice not FINAL or cancelled — supplier payment not allowed",
+        },
+      },
+    },
+  },
 } as const;
