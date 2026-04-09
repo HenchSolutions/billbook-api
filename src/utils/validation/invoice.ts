@@ -1,7 +1,6 @@
 import { z } from "zod";
 import type { InvoiceType } from "../../constants/enums.js";
 import {
-  INVOICE_COMMUNICATION_CHANNELS,
   INVOICE_STATUSES,
   INVOICE_TYPE_PURCHASE_INVOICE,
   INVOICE_TYPE_PURCHASE_RETURN,
@@ -35,9 +34,6 @@ export const InvoiceLineItemInputSchema = z.object({
   /** SALE_RETURN / PURCHASE_RETURN: original line `invoice_items.id` when using `sourceInvoiceId`. */
   sourceInvoiceItemId: z.number().int().positive().optional(),
 });
-
-/** @deprecated Use InvoiceLineItemInputSchema — kept for named exports compatibility. */
-export const InvoiceItemSchema = InvoiceLineItemInputSchema;
 
 export type InvoiceLineItemInput = z.infer<typeof InvoiceLineItemInputSchema>;
 
@@ -206,8 +202,8 @@ export const RecordPaymentSchema = z.object({
   notes: z.string().optional(),
 });
 
-export const MarkInvoiceCommunicationSchema = z.object({
-  channel: z.enum(INVOICE_COMMUNICATION_CHANNELS).default("MANUAL"),
+/** Optional client metadata stored on the communication row (audit). */
+export const MarkInvoicePartyNotificationSchema = z.object({
   metadata: z.unknown().optional(),
 });
 

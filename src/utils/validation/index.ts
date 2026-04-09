@@ -36,11 +36,10 @@ export {
 export {
   CancelInvoiceSchema,
   CreateInvoiceSchema,
-  InvoiceItemSchema,
   InvoiceLineItemInputSchema,
   InvoiceTypeSchema,
   ListInvoicesQuerySchema,
-  MarkInvoiceCommunicationSchema,
+  MarkInvoicePartyNotificationSchema,
   NextInvoiceNumberQuerySchema,
   parseInvoiceLineItemsForType,
   RecordPaymentSchema,

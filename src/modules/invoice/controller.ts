@@ -1,11 +1,5 @@
 import { Request, Response } from "express";
-import {
-  ApiError,
-  ErrorCode,
-  INVOICE_COMMUNICATION_ACTION_REMINDER,
-  INVOICE_COMMUNICATION_ACTION_SENT,
-  INVOICE_TYPE_PURCHASE_INVOICE,
-} from "../../constants/index.js";
+import { ApiError, ErrorCode, INVOICE_TYPE_PURCHASE_INVOICE } from "../../constants/index.js";
 import { toInvoiceResponseDto, toInvoiceDetailResponseDto } from "../../dtos/index.js";
 import { toMoneyString } from "../../utils/money.js";
 import { getBusinessId, getUserId, getUser } from "../../utils/request.helpers.js";
@@ -15,7 +9,7 @@ import {
   CancelInvoiceSchema,
   CreateInvoiceSchema,
   ListInvoicesQuerySchema,
-  MarkInvoiceCommunicationSchema,
+  MarkInvoicePartyNotificationSchema,
   NextInvoiceNumberQuerySchema,
   RecordPaymentSchema,
   UpdateInvoiceSchema,
@@ -234,47 +228,49 @@ export class InvoiceController {
   }
 
   /**
-   * POST /invoices/:invoiceId/mark-sent
-   * Body: { channel?, metadata? }
-   * Idempotent per day per invoice + action.
+   * POST /invoices/:invoiceId/mark-sent — records SENT + WHATSAPP; builds WhatsApp body (provider stub until integrated).
    */
   async markInvoiceSent(req: Request, res: Response) {
     const { invoiceId } = req.params;
-    const validated = MarkInvoiceCommunicationSchema.parse(req.body ?? {});
+    const validated = MarkInvoicePartyNotificationSchema.parse(req.body ?? {});
 
-    const comm = await invoiceCommunicationsService.mark(
+    const result = await invoiceCommunicationsService.sendInvoiceSharedWhatsApp(
       getBusinessId(req),
       parsePathId(invoiceId, "invoiceId"),
-      INVOICE_COMMUNICATION_ACTION_SENT,
-      validated.channel,
       validated.metadata ?? null,
       getUserId(req),
       getUser(req).role
     );
 
-    return ResponseHelper.success(res, comm, "Invoice marked as sent");
+    const message =
+      result.delivery.outcome === "already_recorded_today"
+        ? "Invoice shared notice already recorded today"
+        : "Invoice shared notice recorded (WhatsApp delivery pending integration)";
+
+    return ResponseHelper.success(res, result, message);
   }
 
   /**
-   * POST /invoices/:invoiceId/mark-reminder
-   * Body: { channel?, metadata? }
-   * Idempotent per day per invoice + action.
+   * POST /invoices/:invoiceId/mark-reminder — sends payment reminder email to party (or consignee email).
    */
   async markInvoiceReminder(req: Request, res: Response) {
     const { invoiceId } = req.params;
-    const validated = MarkInvoiceCommunicationSchema.parse(req.body ?? {});
+    const validated = MarkInvoicePartyNotificationSchema.parse(req.body ?? {});
 
-    const comm = await invoiceCommunicationsService.mark(
+    const result = await invoiceCommunicationsService.sendPaymentReminderEmail(
       getBusinessId(req),
       parsePathId(invoiceId, "invoiceId"),
-      INVOICE_COMMUNICATION_ACTION_REMINDER,
-      validated.channel,
       validated.metadata ?? null,
       getUserId(req),
       getUser(req).role
     );
 
-    return ResponseHelper.success(res, comm, "Invoice reminder marked successfully");
+    const message =
+      result.delivery.outcome === "already_recorded_today"
+        ? "Payment reminder already recorded today"
+        : "Payment reminder email sent";
+
+    return ResponseHelper.success(res, result, message);
   }
 
   /**

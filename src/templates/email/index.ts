@@ -1,0 +1,23 @@
+/**
+ * Central place for Billbook transactional email HTML (and related plain-text where paired).
+ * Transport lives in `utils/email.ts` (nodemailer).
+ */
+
+export { buildLowStockAlertEmail, type LowStockAlertEmailTemplateInput } from "./alerts.js";
+export {
+  buildPasswordResetOtpEmail,
+  buildSignupLoginOtpEmail,
+  buildWelcomeEmail,
+  type OtpEmailTemplateInput,
+  type WelcomeEmailTemplateInput,
+} from "./auth.js";
+export {
+  buildRegistrationNotifyEmail,
+  type RegistrationNotifyEmailTemplateInput,
+} from "./internal.js";
+export {
+  buildPartyInvoiceEmailMessage,
+  buildPartyInvoicePlainText,
+  type PartyInvoiceNotifyKind,
+  type PartyInvoiceTemplateInput,
+} from "./party-invoice.js";

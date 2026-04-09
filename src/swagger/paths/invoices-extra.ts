@@ -3,7 +3,9 @@ import { successEnvelope } from "../success-envelope.js";
 export const swaggerPathsInvoicesExtra = {
   "/api/invoices/{invoiceId}/mark-sent": {
     post: {
-      summary: "Mark invoice as sent (idempotent per day)",
+      summary: "Notify party — invoice shared (WhatsApp path)",
+      description:
+        "Builds the same plain-text summary as the payment reminder email and records **SENT** + **WHATSAPP** for today. WhatsApp provider is not wired yet (`delivery.outcome` = `skipped_integration_pending`); `messagePreview` is what will be sent once integrated. Requires party or consignee **phone**. **Final** invoice only.",
       tags: ["Invoices"],
       security: [{ BearerAuth: [] }],
       parameters: [
@@ -19,26 +21,32 @@ export const swaggerPathsInvoicesExtra = {
         required: false,
         content: {
           "application/json": {
-            schema: { $ref: "#/components/schemas/MarkInvoiceCommunication" },
+            schema: { $ref: "#/components/schemas/MarkInvoicePartyNotification" },
           },
         },
       },
       responses: {
         "200": {
-          description: "Invoice communication recorded (or existing record for today)",
+          description: "Communication row + delivery outcome (idempotent per day per invoice)",
           content: {
             "application/json": {
-              schema: successEnvelope("#/components/schemas/InvoiceCommunication"),
+              schema: successEnvelope("#/components/schemas/InvoicePartyNotificationResult"),
             },
           },
         },
+        "400": {
+          description: "No phone on party or consignee",
+        },
         "404": { $ref: "#/components/responses/NotFound" },
+        "409": { description: "Invoice not finalized or cancelled" },
       },
     },
   },
   "/api/invoices/{invoiceId}/mark-reminder": {
     post: {
-      summary: "Mark invoice reminder as sent (idempotent per day)",
+      summary: "Notify party — payment reminder (email)",
+      description:
+        "Sends an HTML payment reminder to the invoice **party email**, or **consignee email** if the party has no email. Records **REMINDER** + **EMAIL** for today. Requires SMTP env vars. **Final** invoice only.",
       tags: ["Invoices"],
       security: [{ BearerAuth: [] }],
       parameters: [
@@ -54,20 +62,25 @@ export const swaggerPathsInvoicesExtra = {
         required: false,
         content: {
           "application/json": {
-            schema: { $ref: "#/components/schemas/MarkInvoiceCommunication" },
+            schema: { $ref: "#/components/schemas/MarkInvoicePartyNotification" },
           },
         },
       },
       responses: {
         "200": {
-          description: "Invoice communication recorded (or existing record for today)",
+          description: "Communication row + delivery outcome (idempotent per day per invoice)",
           content: {
             "application/json": {
-              schema: successEnvelope("#/components/schemas/InvoiceCommunication"),
+              schema: successEnvelope("#/components/schemas/InvoicePartyNotificationResult"),
             },
           },
         },
+        "400": {
+          description: "No email on party or consignee",
+        },
         "404": { $ref: "#/components/responses/NotFound" },
+        "409": { description: "Invoice not finalized or cancelled" },
+        "503": { description: "SMTP misconfigured or send failed" },
       },
     },
   },
