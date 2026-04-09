@@ -1686,20 +1686,58 @@ export const swaggerComponents = {
         count: { type: "integer" as const },
       },
     },
-    MarkInvoiceCommunication: {
+    MarkInvoicePartyNotification: {
       type: "object" as const,
+      description:
+        "Optional metadata stored on the communication row. Channel is fixed per endpoint (reminder → email, sent → WhatsApp stub).",
       properties: {
-        channel: {
-          type: "string" as const,
-          enum: INVOICE_COMMUNICATION_CHANNELS,
-          default: "MANUAL",
-        },
         metadata: {
-          description: "Arbitrary metadata for client-side tracking.",
+          description: "Arbitrary metadata for client-side tracking (merged into stored JSON).",
           type: "object" as const,
           additionalProperties: true,
           nullable: true,
         },
+      },
+    },
+    InvoicePartyNotificationDelivery: {
+      type: "object" as const,
+      description: "Outcome of the delivery attempt (email send or WhatsApp stub).",
+      properties: {
+        channel: { type: "string" as const, enum: ["EMAIL", "WHATSAPP"] },
+        outcome: {
+          type: "string" as const,
+          enum: ["sent", "failed", "skipped_integration_pending", "already_recorded_today"],
+        },
+        to: {
+          type: "string" as const,
+          description: "Recipient email or phone when applicable.",
+        },
+        message: { type: "string" as const, description: "Error text when outcome is failed." },
+        messagePreview: {
+          type: "string" as const,
+          description: "Plain-text body for WhatsApp (or preview when integration pending).",
+        },
+      },
+    },
+    InvoiceCommunicationRecord: {
+      type: "object" as const,
+      properties: {
+        id: { type: "integer" as const },
+        businessId: { type: "integer" as const },
+        invoiceId: { type: "integer" as const },
+        action: { type: "string" as const, enum: INVOICE_COMMUNICATION_ACTIONS },
+        channel: { type: "string" as const, enum: INVOICE_COMMUNICATION_CHANNELS },
+        metadata: { type: "object" as const, additionalProperties: true, nullable: true },
+        actionDate: { type: "string" as const, format: "date" },
+        createdAt: { type: "string" as const, format: "date-time" },
+      },
+    },
+    InvoicePartyNotificationResult: {
+      type: "object" as const,
+      required: ["communication", "delivery"] as const,
+      properties: {
+        communication: { $ref: "#/components/schemas/InvoiceCommunicationRecord" },
+        delivery: { $ref: "#/components/schemas/InvoicePartyNotificationDelivery" },
       },
     },
     InvoiceCommunicationsStatusData: {
@@ -1750,20 +1788,6 @@ export const swaggerComponents = {
           nullable: true,
           description: "Present when storage is not configured.",
         },
-      },
-    },
-    InvoiceCommunication: {
-      type: "object" as const,
-      description: "Idempotent per day per invoice + action.",
-      properties: {
-        id: { type: "integer" as const },
-        business_id: { type: "integer" as const },
-        invoice_id: { type: "integer" as const },
-        action: { type: "string" as const, enum: INVOICE_COMMUNICATION_ACTIONS },
-        channel: { type: "string" as const, enum: INVOICE_COMMUNICATION_CHANNELS },
-        metadata: { type: "object" as const, additionalProperties: true, nullable: true },
-        action_date: { type: "string" as const, format: "date" },
-        created_at: { type: "string" as const, format: "date-time" },
       },
     },
     InvoiceItemInput: {
