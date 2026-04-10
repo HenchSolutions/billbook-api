@@ -44,6 +44,14 @@ export interface BusinessProfileResponseDto {
   signatureUrl: string | null;
   logoUrl: string | null;
   email: string | null;
+  accountHolderName: string | null;
+  bankAccountNumber: string | null;
+  bankName: string | null;
+  branchName: string | null;
+  ifscCode: string | null;
+  bankCity: string | null;
+  bankState: string | null;
+  transferModes: string[] | null;
   taxType: string;
   isActive: boolean;
   createdAt: Date;
@@ -142,6 +150,10 @@ export function toBusinessProfileResponseDto(business: BusinessRow): BusinessPro
     }
   }
 
+  const transferModes = Array.isArray(business.transfer_modes)
+    ? business.transfer_modes.filter((mode): mode is string => typeof mode === "string")
+    : null;
+
   const profileCompletion = getProfileCompletion({
     name: business.name,
     country: business.country ?? null,
@@ -160,6 +172,14 @@ export function toBusinessProfileResponseDto(business: BusinessRow): BusinessPro
     email: business.email ?? null,
     signature_url: business.signature_url ?? null,
     extra_details: business.extra_details ?? null,
+    account_holder_name: business.account_holder_name ?? null,
+    bank_account_number: business.bank_account_number ?? null,
+    bank_name: business.bank_name ?? null,
+    branch_name: business.branch_name ?? null,
+    ifsc_code: business.ifsc_code ?? null,
+    bank_city: business.bank_city ?? null,
+    bank_state: business.bank_state ?? null,
+    transfer_modes: business.transfer_modes ?? null,
   });
 
   return {
@@ -182,6 +202,14 @@ export function toBusinessProfileResponseDto(business: BusinessRow): BusinessPro
     signatureUrl: business.signature_url ?? null,
     logoUrl: business.logo_url ?? null,
     email: business.email,
+    accountHolderName: business.account_holder_name ?? null,
+    bankAccountNumber: business.bank_account_number ?? null,
+    bankName: business.bank_name ?? null,
+    branchName: business.branch_name ?? null,
+    ifscCode: business.ifsc_code ?? null,
+    bankCity: business.bank_city ?? null,
+    bankState: business.bank_state ?? null,
+    transferModes,
     taxType: business.tax_type,
     isActive: business.is_active,
     createdAt: business.created_at,

@@ -76,6 +76,21 @@ export class BusinessService {
       signature_url: updates.signatureUrl ?? business.signature_url,
       logo_url: updates.logoUrl ?? business.logo_url,
       email: updates.email ?? business.email,
+      account_holder_name:
+        updates.accountHolderName === undefined
+          ? business.account_holder_name
+          : updates.accountHolderName,
+      bank_account_number:
+        updates.bankAccountNumber === undefined
+          ? business.bank_account_number
+          : updates.bankAccountNumber,
+      bank_name: updates.bankName === undefined ? business.bank_name : updates.bankName,
+      branch_name: updates.branchName === undefined ? business.branch_name : updates.branchName,
+      ifsc_code: updates.ifscCode === undefined ? business.ifsc_code : updates.ifscCode,
+      bank_city: updates.bankCity === undefined ? business.bank_city : updates.bankCity,
+      bank_state: updates.bankState === undefined ? business.bank_state : updates.bankState,
+      transfer_modes:
+        updates.transferModes === undefined ? business.transfer_modes : updates.transferModes,
       tax_type: updates.taxType ?? business.tax_type,
       updated_at: new Date(),
     });
