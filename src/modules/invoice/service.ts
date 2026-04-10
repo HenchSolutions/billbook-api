@@ -183,18 +183,31 @@ export class InvoiceService {
       email: business.email ?? null,
       signature_url: business.signature_url ?? null,
       extra_details: business.extra_details ?? null,
+      account_holder_name: business.account_holder_name ?? null,
+      bank_account_number: business.bank_account_number ?? null,
+      bank_name: business.bank_name ?? null,
+      branch_name: business.branch_name ?? null,
+      ifsc_code: business.ifsc_code ?? null,
+      bank_city: business.bank_city ?? null,
+      bank_state: business.bank_state ?? null,
+      transfer_modes: business.transfer_modes ?? null,
     });
     if (!profileCompletion.canCreateInvoice) {
       const addressComplete = profileCompletion.breakdown.address.complete;
+      const bankDetailsComplete = profileCompletion.breakdown.bankDetails.complete;
       const message = !addressComplete
         ? "Business address is required to create invoices. Please add street, city, state and pincode in your profile."
-        : `Complete your business profile to create invoices (currently ${profileCompletion.percentage}%). At least ${MIN_PROFILE_COMPLETION_FOR_INVOICE}% completion is required.`;
+        : !bankDetailsComplete
+          ? "Business bank details are required to create invoices. Please add account holder name, account number, bank name, branch, IFSC, city and state in your profile."
+          : `Complete your business profile to create invoices (currently ${profileCompletion.percentage}%). At least ${MIN_PROFILE_COMPLETION_FOR_INVOICE}% completion is required.`;
       throw new ApiError(403, message, {
         code: ErrorCode.PROFILE_INCOMPLETE,
         profileCompletionPercentage: profileCompletion.percentage,
         requiredPercentage: MIN_PROFILE_COMPLETION_FOR_INVOICE,
         addressRequired: true,
         addressComplete,
+        bankDetailsRequired: true,
+        bankDetailsComplete,
       });
     }
 

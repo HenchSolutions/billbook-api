@@ -1,5 +1,6 @@
 import {
   PROFILE_COMPLETION_WEIGHTS,
+  BANK_DETAILS_WEIGHTS,
   OTHER_DETAILS_WEIGHTS,
   MIN_PROFILE_COMPLETION_FOR_INVOICE,
   ADDRESS_REQUIRED_FOR_INVOICE,
@@ -24,6 +25,25 @@ export interface BusinessProfileCompletionInput {
   email: string | null;
   signature_url: string | null;
   extra_details: string | null;
+  account_holder_name: string | null;
+  bank_account_number: string | null;
+  bank_name: string | null;
+  branch_name: string | null;
+  ifsc_code: string | null;
+  bank_city: string | null;
+  bank_state: string | null;
+  transfer_modes: string[] | null;
+}
+
+/** How the 15% bank details slice is built. */
+export interface BankDetailsBreakdown {
+  accountHolderName: number;
+  bankAccountNumber: number;
+  bankName: number;
+  branchName: number;
+  ifscCode: number;
+  bankCity: number;
+  bankState: number;
 }
 
 /** How the 15% "other details" slice is built (each key = 0 or its weight when filled). */
@@ -39,6 +59,11 @@ export interface ProfileCompletionBreakdown {
   address: { complete: boolean; percentage: number };
   phone: { complete: boolean; percentage: number };
   logo: { complete: boolean; percentage: number };
+  bankDetails: {
+    complete: boolean;
+    percentage: number;
+    breakdown: BankDetailsBreakdown;
+  };
   otherDetails: {
     complete: boolean;
     percentage: number;
@@ -81,6 +106,35 @@ export function getProfileCompletion(
   // Logo 5%
   const logoComplete = filled(business.logo_url);
 
+  // Bank details 15%
+  const accountHolderNameFilled = filled(business.account_holder_name);
+  const bankAccountNumberFilled = filled(business.bank_account_number);
+  const bankNameFilled = filled(business.bank_name);
+  const branchNameFilled = filled(business.branch_name);
+  const ifscCodeFilled = filled(business.ifsc_code);
+  const bankCityFilled = filled(business.bank_city);
+  const bankStateFilled = filled(business.bank_state);
+
+  const bankDetailsBreakdown: BankDetailsBreakdown = {
+    accountHolderName: accountHolderNameFilled ? BANK_DETAILS_WEIGHTS.accountHolderName : 0,
+    bankAccountNumber: bankAccountNumberFilled ? BANK_DETAILS_WEIGHTS.bankAccountNumber : 0,
+    bankName: bankNameFilled ? BANK_DETAILS_WEIGHTS.bankName : 0,
+    branchName: branchNameFilled ? BANK_DETAILS_WEIGHTS.branchName : 0,
+    ifscCode: ifscCodeFilled ? BANK_DETAILS_WEIGHTS.ifscCode : 0,
+    bankCity: bankCityFilled ? BANK_DETAILS_WEIGHTS.bankCity : 0,
+    bankState: bankStateFilled ? BANK_DETAILS_WEIGHTS.bankState : 0,
+  };
+  const bankDetailsPercentage = Math.round(
+    bankDetailsBreakdown.accountHolderName +
+      bankDetailsBreakdown.bankAccountNumber +
+      bankDetailsBreakdown.bankName +
+      bankDetailsBreakdown.branchName +
+      bankDetailsBreakdown.ifscCode +
+      bankDetailsBreakdown.bankCity +
+      bankDetailsBreakdown.bankState
+  );
+  const bankDetailsComplete = bankDetailsPercentage >= PROFILE_COMPLETION_WEIGHTS.bankDetails;
+
   // Other details 15%: split across email (5%), signature (5%), tax id (2.5%), classification (2.5%)
   const emailFilled = filled(business.email);
   const signatureFilled = filled(business.signature_url);
@@ -121,6 +175,11 @@ export function getProfileCompletion(
       complete: logoComplete,
       percentage: logoComplete ? PROFILE_COMPLETION_WEIGHTS.logo : 0,
     },
+    bankDetails: {
+      complete: bankDetailsComplete,
+      percentage: bankDetailsPercentage,
+      breakdown: bankDetailsBreakdown,
+    },
     otherDetails: {
       complete: otherDetailsComplete,
       percentage: otherDetailsPercentage,
@@ -133,13 +192,15 @@ export function getProfileCompletion(
       breakdown.address.percentage +
       breakdown.phone.percentage +
       breakdown.logo.percentage +
+      breakdown.bankDetails.percentage +
       breakdown.otherDetails.percentage
   );
 
-  // Invoice creation requires 75% overall AND address must be complete (not 75% from other sections only)
+  // Invoice creation requires 75% overall, address, and bank details.
   const canCreateInvoice =
     percentage >= MIN_PROFILE_COMPLETION_FOR_INVOICE &&
-    (!ADDRESS_REQUIRED_FOR_INVOICE || addressComplete);
+    (!ADDRESS_REQUIRED_FOR_INVOICE || addressComplete) &&
+    bankDetailsComplete;
 
   return { percentage, breakdown, canCreateInvoice };
 }

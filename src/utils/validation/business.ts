@@ -1,40 +1,125 @@
 import { z } from "zod";
 import { BUSINESS_TAX_TYPES } from "../../constants/index.js";
 
-export const BusinessProfileSchema = z.object({
-  name: z.string().min(1, "Business name is required"),
-  country: z.string().min(1, "Country is required").default("India"),
-  phone: z.string().optional().nullable(),
-  businessType: z.string().optional().nullable(),
-  industryType: z.string().optional().nullable(),
-  registrationType: z.string().optional().nullable(),
-  street: z.string().optional().nullable(),
-  area: z.string().optional().nullable(),
-  city: z.string().optional().nullable(),
-  state: z.string().optional().nullable(),
-  pincode: z.string().optional().nullable(),
-  gstin: z
-    .string()
-    .regex(/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/, "Invalid GSTIN format")
-    .optional()
-    .nullable(),
-  pan: z
-    .string()
-    .regex(/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/, "Invalid PAN format")
-    .optional()
-    .nullable(),
-  financialYearStart: z.number().min(1).max(12).default(4),
-  extraDetails: z
-    .array(
-      z.object({
-        key: z.string().min(1, "Key is required"),
-        value: z.string().min(1, "Value is required"),
+const ALLOWED_TRANSFER_MODES = ["NEFT", "RTGS", "IMPS", "UPI"] as const;
+
+function normalizeNullableTextInput(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  const trimmed = value.trim();
+  return trimmed === "" ? null : trimmed;
+}
+
+const BusinessProfileInputSchema = z
+  .object({
+    name: z.string().min(1, "Business name is required"),
+    country: z.string().min(1, "Country is required").default("India"),
+    phone: z.string().optional().nullable(),
+    businessType: z.string().optional().nullable(),
+    industryType: z.string().optional().nullable(),
+    registrationType: z.string().optional().nullable(),
+    street: z.string().optional().nullable(),
+    area: z.string().optional().nullable(),
+    city: z.string().optional().nullable(),
+    state: z.string().optional().nullable(),
+    pincode: z.string().optional().nullable(),
+    gstin: z
+      .string()
+      .regex(/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/, "Invalid GSTIN format")
+      .optional()
+      .nullable(),
+    pan: z
+      .string()
+      .regex(/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/, "Invalid PAN format")
+      .optional()
+      .nullable(),
+    financialYearStart: z.number().min(1).max(12).default(4),
+    extraDetails: z
+      .array(
+        z.object({
+          key: z.string().min(1, "Key is required"),
+          value: z.string().min(1, "Value is required"),
+        })
+      )
+      .optional()
+      .nullable(),
+    signatureUrl: z.string().url("Invalid signature URL").optional().nullable(),
+    logoUrl: z.string().url("Invalid logo URL").optional().nullable(),
+    email: z.string().email().optional().nullable(),
+    accountHolderName: z.preprocess(
+      normalizeNullableTextInput,
+      z.string().max(200).nullable().optional()
+    ),
+    bankAccountNumber: z.preprocess(
+      normalizeNullableTextInput,
+      z
+        .string()
+        .regex(/^\d{6,34}$/, "bankAccountNumber must be 6 to 34 digits")
+        .nullable()
+        .optional()
+    ),
+    confirmAccountNumber: z.preprocess(
+      normalizeNullableTextInput,
+      z
+        .string()
+        .regex(/^\d{6,34}$/, "confirmAccountNumber must be 6 to 34 digits")
+        .nullable()
+        .optional()
+    ),
+    bankName: z.preprocess(normalizeNullableTextInput, z.string().max(200).nullable().optional()),
+    branchName: z.preprocess(normalizeNullableTextInput, z.string().max(200).nullable().optional()),
+    ifscCode: z.preprocess(
+      normalizeNullableTextInput,
+      z
+        .string()
+        .regex(/^[A-Za-z0-9]{11}$/, "ifscCode must be exactly 11 alphanumeric characters")
+        .transform((value) => value.toUpperCase())
+        .nullable()
+        .optional()
+    ),
+    bankCity: z.preprocess(normalizeNullableTextInput, z.string().max(100).nullable().optional()),
+    bankState: z.preprocess(normalizeNullableTextInput, z.string().max(100).nullable().optional()),
+    transferModes: z
+      .array(z.string())
+      .optional()
+      .nullable()
+      .transform((modes) => {
+        if (!modes) return modes;
+        const normalized = modes.map((mode) => mode.trim().toUpperCase());
+        return Array.from(new Set(normalized));
       })
-    )
-    .optional()
-    .nullable(),
-  signatureUrl: z.string().url("Invalid signature URL").optional().nullable(),
-  logoUrl: z.string().url("Invalid logo URL").optional().nullable(),
-  email: z.string().email().optional().nullable(),
-  taxType: z.enum(BUSINESS_TAX_TYPES).default("GST"),
-});
+      .refine(
+        (modes) =>
+          !modes ||
+          modes.every((mode) => (ALLOWED_TRANSFER_MODES as readonly string[]).includes(mode)),
+        {
+          message: "transferModes can only include NEFT, RTGS, IMPS, UPI",
+        }
+      ),
+    taxType: z.enum(BUSINESS_TAX_TYPES).default("GST"),
+  })
+  .superRefine((data, ctx) => {
+    if (data.confirmAccountNumber && !data.bankAccountNumber) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["confirmAccountNumber"],
+        message: "confirmAccountNumber requires bankAccountNumber",
+      });
+      return;
+    }
+
+    if (
+      data.bankAccountNumber &&
+      data.confirmAccountNumber &&
+      data.bankAccountNumber !== data.confirmAccountNumber
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["confirmAccountNumber"],
+        message: "bankAccountNumber and confirmAccountNumber must match",
+      });
+    }
+  });
+
+export const BusinessProfileSchema = BusinessProfileInputSchema.transform(
+  ({ confirmAccountNumber: _confirmAccountNumber, ...rest }) => rest
+);
