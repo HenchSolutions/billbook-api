@@ -29,6 +29,20 @@
       "when": 1775858523350,
       "tag": "0003_luxuriant_captain_flint",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1775865487199,
+      "tag": "0004_mushy_randall_flagg",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1775903400000,
+      "tag": "0005_seed_business_industry_types",
+      "breakpoints": true
     }
   ]
 }

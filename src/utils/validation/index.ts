@@ -27,7 +27,7 @@ export {
   VerifySignupOtpSchema,
 } from "./auth.js";
 
-export { BusinessProfileSchema } from "./business.js";
+export { BusinessTypeValueSchema, BusinessProfileSchema } from "./business.js";
 export {
   UpdateBusinessSettingsSchema,
   type UpdateBusinessSettingsInput,

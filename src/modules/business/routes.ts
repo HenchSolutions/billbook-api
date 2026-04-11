@@ -46,6 +46,52 @@ router.put(
 );
 
 /**
+ * Business type options (global predefined + business custom)
+ */
+router.get(
+  "/business-types",
+  asyncHandler((req, res) => businessController.listBusinessTypes(req, res))
+);
+router.post(
+  "/business-types",
+  authorizeRole("OWNER"),
+  asyncHandler((req, res) => businessController.createBusinessType(req, res))
+);
+router.put(
+  "/business-types/:businessTypeId",
+  authorizeRole("OWNER"),
+  asyncHandler((req, res) => businessController.updateBusinessType(req, res))
+);
+router.delete(
+  "/business-types/:businessTypeId",
+  authorizeRole("OWNER"),
+  asyncHandler((req, res) => businessController.deleteBusinessType(req, res))
+);
+
+/**
+ * Industry type options (global predefined + business custom)
+ */
+router.get(
+  "/industry-types",
+  asyncHandler((req, res) => businessController.listIndustryTypes(req, res))
+);
+router.post(
+  "/industry-types",
+  authorizeRole("OWNER"),
+  asyncHandler((req, res) => businessController.createIndustryType(req, res))
+);
+router.put(
+  "/industry-types/:industryTypeId",
+  authorizeRole("OWNER"),
+  asyncHandler((req, res) => businessController.updateIndustryType(req, res))
+);
+router.delete(
+  "/industry-types/:industryTypeId",
+  authorizeRole("OWNER"),
+  asyncHandler((req, res) => businessController.deleteIndustryType(req, res))
+);
+
+/**
  * GET /business/users
  * @returns { users: [{ id, userId, email, firstName, lastName, role, isActive, createdAt }], count }
  */

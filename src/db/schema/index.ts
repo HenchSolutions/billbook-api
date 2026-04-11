@@ -4,6 +4,7 @@ export * from "./audit.schema.js";
 export * from "./business-transactions.schema.js";
 export * from "./business.schema.js";
 export * from "./business-validity-audit.schema.js";
+export * from "./business-classification.schema.js";
 export * from "./business-settings.schema.js";
 export * from "./categories.schema.js";
 export * from "./idempotency.schema.js";
