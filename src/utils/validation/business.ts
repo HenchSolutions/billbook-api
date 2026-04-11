@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { BUSINESS_TAX_TYPES } from "../../constants/index.js";
 
+export const BusinessTypeValueSchema = z.object({
+  name: z.string().min(1, "Name is required").max(100).trim(),
+});
+
 const ALLOWED_TRANSFER_MODES = ["NEFT", "RTGS", "IMPS", "UPI"] as const;
 
 function normalizeNullableTextInput(value: unknown): unknown {

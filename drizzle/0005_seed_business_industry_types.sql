@@ -1,0 +1,42 @@
+INSERT INTO "business_types" ("business_id", "name") VALUES
+	(NULL, 'Retail'),
+	(NULL, 'Wholesale'),
+	(NULL, 'Manufacturer'),
+	(NULL, 'Distributor'),
+	(NULL, 'Service Provider'),
+	(NULL, 'E-commerce'),
+	(NULL, 'Trader'),
+	(NULL, 'Freelancer')
+ON CONFLICT ("name") WHERE ("business_id" IS NULL) DO NOTHING;--> statement-breakpoint
+
+INSERT INTO "industry_types" ("business_id", "name") VALUES
+	(NULL, 'FMCG'),
+	(NULL, 'Textiles'),
+	(NULL, 'Electronics'),
+	(NULL, 'Pharmaceuticals'),
+	(NULL, 'Automotive'),
+	(NULL, 'Construction'),
+	(NULL, 'Healthcare'),
+	(NULL, 'Education'),
+	(NULL, 'Information Technology'),
+	(NULL, 'Hospitality'),
+	(NULL, 'Food & Beverages'),
+	(NULL, 'Agriculture'),
+	(NULL, 'Real Estate'),
+	(NULL, 'Logistics & Supply Chain'),
+	(NULL, 'Telecommunications'),
+	(NULL, 'Banking & Financial Services'),
+	(NULL, 'Insurance'),
+	(NULL, 'Media & Entertainment'),
+	(NULL, 'Advertising & Marketing'),
+	(NULL, 'Travel & Tourism'),
+	(NULL, 'Beauty & Personal Care'),
+	(NULL, 'Jewellery'),
+	(NULL, 'Chemicals'),
+	(NULL, 'Metals & Mining'),
+	(NULL, 'Energy & Utilities'),
+	(NULL, 'Furniture & Home Decor'),
+	(NULL, 'Printing & Packaging'),
+	(NULL, 'Sports & Fitness'),
+	(NULL, 'NGO / Non-profit')
+ON CONFLICT ("name") WHERE ("business_id" IS NULL) DO NOTHING;

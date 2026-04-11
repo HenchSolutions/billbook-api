@@ -12,6 +12,7 @@ import {
   type BusinessSettingsPatch,
   type BusinessSettingsRow,
 } from "./settings.repository.js";
+import { businessTypeRepository, industryTypeRepository } from "./type.repository.js";
 
 function normalizeSettingsPrefix(v: string | null | undefined): string | null {
   if (v == null) return null;
@@ -104,6 +105,126 @@ export class BusinessService {
 
   async getBusinessUsers(businessId: number) {
     return businessRepository.getBusinessUsers(businessId);
+  }
+
+  async listBusinessTypes(businessId: number, opts?: { search?: string; limit?: number }) {
+    return businessTypeRepository.listForBusiness(businessId, opts);
+  }
+
+  async createBusinessType(businessId: number, userId: number, input: { name: string }) {
+    const name = input.name.trim();
+    const exists = await businessTypeRepository.existsByName(businessId, name);
+    if (exists) {
+      throw new ApiError(409, "Business type with this name already exists", {
+        code: ErrorCode.CONFLICT,
+      });
+    }
+    return businessTypeRepository.createCustom({ businessId, name, createdBy: userId });
+  }
+
+  async updateBusinessType(businessTypeId: number, businessId: number, input: { name: string }) {
+    const existing = await businessTypeRepository.getById(businessTypeId);
+    if (!existing) {
+      throw new ApiError(404, "Business type not found", { code: ErrorCode.NOT_FOUND });
+    }
+    if (existing.business_id !== businessId) {
+      throw new ApiError(403, "Cannot update a predefined business type", {
+        code: ErrorCode.FORBIDDEN,
+      });
+    }
+    const name = input.name.trim();
+    const exists = await businessTypeRepository.existsByNameExcluding(
+      businessId,
+      name,
+      businessTypeId
+    );
+    if (exists) {
+      throw new ApiError(409, "Business type with this name already exists", {
+        code: ErrorCode.CONFLICT,
+      });
+    }
+    const updated = await businessTypeRepository.updateCustom(businessTypeId, businessId, name);
+    if (!updated) {
+      throw new ApiError(404, "Business type not found", { code: ErrorCode.NOT_FOUND });
+    }
+    return updated;
+  }
+
+  async deleteBusinessType(businessTypeId: number, businessId: number) {
+    const existing = await businessTypeRepository.getById(businessTypeId);
+    if (!existing) {
+      throw new ApiError(404, "Business type not found", { code: ErrorCode.NOT_FOUND });
+    }
+    if (existing.business_id !== businessId) {
+      throw new ApiError(403, "Cannot delete a predefined business type", {
+        code: ErrorCode.FORBIDDEN,
+      });
+    }
+    const deleted = await businessTypeRepository.deleteCustom(businessTypeId, businessId);
+    if (!deleted) {
+      throw new ApiError(404, "Business type not found", { code: ErrorCode.NOT_FOUND });
+    }
+    return deleted;
+  }
+
+  async listIndustryTypes(businessId: number, opts?: { search?: string; limit?: number }) {
+    return industryTypeRepository.listForBusiness(businessId, opts);
+  }
+
+  async createIndustryType(businessId: number, userId: number, input: { name: string }) {
+    const name = input.name.trim();
+    const exists = await industryTypeRepository.existsByName(businessId, name);
+    if (exists) {
+      throw new ApiError(409, "Industry type with this name already exists", {
+        code: ErrorCode.CONFLICT,
+      });
+    }
+    return industryTypeRepository.createCustom({ businessId, name, createdBy: userId });
+  }
+
+  async updateIndustryType(industryTypeId: number, businessId: number, input: { name: string }) {
+    const existing = await industryTypeRepository.getById(industryTypeId);
+    if (!existing) {
+      throw new ApiError(404, "Industry type not found", { code: ErrorCode.NOT_FOUND });
+    }
+    if (existing.business_id !== businessId) {
+      throw new ApiError(403, "Cannot update a predefined industry type", {
+        code: ErrorCode.FORBIDDEN,
+      });
+    }
+    const name = input.name.trim();
+    const exists = await industryTypeRepository.existsByNameExcluding(
+      businessId,
+      name,
+      industryTypeId
+    );
+    if (exists) {
+      throw new ApiError(409, "Industry type with this name already exists", {
+        code: ErrorCode.CONFLICT,
+      });
+    }
+    const updated = await industryTypeRepository.updateCustom(industryTypeId, businessId, name);
+    if (!updated) {
+      throw new ApiError(404, "Industry type not found", { code: ErrorCode.NOT_FOUND });
+    }
+    return updated;
+  }
+
+  async deleteIndustryType(industryTypeId: number, businessId: number) {
+    const existing = await industryTypeRepository.getById(industryTypeId);
+    if (!existing) {
+      throw new ApiError(404, "Industry type not found", { code: ErrorCode.NOT_FOUND });
+    }
+    if (existing.business_id !== businessId) {
+      throw new ApiError(403, "Cannot delete a predefined industry type", {
+        code: ErrorCode.FORBIDDEN,
+      });
+    }
+    const deleted = await industryTypeRepository.deleteCustom(industryTypeId, businessId);
+    if (!deleted) {
+      throw new ApiError(404, "Industry type not found", { code: ErrorCode.NOT_FOUND });
+    }
+    return deleted;
   }
 
   async getBusinessDashboard(businessId: number) {
