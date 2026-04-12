@@ -17,6 +17,15 @@ router.get(
 );
 
 /**
+ * GET /admin/transactions?startDate&endDate&limit&offset&businessId?
+ * Cross-tenant `business_transactions` (customer businesses only; excludes admin org).
+ */
+router.get(
+  "/transactions",
+  asyncHandler((req, res) => adminController.listPlatformTransactions(req, res))
+);
+
+/**
  * PATCH /admin/businesses/:businessId/validity
  * @body { additionalDays, remarks }
  */

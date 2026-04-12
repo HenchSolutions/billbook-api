@@ -16,7 +16,6 @@ import {
   payoutRegisterToCsv,
   receiptRegisterToCsv,
   receivablesAgingToCsv,
-  transactionRegisterToCsv,
 } from "./csv-maps.js";
 import { reportingService } from "./service.js";
 
@@ -120,21 +119,6 @@ export class ReportingController {
       return sendCsv(res, "payout-register.csv", headers, rows);
     }
     return ResponseHelper.success(res, report, "Payout register retrieved successfully");
-  }
-
-  async getTransactionRegister(req: Request, res: Response) {
-    const q = ReportRegisterQuerySchema.parse(req.query);
-    const report = await reportingService.getTransactionRegister(
-      getBusinessId(req),
-      q.startDate,
-      q.endDate,
-      q.limit
-    );
-    if (q.format === "csv") {
-      const { headers, rows } = transactionRegisterToCsv(report);
-      return sendCsv(res, "transaction-register.csv", headers, rows);
-    }
-    return ResponseHelper.success(res, report, "Transaction register retrieved successfully");
   }
 
   async getDashboard(req: Request, res: Response) {

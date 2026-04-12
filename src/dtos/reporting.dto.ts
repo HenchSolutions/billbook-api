@@ -206,8 +206,17 @@ export interface TransactionRegisterRowDto {
   createdAt: Date;
 }
 
-export interface TransactionRegisterResponseDto {
+/** Cross-tenant `business_transactions` rows (admin console). */
+export interface AdminPlatformTransactionRowDto extends TransactionRegisterRowDto {
+  businessId: number;
+  businessName: string;
+  organizationCode: string | null;
+}
+
+export interface AdminPlatformTransactionsResponseDto {
   period: { startDate: string; endDate: string };
   limit: number;
-  transactions: TransactionRegisterRowDto[];
+  offset: number;
+  total: number;
+  transactions: AdminPlatformTransactionRowDto[];
 }

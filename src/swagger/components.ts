@@ -2874,7 +2874,21 @@ export const swaggerComponents = {
         createdAt: { type: "string" as const, format: "date-time" },
       },
     },
-    TransactionRegisterReport: {
+    AdminPlatformTransactionRow: {
+      allOf: [
+        { $ref: "#/components/schemas/TransactionRegisterRow" },
+        {
+          type: "object" as const,
+          required: ["businessId", "businessName", "organizationCode"] as const,
+          properties: {
+            businessId: { type: "integer" as const },
+            businessName: { type: "string" as const },
+            organizationCode: { type: "string" as const, nullable: true },
+          },
+        },
+      ],
+    },
+    AdminPlatformTransactionsReport: {
       type: "object" as const,
       properties: {
         period: {
@@ -2885,9 +2899,11 @@ export const swaggerComponents = {
           },
         },
         limit: { type: "integer" as const },
+        offset: { type: "integer" as const },
+        total: { type: "integer" as const },
         transactions: {
           type: "array" as const,
-          items: { $ref: "#/components/schemas/TransactionRegisterRow" },
+          items: { $ref: "#/components/schemas/AdminPlatformTransactionRow" },
         },
       },
     },

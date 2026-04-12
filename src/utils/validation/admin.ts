@@ -1,10 +1,22 @@
 import { z } from "zod";
-import { limitQuery, offsetQuery } from "./common.js";
+import { DateRangeSchema, limitQuery, offsetQuery } from "./common.js";
 
 export const ListAdminBusinessesQuerySchema = z.object({
   limit: limitQuery(50, 500),
   offset: offsetQuery,
 });
+
+/** Platform-wide transaction register (`business_transactions`), excluding the reserved admin org. */
+export const ListAdminTransactionsQuerySchema = DateRangeSchema.and(
+  z.object({
+    limit: limitQuery(2000, 5000),
+    offset: offsetQuery,
+    businessId: z.preprocess(
+      (v) => (v === "" || v === undefined ? undefined : v),
+      z.coerce.number().int().positive().optional()
+    ),
+  })
+);
 
 export const ExtendBusinessValiditySchema = z.object({
   additionalDays: z.coerce.number().int().min(1).max(3650),
