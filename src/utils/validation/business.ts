@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { BUSINESS_TAX_TYPES } from "../../constants/index.js";
+import { StrongPasswordSchema } from "./auth.js";
 
 export const BusinessTypeValueSchema = z.object({
   name: z.string().min(1, "Name is required").max(100).trim(),
@@ -127,3 +128,15 @@ const BusinessProfileInputSchema = z
 export const BusinessProfileSchema = BusinessProfileInputSchema.transform(
   ({ confirmAccountNumber: _confirmAccountNumber, ...rest }) => rest
 );
+
+/** OWNER creates staff. Password required for new users and reactivating inactive STAFF; optional when linking an existing BillBook user who is not yet in this business. */
+export const CreateStaffSchema = z.object({
+  email: z.string().email("Invalid email address").toLowerCase(),
+  password: StrongPasswordSchema.optional(),
+  firstName: z.string().min(1).max(100).trim().optional(),
+  lastName: z.string().min(1).max(100).trim().optional(),
+});
+
+export const UpdateStaffMembershipSchema = z.object({
+  isActive: z.boolean(),
+});

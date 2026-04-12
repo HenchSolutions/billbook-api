@@ -2368,6 +2368,28 @@ export const swaggerComponents = {
         count: { type: "integer" as const },
       },
     },
+    CreateStaffRequest: {
+      type: "object" as const,
+      required: ["email"] as const,
+      properties: {
+        email: { type: "string" as const, format: "email" as const },
+        password: {
+          type: "string" as const,
+          minLength: 8,
+          description:
+            "Required when creating a new user or reactivating inactive STAFF. Omit when linking an existing BillBook account to this business (they keep their current password).",
+        },
+        firstName: { type: "string" as const },
+        lastName: { type: "string" as const },
+      },
+    },
+    UpdateStaffMembershipRequest: {
+      type: "object" as const,
+      required: ["isActive"] as const,
+      properties: {
+        isActive: { type: "boolean" as const },
+      },
+    },
     UpdateInvoice: {
       type: "object" as const,
       properties: {

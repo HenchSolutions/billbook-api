@@ -93,6 +93,7 @@ export const swaggerPathsBusiness = {
   "/api/business/users": {
     get: {
       summary: "List business users",
+      description: "OWNER only — team directory (emails and roles).",
       tags: ["Business"],
       security: [{ BearerAuth: [] }],
       responses: {
@@ -105,6 +106,73 @@ export const swaggerPathsBusiness = {
           },
         },
         "401": { $ref: "#/components/responses/Unauthorized" },
+        "403": { $ref: "#/components/responses/Forbidden" },
+      },
+    },
+    post: {
+      summary: "Add staff member",
+      description:
+        "OWNER only. Creates STAFF membership: new user (password required), links an existing BillBook user to this org (password omitted — they keep their password), or reactivates inactive STAFF (password required). Staff sign in with the same organization code + email + password and complete OTP login. On success, an email is sent to the staff address with organization code and login instructions (includes the new password when applicable).",
+      tags: ["Business"],
+      security: [{ BearerAuth: [] }],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": { schema: { $ref: "#/components/schemas/CreateStaffRequest" } },
+        },
+      },
+      responses: {
+        "201": {
+          description: "Staff member created or linked",
+          content: {
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/BusinessUser"),
+            },
+          },
+        },
+        "400": { $ref: "#/components/responses/ValidationError" },
+        "401": { $ref: "#/components/responses/Unauthorized" },
+        "403": { $ref: "#/components/responses/Forbidden" },
+        "409": { description: "User is already an owner or member of this business" },
+      },
+    },
+  },
+  "/api/business/users/{businessUserId}": {
+    patch: {
+      summary: "Update staff membership (activate / deactivate)",
+      description:
+        "OWNER only. Sets `isActive` on a STAFF row. Deactivating clears the user's refresh token (they are signed out everywhere). Cannot modify OWNER memberships.",
+      tags: ["Business"],
+      security: [{ BearerAuth: [] }],
+      parameters: [
+        {
+          name: "businessUserId",
+          in: "path" as const,
+          required: true,
+          schema: { type: "integer" as const },
+        },
+      ],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: { $ref: "#/components/schemas/UpdateStaffMembershipRequest" },
+          },
+        },
+      },
+      responses: {
+        "200": {
+          description: "Updated membership",
+          content: {
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/BusinessUser"),
+            },
+          },
+        },
+        "400": { $ref: "#/components/responses/ValidationError" },
+        "401": { $ref: "#/components/responses/Unauthorized" },
+        "403": { $ref: "#/components/responses/Forbidden" },
+        "404": { $ref: "#/components/responses/NotFound" },
       },
     },
   },

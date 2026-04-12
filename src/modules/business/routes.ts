@@ -92,12 +92,30 @@ router.delete(
 );
 
 /**
- * GET /business/users
- * @returns { users: [{ id, userId, email, firstName, lastName, role, isActive, createdAt }], count }
+ * GET /business/users — OWNER only (team directory)
  */
 router.get(
   "/users",
+  authorizeRole("OWNER"),
   asyncHandler((req, res) => businessController.getUsers(req, res))
+);
+
+/**
+ * POST /business/users — OWNER adds STAFF (new account, link existing user, or reactivate inactive STAFF)
+ */
+router.post(
+  "/users",
+  authorizeRole("OWNER"),
+  asyncHandler((req, res) => businessController.createStaff(req, res))
+);
+
+/**
+ * PATCH /business/users/:businessUserId — OWNER activates/deactivates STAFF (not owners)
+ */
+router.patch(
+  "/users/:businessUserId",
+  authorizeRole("OWNER"),
+  asyncHandler((req, res) => businessController.updateStaffMembership(req, res))
 );
 
 /**

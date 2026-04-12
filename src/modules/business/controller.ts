@@ -6,7 +6,9 @@ import { parsePathId } from "../../utils/route-params.js";
 import {
   BusinessTypeValueSchema,
   BusinessProfileSchema,
+  CreateStaffSchema,
   UpdateBusinessSettingsSchema,
+  UpdateStaffMembershipSchema,
 } from "../../utils/validation/index.js";
 import { businessService } from "./service.js";
 
@@ -36,6 +38,31 @@ export class BusinessController {
       res,
       { users: users.map(toBusinessUserResponseDto), count: users.length },
       "Business users retrieved successfully"
+    );
+  }
+
+  async createStaff(req: Request, res: Response) {
+    const validated = CreateStaffSchema.parse(req.body);
+    const row = await businessService.createStaffMember(getBusinessId(req), validated);
+    return ResponseHelper.created(
+      res,
+      toBusinessUserResponseDto(row),
+      "Staff member added successfully"
+    );
+  }
+
+  async updateStaffMembership(req: Request, res: Response) {
+    const validated = UpdateStaffMembershipSchema.parse(req.body);
+    const membershipId = parsePathId(req.params.businessUserId, "businessUserId");
+    const row = await businessService.updateStaffMembership(
+      getBusinessId(req),
+      membershipId,
+      validated
+    );
+    return ResponseHelper.success(
+      res,
+      toBusinessUserResponseDto(row),
+      "Team member updated successfully"
     );
   }
 

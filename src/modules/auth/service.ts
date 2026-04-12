@@ -49,12 +49,22 @@ export class AuthService {
       });
     }
 
-    // 3. Issue new token pair
+    const membership = await authRepository.getBusinessUser(payload.businessId, payload.userId, {
+      activeMembershipOnly: true,
+    });
+    if (!membership) {
+      await authRepository.clearRefreshTokenHash(payload.userId);
+      throw new ApiError(401, "Refresh token has been revoked", {
+        code: ErrorCode.INVALID_CREDENTIALS,
+      });
+    }
+
+    // 3. Issue new token pair (role refreshed from DB)
     const newPayload: IJWTPayload = {
       userId: payload.userId,
       email: payload.email,
       businessId: payload.businessId,
-      role: payload.role,
+      role: membership.role as "OWNER" | "STAFF" | "ADMIN",
     };
     const newTokens = createTokenPair(newPayload);
 
@@ -284,8 +294,10 @@ export class AuthService {
       });
     }
 
-    // Verify user belongs to organization
-    const businessUser = await authRepository.getBusinessUser(business.id, user.id);
+    // Verify user belongs to organization (active membership only)
+    const businessUser = await authRepository.getBusinessUser(business.id, user.id, {
+      activeMembershipOnly: true,
+    });
     if (!businessUser) {
       throw new ApiError(403, "User does not have access to this organization", {
         code: ErrorCode.FORBIDDEN,
@@ -385,8 +397,10 @@ export class AuthService {
       });
     }
 
-    // Verify user has access to business
-    const businessUser = await authRepository.getBusinessUser(business.id, user.id);
+    // Verify user has access to business (active membership only)
+    const businessUser = await authRepository.getBusinessUser(business.id, user.id, {
+      activeMembershipOnly: true,
+    });
     if (!businessUser) {
       throw new ApiError(403, "User does not have access to this organization", {
         code: ErrorCode.FORBIDDEN,
@@ -470,7 +484,9 @@ export class AuthService {
       });
     }
 
-    const businessUser = await authRepository.getBusinessUser(business.id, user.id);
+    const businessUser = await authRepository.getBusinessUser(business.id, user.id, {
+      activeMembershipOnly: true,
+    });
     if (!businessUser || businessUser.role !== "ADMIN") {
       throw new ApiError(403, "User does not have access to this organization", {
         code: ErrorCode.FORBIDDEN,
@@ -540,7 +556,9 @@ export class AuthService {
       });
     }
 
-    const businessUser = await authRepository.getBusinessUser(business.id, user.id);
+    const businessUser = await authRepository.getBusinessUser(business.id, user.id, {
+      activeMembershipOnly: true,
+    });
     if (!businessUser) {
       throw new ApiError(400, PASSWORD_RESET_REQUEST_INVALID_MSG, {
         code: ErrorCode.PASSWORD_RESET_FAILED,
@@ -615,7 +633,9 @@ export class AuthService {
       });
     }
 
-    const businessUser = await authRepository.getBusinessUser(business.id, user.id);
+    const businessUser = await authRepository.getBusinessUser(business.id, user.id, {
+      activeMembershipOnly: true,
+    });
     if (!businessUser) {
       await authRepository.clearOtp(email, "RESET_PASSWORD");
       throw new ApiError(400, PASSWORD_RESET_VERIFY_FAILED_MSG, {
