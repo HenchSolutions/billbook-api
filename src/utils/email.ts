@@ -4,10 +4,12 @@ import {
   buildPasswordResetOtpEmail,
   buildRegistrationNotifyEmail,
   buildSignupLoginOtpEmail,
+  buildStaffInviteEmail,
   buildWelcomeEmail,
   type LowStockAlertEmailTemplateInput,
   type OtpEmailTemplateInput,
   type RegistrationNotifyEmailTemplateInput,
+  type StaffInviteEmailTemplateInput,
   type WelcomeEmailTemplateInput,
 } from "../templates/email/index.js";
 
@@ -47,6 +49,11 @@ interface SendLowStockAlertOptions {
   currentStock: string;
   minimumStock: string;
   businessName?: string;
+}
+
+interface SendStaffInviteEmailOptions {
+  to: string;
+  input: StaffInviteEmailTemplateInput;
 }
 
 export class EmailService {
@@ -155,6 +162,12 @@ export class EmailService {
     };
     const { subject, html } = buildLowStockAlertEmail(input);
     await this.sendRenderedEmail({ to: options.email, subject, html });
+  }
+
+  /** Notifies a new or linked staff member with org code and login instructions (includes password when owner set one). */
+  async sendStaffInviteEmail(options: SendStaffInviteEmailOptions): Promise<void> {
+    const { subject, html } = buildStaffInviteEmail(options.input);
+    await this.sendRenderedEmail({ to: options.to, subject, html });
   }
 }
 

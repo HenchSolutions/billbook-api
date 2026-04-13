@@ -24,24 +24,50 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
     super(db, businesses, businesses.id);
   }
 
+  private businessUserSelectShape() {
+    return {
+      id: businessUsers.id,
+      businessId: businessUsers.business_id,
+      userId: businessUsers.user_id,
+      role: businessUsers.role,
+      email: users.email,
+      firstName: users.first_name,
+      lastName: users.last_name,
+      isActive: businessUsers.is_active,
+      createdAt: businessUsers.created_at,
+    };
+  }
+
   async getBusinessUsers(businessId: number) {
     const result = await db
-      .select({
-        id: businessUsers.id,
-        businessId: businessUsers.business_id,
-        userId: businessUsers.user_id,
-        role: businessUsers.role,
-        email: users.email,
-        firstName: users.first_name,
-        lastName: users.last_name,
-        isActive: businessUsers.is_active,
-        createdAt: businessUsers.created_at,
-      })
+      .select(this.businessUserSelectShape())
       .from(businessUsers)
       .innerJoin(users, eq(businessUsers.user_id, users.id))
       .where(eq(businessUsers.business_id, businessId));
 
     return result;
+  }
+
+  async getBusinessUserMembershipById(businessId: number, membershipId: number) {
+    const result = await db
+      .select(this.businessUserSelectShape())
+      .from(businessUsers)
+      .innerJoin(users, eq(businessUsers.user_id, users.id))
+      .where(and(eq(businessUsers.business_id, businessId), eq(businessUsers.id, membershipId)))
+      .limit(1);
+
+    return result[0] ?? null;
+  }
+
+  async setBusinessUserMembershipActive(
+    businessId: number,
+    membershipId: number,
+    isActive: boolean
+  ) {
+    await db
+      .update(businessUsers)
+      .set({ is_active: isActive, updated_at: new Date() })
+      .where(and(eq(businessUsers.business_id, businessId), eq(businessUsers.id, membershipId)));
   }
 
   /** Owner email and business name for notifications (e.g. low stock alert). */

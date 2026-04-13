@@ -1,4 +1,5 @@
-import { successEnvelopeData } from "../success-envelope.js";
+import { MAX_REPORT_DATE_RANGE_MONTHS } from "../../utils/validation/common.js";
+import { successEnvelope, successEnvelopeData } from "../success-envelope.js";
 
 export const swaggerPathsAdmin = {
   "/api/admin/businesses": {
@@ -37,6 +38,60 @@ export const swaggerPathsAdmin = {
             },
           },
         },
+        "401": { $ref: "#/components/responses/Unauthorized" },
+        "403": { $ref: "#/components/responses/Forbidden" },
+      },
+    },
+  },
+  "/api/admin/transactions": {
+    get: {
+      summary: "Platform transaction register (admin)",
+      description: `Cross-tenant \`business_transactions\` for all **customer** businesses (excludes the reserved admin org). Optional **businessId** filters to one tenant. Paginated with **offset**. Same max **${MAX_REPORT_DATE_RANGE_MONTHS}**-month window as reports. Requires JWT with role **ADMIN** (admin organization).`,
+      tags: ["Admin"],
+      security: [{ BearerAuth: [] }],
+      parameters: [
+        {
+          name: "startDate",
+          in: "query" as const,
+          required: true,
+          schema: { type: "string" as const, format: "date" },
+        },
+        {
+          name: "endDate",
+          in: "query" as const,
+          required: true,
+          schema: { type: "string" as const, format: "date" },
+        },
+        {
+          name: "limit",
+          in: "query" as const,
+          required: false,
+          schema: { type: "integer" as const, default: 2000, minimum: 1, maximum: 5000 },
+        },
+        {
+          name: "offset",
+          in: "query" as const,
+          required: false,
+          schema: { type: "integer" as const, default: 0, minimum: 0 },
+        },
+        {
+          name: "businessId",
+          in: "query" as const,
+          required: false,
+          schema: { type: "integer" as const, minimum: 1 },
+          description: "Optional: restrict to a single business id.",
+        },
+      ],
+      responses: {
+        "200": {
+          description: "Paginated transactions with total count",
+          content: {
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/AdminPlatformTransactionsReport"),
+            },
+          },
+        },
+        "400": { $ref: "#/components/responses/ValidationError" },
         "401": { $ref: "#/components/responses/Unauthorized" },
         "403": { $ref: "#/components/responses/Forbidden" },
       },

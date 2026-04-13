@@ -8,7 +8,6 @@ import type {
   PayoutRegisterResponseDto,
   ReceiptRegisterResponseDto,
   ReceivablesAgingResponseDto,
-  TransactionRegisterResponseDto,
 } from "../../dtos/index.js";
 import {
   moneyAdd,
@@ -381,41 +380,6 @@ export class ReportingService {
         totalPayable,
         creditorCount,
       },
-    };
-  }
-
-  async getTransactionRegister(
-    businessId: number,
-    startDate: string,
-    endDate: string,
-    limit: number
-  ): Promise<TransactionRegisterResponseDto> {
-    const start = new Date(startDate);
-    const end = new Date(endDate);
-    const rows = await reportingRepository.getTransactionRegister(businessId, start, end, limit);
-
-    return {
-      period: { startDate, endDate },
-      limit,
-      transactions: rows.map((r) => ({
-        id: r.id,
-        kind: r.kind,
-        amount: toMoneyString(r.amount),
-        partyId: r.partyId,
-        partyName: r.partyName ?? null,
-        referenceType: r.referenceType,
-        referenceId: r.referenceId,
-        invoiceType: r.invoiceType,
-        invoiceNumber: r.invoiceNumber,
-        paymentCategory: r.paymentCategory,
-        paymentMethod: r.paymentMethod,
-        referenceNumber: r.referenceNumber,
-        notes: r.notes,
-        payeeName: r.payeeName,
-        expenseCategory: r.expenseCategory,
-        partyLedgerEntryId: r.partyLedgerEntryId,
-        createdAt: r.createdAt,
-      })),
     };
   }
 }

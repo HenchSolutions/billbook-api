@@ -297,6 +297,8 @@ export const swaggerPathsAuth = {
   "/api/auth/me": {
     get: {
       summary: "Get current authenticated user",
+      description:
+        "Requires a valid access token scoped to a business. Membership and role are refreshed from the database (same as other business routes).",
       tags: ["Auth"],
       security: [{ BearerAuth: [] }],
       responses: {
@@ -309,6 +311,7 @@ export const swaggerPathsAuth = {
           },
         },
         "401": { $ref: "#/components/responses/Unauthorized" },
+        "403": { $ref: "#/components/responses/Forbidden" },
       },
     },
   },

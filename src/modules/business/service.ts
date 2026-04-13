@@ -1,10 +1,18 @@
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { ApiError, ErrorCode } from "../../constants/index.js";
+import { db } from "../../db/client.js";
+import { businessUsers, users } from "../../db/schema/index.js";
+import type { BusinessUserQueryResult } from "../../dtos/business.dto.js";
+import { emailService } from "../../utils/email.js";
+import { hashPassword } from "../../utils/hash.js";
 import { toMoneyString } from "../../utils/money.js";
 import {
   BusinessProfileSchema,
+  CreateStaffSchema,
   type UpdateBusinessSettingsInput,
 } from "../../utils/validation/index.js";
+import { authRepository } from "../auth/repository.js";
 import { businessRepository } from "./repository.js";
 import {
   findBusinessSettings,
@@ -105,6 +113,211 @@ export class BusinessService {
 
   async getBusinessUsers(businessId: number) {
     return businessRepository.getBusinessUsers(businessId);
+  }
+
+  /**
+   * OWNER adds STAFF: new user, reactivates inactive STAFF, or links an existing BillBook user to this org.
+   */
+  async createStaffMember(
+    businessId: number,
+    input: z.infer<typeof CreateStaffSchema>
+  ): Promise<BusinessUserQueryResult> {
+    const email = input.email.toLowerCase().trim();
+    const password = input.password;
+    const firstName = input.firstName?.trim() || null;
+    const lastName = input.lastName?.trim() || null;
+
+    const { membershipId, inviteMailPlan } = await db.transaction(async (tx) => {
+      const [existingUser] = await tx.select().from(users).where(eq(users.email, email)).limit(1);
+
+      if (!existingUser) {
+        if (!password) {
+          throw new ApiError(400, "Password is required when creating a new staff account", {
+            code: ErrorCode.BAD_REQUEST,
+          });
+        }
+        const passwordHash = await hashPassword(password);
+        const [newUser] = await tx
+          .insert(users)
+          .values({
+            email,
+            password_hash: passwordHash,
+            first_name: firstName,
+            last_name: lastName,
+            is_active: true,
+            email_verified_at: new Date(),
+          })
+          .returning();
+
+        const [bu] = await tx
+          .insert(businessUsers)
+          .values({
+            business_id: businessId,
+            user_id: newUser.id,
+            role: "STAFF",
+            is_active: true,
+          })
+          .returning();
+
+        return {
+          membershipId: bu.id,
+          inviteMailPlan: { kind: "credentials" as const, plainPassword: password },
+        };
+      }
+
+      const [existingBu] = await tx
+        .select()
+        .from(businessUsers)
+        .where(
+          and(eq(businessUsers.business_id, businessId), eq(businessUsers.user_id, existingUser.id))
+        )
+        .limit(1);
+
+      if (existingBu) {
+        if (existingBu.is_active) {
+          if (existingBu.role === "OWNER") {
+            throw new ApiError(409, "This user is already an owner of this business", {
+              code: ErrorCode.CONFLICT,
+            });
+          }
+          throw new ApiError(409, "This user is already a member of this business", {
+            code: ErrorCode.CONFLICT,
+          });
+        }
+        if (existingBu.role !== "STAFF") {
+          throw new ApiError(403, "Cannot reactivate this membership as staff", {
+            code: ErrorCode.FORBIDDEN,
+          });
+        }
+        if (!password) {
+          throw new ApiError(400, "Password is required to reactivate this staff member", {
+            code: ErrorCode.BAD_REQUEST,
+          });
+        }
+        const passwordHash = await hashPassword(password);
+        await tx
+          .update(users)
+          .set({
+            password_hash: passwordHash,
+            first_name: firstName ?? existingUser.first_name,
+            last_name: lastName ?? existingUser.last_name,
+            updated_at: new Date(),
+          })
+          .where(eq(users.id, existingUser.id));
+
+        await tx
+          .update(businessUsers)
+          .set({ is_active: true, updated_at: new Date() })
+          .where(eq(businessUsers.id, existingBu.id));
+
+        return {
+          membershipId: existingBu.id,
+          inviteMailPlan: { kind: "credentials" as const, plainPassword: password },
+        };
+      }
+
+      const [newBu] = await tx
+        .insert(businessUsers)
+        .values({
+          business_id: businessId,
+          user_id: existingUser.id,
+          role: "STAFF",
+          is_active: true,
+        })
+        .returning();
+
+      const namePatch: {
+        first_name?: string | null;
+        last_name?: string | null;
+        updated_at: Date;
+      } = { updated_at: new Date() };
+      if (firstName != null) namePatch.first_name = firstName;
+      if (lastName != null) namePatch.last_name = lastName;
+      if (firstName != null || lastName != null) {
+        await tx.update(users).set(namePatch).where(eq(users.id, existingUser.id));
+      }
+
+      return {
+        membershipId: newBu.id,
+        inviteMailPlan: { kind: "linked_existing" as const },
+      };
+    });
+
+    const row = await businessRepository.getBusinessUserMembershipById(businessId, membershipId);
+    if (!row) {
+      throw new ApiError(500, "Failed to load staff member after create", {
+        code: ErrorCode.BAD_REQUEST,
+      });
+    }
+
+    const business = await businessRepository.findById(businessId);
+    if (business) {
+      try {
+        const baseInput = {
+          firstName: row.firstName ?? undefined,
+          businessName: business.name,
+          organizationCode: business.organization_code,
+          loginEmail: row.email,
+        };
+        if (inviteMailPlan.kind === "credentials") {
+          await emailService.sendStaffInviteEmail({
+            to: row.email,
+            input: {
+              ...baseInput,
+              variant: "credentials",
+              plainPassword: inviteMailPlan.plainPassword,
+            },
+          });
+        } else {
+          await emailService.sendStaffInviteEmail({
+            to: row.email,
+            input: {
+              ...baseInput,
+              variant: "linked_existing",
+            },
+          });
+        }
+      } catch (e) {
+        console.error("[staff-invite-email]", e);
+      }
+    }
+
+    return row;
+  }
+
+  async updateStaffMembership(
+    businessId: number,
+    membershipId: number,
+    input: { isActive: boolean }
+  ): Promise<BusinessUserQueryResult> {
+    const row = await businessRepository.getBusinessUserMembershipById(businessId, membershipId);
+    if (!row) {
+      throw new ApiError(404, "Team member not found", { code: ErrorCode.NOT_FOUND });
+    }
+    if (row.role === "OWNER") {
+      throw new ApiError(403, "Owner memberships cannot be updated from this endpoint", {
+        code: ErrorCode.FORBIDDEN,
+      });
+    }
+
+    await businessRepository.setBusinessUserMembershipActive(
+      businessId,
+      membershipId,
+      input.isActive
+    );
+
+    if (!input.isActive) {
+      await authRepository.clearRefreshTokenHash(row.userId);
+    }
+
+    const updated = await businessRepository.getBusinessUserMembershipById(
+      businessId,
+      membershipId
+    );
+    if (!updated) {
+      throw new ApiError(404, "Team member not found", { code: ErrorCode.NOT_FOUND });
+    }
+    return updated;
   }
 
   async listBusinessTypes(businessId: number, opts?: { search?: string; limit?: number }) {

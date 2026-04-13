@@ -40,11 +40,22 @@ export class AuthRepository {
     return result[0];
   }
 
-  async getBusinessUser(businessId: number, userId: number) {
+  async getBusinessUser(
+    businessId: number,
+    userId: number,
+    opts?: { activeMembershipOnly?: boolean }
+  ) {
+    const conditions = [
+      eq(businessUsers.business_id, businessId),
+      eq(businessUsers.user_id, userId),
+    ];
+    if (opts?.activeMembershipOnly) {
+      conditions.push(eq(businessUsers.is_active, true));
+    }
     const result = await db
       .select()
       .from(businessUsers)
-      .where(and(eq(businessUsers.business_id, businessId), eq(businessUsers.user_id, userId)))
+      .where(and(...conditions))
       .limit(1);
 
     return result[0];

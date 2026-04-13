@@ -2,7 +2,6 @@ import { and, desc, eq, gte, isNotNull, lte, sql } from "drizzle-orm";
 import { INVOICE_STATUS_FINAL } from "../../constants/invoice.js";
 import { db } from "../../db/client.js";
 import {
-  businessTransactions,
   creditNotes,
   invoices,
   parties,
@@ -266,46 +265,6 @@ export class ReportingRepository {
         )
       )
       .orderBy(desc(creditNotes.created_at), desc(creditNotes.id))
-      .limit(limit);
-  }
-
-  /**
-   * Unified transaction register: `business_transactions` in `created_at` range (new rows only; no backfill).
-   */
-  async getTransactionRegister(businessId: number, startDate: Date, endDate: Date, limit: number) {
-    const start = startOfDay(startDate);
-    const end = endOfDay(endDate);
-
-    return db
-      .select({
-        id: businessTransactions.id,
-        kind: businessTransactions.kind,
-        amount: businessTransactions.amount,
-        partyId: businessTransactions.party_id,
-        partyName: parties.name,
-        referenceType: businessTransactions.reference_type,
-        referenceId: businessTransactions.reference_id,
-        invoiceType: businessTransactions.invoice_type,
-        invoiceNumber: businessTransactions.invoice_number,
-        paymentCategory: businessTransactions.payment_category,
-        paymentMethod: businessTransactions.payment_method,
-        referenceNumber: businessTransactions.reference_number,
-        notes: businessTransactions.notes,
-        payeeName: businessTransactions.payee_name,
-        expenseCategory: businessTransactions.expense_category,
-        partyLedgerEntryId: businessTransactions.party_ledger_entry_id,
-        createdAt: businessTransactions.created_at,
-      })
-      .from(businessTransactions)
-      .leftJoin(parties, eq(businessTransactions.party_id, parties.id))
-      .where(
-        and(
-          eq(businessTransactions.business_id, businessId),
-          gte(businessTransactions.created_at, start),
-          lte(businessTransactions.created_at, end)
-        )
-      )
-      .orderBy(desc(businessTransactions.created_at), desc(businessTransactions.id))
       .limit(limit);
   }
 

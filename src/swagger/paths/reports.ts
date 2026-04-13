@@ -211,27 +211,6 @@ export const swaggerPathsReports = {
       },
     },
   },
-  "/api/reports/transaction-register": {
-    get: {
-      summary: "Unified transaction register",
-      description: `Append-only \`business_transactions\` rows in \`created_at\` range (invoices, receipts, payments, credit notes, openings, expenses). Historical data before this feature is not backfilled. Max ${MAX_REPORT_DATE_RANGE_MONTHS}-month range.`,
-      tags: ["Reports"],
-      security: [{ BearerAuth: [] }],
-      parameters: [...dateRangeParams],
-      responses: {
-        "200": {
-          description: "Transaction rows (JSON) or CSV when format=csv",
-          content: {
-            "application/json": {
-              schema: successEnvelope("#/components/schemas/TransactionRegisterReport"),
-            },
-            "text/csv": { schema: { type: "string" as const, format: "binary" as const } },
-          },
-        },
-        "400": { $ref: "#/components/responses/ValidationError" },
-      },
-    },
-  },
   "/api/reports/dashboard": {
     get: {
       summary: "Dashboard",

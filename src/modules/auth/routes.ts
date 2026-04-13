@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { config } from "../../config.js";
-import { authenticateUser } from "../../middleware/auth.js";
+import { authenticateUser, enforceBusinessScope } from "../../middleware/auth.js";
 import { asyncHandler } from "../../middleware/error.js";
 import { rateLimit } from "../../middleware/rateLimit.js";
 import { authController } from "./controller.js";
@@ -137,6 +137,7 @@ router.post(
 router.get(
   "/me",
   authenticateUser,
+  enforceBusinessScope,
   asyncHandler((req, res) => authController.getCurrentUser(req, res))
 );
 

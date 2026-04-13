@@ -7,8 +7,10 @@ export { buildLowStockAlertEmail, type LowStockAlertEmailTemplateInput } from ".
 export {
   buildPasswordResetOtpEmail,
   buildSignupLoginOtpEmail,
+  buildStaffInviteEmail,
   buildWelcomeEmail,
   type OtpEmailTemplateInput,
+  type StaffInviteEmailTemplateInput,
   type WelcomeEmailTemplateInput,
 } from "./auth.js";
 export {
