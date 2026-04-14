@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import {
   ApiError,
   ErrorCode,
@@ -224,11 +224,25 @@ export class CreditNoteService {
   }
 
   async listCreditNotes(businessId: number, limit: number = 50, offset: number = 0) {
-    return creditNoteRepository.getCreditNotesByBusiness(businessId, limit, offset);
+    return db.query.creditNotes.findMany({
+      where: and(eq(creditNotes.business_id, businessId), eq(creditNotes.is_deleted, false)),
+      with: { allocations: true },
+      orderBy: [desc(creditNotes.created_at), desc(creditNotes.id)],
+      limit,
+      offset,
+    });
   }
 
   async listCreditNotesByInvoice(invoiceId: number, businessId: number) {
-    return creditNoteRepository.getCreditNotesByInvoice(invoiceId, businessId);
+    return db.query.creditNotes.findMany({
+      where: and(
+        eq(creditNotes.invoice_id, invoiceId),
+        eq(creditNotes.business_id, businessId),
+        eq(creditNotes.is_deleted, false)
+      ),
+      with: { allocations: true },
+      orderBy: [desc(creditNotes.created_at), desc(creditNotes.id)],
+    });
   }
 
   /**
@@ -492,6 +506,29 @@ export class CreditNoteService {
     );
 
     return cn;
+  }
+
+  /**
+   * Credit note amounts applied to a sale invoice (for invoice detail payment lines).
+   */
+  async listAllocationsForInvoice(invoiceId: number, businessId: number) {
+    const rows = await db
+      .select({
+        allocation: creditNoteAllocations,
+        creditNote: creditNotes,
+      })
+      .from(creditNoteAllocations)
+      .innerJoin(creditNotes, eq(creditNoteAllocations.credit_note_id, creditNotes.id))
+      .where(
+        and(
+          eq(creditNoteAllocations.invoice_id, invoiceId),
+          eq(creditNotes.business_id, businessId),
+          eq(creditNotes.is_deleted, false)
+        )
+      )
+      .orderBy(asc(creditNoteAllocations.created_at));
+
+    return rows;
   }
 }
 
