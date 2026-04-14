@@ -32,8 +32,6 @@ import {
   moneySum,
   moneyNegate,
   moneyCompare,
-  moneyIsNegative,
-  moneyIsPositive,
   toMoneyString,
 } from "../../utils/money.js";
 import {
@@ -1412,19 +1410,9 @@ export class InvoiceService {
         await tx.execute(
           sql`SELECT ${parties.id} FROM ${parties} WHERE ${parties.id} = ${invoice.party_id} AND ${parties.business_id} = ${businessId} FOR UPDATE`
         );
-        const prevPartyBalance = await partyLedgerService.getCurrentBalance(
-          businessId,
-          invoice.party_id,
-          tx
-        );
-        const advanceAvailable = moneyIsPositive(prevPartyBalance) ? prevPartyBalance : "0.00";
         const existingPaid = toMoneyString(invoice.paid_amount);
-        const amountDue = moneySubtract(toMoneyString(invoice.total_amount), existingPaid);
-        let appliedFromAdvance = "0.00";
-        if (moneyCompare(amountDue, "0") > 0 && moneyCompare(advanceAvailable, "0") > 0) {
-          appliedFromAdvance =
-            moneyCompare(amountDue, advanceAvailable) <= 0 ? amountDue : advanceAvailable;
-        }
+        /** Supplier prepay / favourable opening is on the party ledger; do not auto-apply to paid_amount on finalize — record PARTY_PAYMENT outbound against the bill instead. */
+        const appliedFromAdvance = "0.00";
 
         await partyLedgerService.appendEntry(
           {
@@ -1448,7 +1436,6 @@ export class InvoiceService {
             updated_at: new Date(),
             updated_ip: createdIp,
             paid_amount: newPaidAmount,
-            ...(moneyCompare(appliedFromAdvance, "0") > 0 ? { storage_path: null } : {}),
           })
           .where(eq(invoices.id, invoiceId));
 
@@ -1567,21 +1554,9 @@ export class InvoiceService {
       await tx.execute(
         sql`SELECT ${parties.id} FROM ${parties} WHERE ${parties.id} = ${invoice.party_id} AND ${parties.business_id} = ${businessId} FOR UPDATE`
       );
-      const prevPartyBalance = await partyLedgerService.getCurrentBalance(
-        businessId,
-        invoice.party_id,
-        tx
-      );
-      const advanceAvailable = moneyIsNegative(prevPartyBalance)
-        ? moneyNegate(prevPartyBalance)
-        : "0.00";
       const existingPaid = toMoneyString(invoice.paid_amount);
-      const amountDue = moneySubtract(toMoneyString(invoice.total_amount), existingPaid);
-      let appliedFromAdvance = "0.00";
-      if (moneyCompare(amountDue, "0") > 0 && moneyCompare(advanceAvailable, "0") > 0) {
-        appliedFromAdvance =
-          moneyCompare(amountDue, advanceAvailable) <= 0 ? amountDue : advanceAvailable;
-      }
+      /** Party advance is represented by receipts; do not auto-apply to paid_amount on finalize. */
+      const appliedFromAdvance = "0.00";
 
       await partyLedgerService.appendEntry(
         {

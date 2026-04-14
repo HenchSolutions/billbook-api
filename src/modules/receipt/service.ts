@@ -7,6 +7,7 @@ import {
 } from "../../constants/invoice.js";
 import { db } from "../../db/client.js";
 import { businessSettings, invoices, receiptAllocations, receipts } from "../../db/schema/index.js";
+import type { DrizzleTx } from "../../utils/base-repository.js";
 import { assertBusinessValidityForDocuments } from "../../utils/business-validity.js";
 import { computeFinancialYear } from "../../utils/financial-year.js";
 import { buildFormattedAddress } from "../../utils/format-address.js";
@@ -49,6 +50,204 @@ function mergeAllocationsByInvoice(rows: ReceiptAllocationInput[]): Map<number, 
 }
 
 export class ReceiptService {
+  /**
+   * Resolve FY, next receipt number, and org code for a new receipt (reads only; safe to call before an enclosing transaction).
+   */
+  async resolveNewReceiptMetadata(
+    businessId: number,
+    receivedAt: Date
+  ): Promise<{
+    financialYear: string;
+    receiptNumber: string;
+    organizationCode: string | null;
+  }> {
+    const business = await businessRepository.findById(businessId);
+    if (!business) throw new ApiError(404, "Business not found", { code: ErrorCode.NOT_FOUND });
+
+    assertBusinessValidityForDocuments(business);
+
+    const settingsRows = await db
+      .select()
+      .from(businessSettings)
+      .where(eq(businessSettings.business_id, businessId))
+      .limit(1);
+    const settings = settingsRows[0] ?? null;
+    const fyStartMonth = settings?.financial_year_start_month ?? business.financial_year_start;
+    const financialYear = computeFinancialYear(receivedAt, fyStartMonth);
+    const prefix = (settings?.receipt_prefix ?? "REC").trim() || "REC";
+    const sequenceStart = settings?.receipt_sequence_start ?? 1;
+
+    const receiptNumber = await receiptRepository.getNextReceiptNumber(businessId, financialYear, {
+      prefix,
+      sequenceStart,
+    });
+
+    return {
+      financialYear,
+      receiptNumber,
+      organizationCode: business.organization_code ?? null,
+    };
+  }
+
+  /**
+   * Insert a receipt row only (no party ledger line). Use when the ledger effect is posted separately
+   * (e.g. OPENING_BALANCE for customer credit opening + this receipt for allocations).
+   */
+  async insertReceiptRowInTx(
+    tx: DrizzleTx,
+    businessId: number,
+    partyId: number,
+    userId: number,
+    meta: {
+      receiptNumber: string;
+      financialYear: string;
+      organizationCode: string | null;
+      receivedAt: Date;
+    },
+    input: {
+      totalAmount: string;
+      paymentMethod: string;
+      referenceNumber?: string;
+      notes?: string;
+    }
+  ) {
+    const createdIp = getClientIpFromContext() ?? undefined;
+
+    const [rec] = await tx
+      .insert(receipts)
+      .values({
+        business_id: businessId,
+        party_id: partyId,
+        receipt_number: meta.receiptNumber,
+        financial_year: meta.financialYear,
+        total_amount: input.totalAmount,
+        payment_method: input.paymentMethod,
+        reference_number: input.referenceNumber,
+        notes: input.notes,
+        received_at: meta.receivedAt,
+        created_by: userId,
+        created_ip: createdIp,
+        organization_code: meta.organizationCode,
+      })
+      .returning();
+
+    return rec;
+  }
+
+  private async applyReceiptAllocationsInTx(
+    tx: DrizzleTx,
+    businessId: number,
+    partyId: number,
+    receiptId: number,
+    merged: Map<number, string>
+  ) {
+    for (const [invoiceId, amount] of merged) {
+      if (moneyCompare(amount, "0.00") <= 0) continue;
+      await tx.execute(sql`SELECT id FROM invoices WHERE id = ${invoiceId} FOR UPDATE`);
+      const invRows = await tx
+        .select()
+        .from(invoices)
+        .where(
+          and(
+            eq(invoices.id, invoiceId),
+            eq(invoices.business_id, businessId),
+            eq(invoices.is_deleted, false)
+          )
+        );
+      const inv = invRows[0];
+      if (!inv) {
+        throw new ApiError(404, `Invoice ${invoiceId} not found`, { code: ErrorCode.NOT_FOUND });
+      }
+      if (inv.party_id !== partyId) {
+        throw new ApiError(400, "Invoice does not belong to receipt party", {
+          code: ErrorCode.BAD_REQUEST,
+        });
+      }
+      if (inv.status !== INVOICE_STATUS_FINAL) {
+        throw new ApiError(409, "Only finalized invoices can receive receipt allocations", {
+          code: ErrorCode.CONFLICT,
+        });
+      }
+      assertSaleInvoiceForReceiptAllocation(inv.invoice_type, inv.invoice_number);
+      const due = moneySubtract(toMoneyString(inv.total_amount), toMoneyString(inv.paid_amount));
+      if (moneyCompare(amount, due) > 0) {
+        throw new ApiError(400, `Allocation for invoice ${invoiceId} exceeds balance due`, {
+          code: ErrorCode.BAD_REQUEST,
+          details: { invoiceId, maxAmount: due },
+        });
+      }
+      await tx.insert(receiptAllocations).values({
+        receipt_id: receiptId,
+        invoice_id: invoiceId,
+        amount,
+      });
+      await tx
+        .update(invoices)
+        .set({
+          paid_amount: moneyAdd(toMoneyString(inv.paid_amount), amount),
+          storage_path: null,
+          updated_at: new Date(),
+        })
+        .where(eq(invoices.id, invoiceId));
+    }
+  }
+
+  /**
+   * Insert receipt, PAYMENT ledger credit, and optional invoice allocations. Must run inside an existing transaction.
+   */
+  async insertReceiptWithLedgerInTx(
+    tx: DrizzleTx,
+    businessId: number,
+    partyId: number,
+    userId: number,
+    meta: {
+      receiptNumber: string;
+      financialYear: string;
+      organizationCode: string | null;
+      receivedAt: Date;
+    },
+    input: {
+      totalAmount: string;
+      paymentMethod: string;
+      referenceNumber?: string;
+      notes?: string;
+      allocations?: ReceiptAllocationInput[];
+    }
+  ) {
+    const merged = input.allocations?.length
+      ? mergeAllocationsByInvoice(input.allocations)
+      : new Map<number, string>();
+
+    let sumAlloc = "0.00";
+    for (const amt of merged.values()) {
+      sumAlloc = moneyAdd(sumAlloc, amt);
+    }
+    if (moneyCompare(sumAlloc, input.totalAmount) > 0) {
+      throw new ApiError(400, "Allocated amounts exceed receipt total", {
+        code: ErrorCode.BAD_REQUEST,
+      });
+    }
+
+    const rec = await this.insertReceiptRowInTx(tx, businessId, partyId, userId, meta, input);
+
+    await partyLedgerService.appendEntry(
+      {
+        businessId,
+        partyId,
+        entryType: "PAYMENT",
+        referenceType: "RECEIPT",
+        referenceId: rec.id,
+        creditAmount: input.totalAmount,
+        createdAt: rec.created_at,
+      },
+      tx
+    );
+
+    await this.applyReceiptAllocationsInTx(tx, businessId, partyId, rec.id, merged);
+
+    return rec;
+  }
+
   async getOwnedReceipt(receiptId: number, businessId: number) {
     const row = await db.query.receipts.findFirst({
       where: and(eq(receipts.id, receiptId), eq(receipts.business_id, businessId)),
@@ -84,127 +283,26 @@ export class ReceiptService {
       throw new ApiError(404, "Party not found", { code: ErrorCode.NOT_FOUND });
     }
 
-    const business = await businessRepository.findById(businessId);
-    if (!business) throw new ApiError(404, "Business not found", { code: ErrorCode.NOT_FOUND });
-
-    assertBusinessValidityForDocuments(business);
-
-    const settingsRows = await db
-      .select()
-      .from(businessSettings)
-      .where(eq(businessSettings.business_id, businessId))
-      .limit(1);
-    const settings = settingsRows[0] ?? null;
-    const fyStartMonth = settings?.financial_year_start_month ?? business.financial_year_start;
     const receivedAt = input.receivedAt ?? new Date();
-    const financialYear = computeFinancialYear(receivedAt, fyStartMonth);
-    const prefix = (settings?.receipt_prefix ?? "REC").trim() || "REC";
-    const sequenceStart = settings?.receipt_sequence_start ?? 1;
-
-    const receiptNumber = await receiptRepository.getNextReceiptNumber(businessId, financialYear, {
-      prefix,
-      sequenceStart,
-    });
+    const meta = await this.resolveNewReceiptMetadata(businessId, receivedAt);
 
     const merged = input.allocations?.length
       ? mergeAllocationsByInvoice(input.allocations)
       : new Map<number, string>();
-
     let sumAlloc = "0.00";
     for (const amt of merged.values()) {
       sumAlloc = moneyAdd(sumAlloc, amt);
     }
-    if (moneyCompare(sumAlloc, input.totalAmount) > 0) {
-      throw new ApiError(400, "Allocated amounts exceed receipt total", {
-        code: ErrorCode.BAD_REQUEST,
-      });
-    }
-
-    const createdIp = getClientIpFromContext() ?? undefined;
 
     const result = await db.transaction(async (tx) => {
-      const [rec] = await tx
-        .insert(receipts)
-        .values({
-          business_id: businessId,
-          party_id: partyId,
-          receipt_number: receiptNumber,
-          financial_year: financialYear,
-          total_amount: input.totalAmount,
-          payment_method: input.paymentMethod,
-          reference_number: input.referenceNumber,
-          notes: input.notes,
-          received_at: receivedAt,
-          created_by: userId,
-          created_ip: createdIp,
-          organization_code: business.organization_code,
-        })
-        .returning();
-
-      await partyLedgerService.appendEntry(
-        {
-          businessId,
-          partyId,
-          entryType: "PAYMENT",
-          referenceType: "RECEIPT",
-          referenceId: rec.id,
-          creditAmount: input.totalAmount,
-          createdAt: rec.created_at,
-        },
-        tx
+      return this.insertReceiptWithLedgerInTx(
+        tx,
+        businessId,
+        partyId,
+        userId,
+        { ...meta, receivedAt },
+        input
       );
-
-      for (const [invoiceId, amount] of merged) {
-        if (moneyCompare(amount, "0.00") <= 0) continue;
-        await tx.execute(sql`SELECT id FROM invoices WHERE id = ${invoiceId} FOR UPDATE`);
-        const invRows = await tx
-          .select()
-          .from(invoices)
-          .where(
-            and(
-              eq(invoices.id, invoiceId),
-              eq(invoices.business_id, businessId),
-              eq(invoices.is_deleted, false)
-            )
-          );
-        const inv = invRows[0];
-        if (!inv) {
-          throw new ApiError(404, `Invoice ${invoiceId} not found`, { code: ErrorCode.NOT_FOUND });
-        }
-        if (inv.party_id !== partyId) {
-          throw new ApiError(400, "Invoice does not belong to receipt party", {
-            code: ErrorCode.BAD_REQUEST,
-          });
-        }
-        if (inv.status !== INVOICE_STATUS_FINAL) {
-          throw new ApiError(409, "Only finalized invoices can receive receipt allocations", {
-            code: ErrorCode.CONFLICT,
-          });
-        }
-        assertSaleInvoiceForReceiptAllocation(inv.invoice_type, inv.invoice_number);
-        const due = moneySubtract(toMoneyString(inv.total_amount), toMoneyString(inv.paid_amount));
-        if (moneyCompare(amount, due) > 0) {
-          throw new ApiError(400, `Allocation for invoice ${invoiceId} exceeds balance due`, {
-            code: ErrorCode.BAD_REQUEST,
-            details: { invoiceId, maxAmount: due },
-          });
-        }
-        await tx.insert(receiptAllocations).values({
-          receipt_id: rec.id,
-          invoice_id: invoiceId,
-          amount,
-        });
-        await tx
-          .update(invoices)
-          .set({
-            paid_amount: moneyAdd(toMoneyString(inv.paid_amount), amount),
-            storage_path: null,
-            updated_at: new Date(),
-          })
-          .where(eq(invoices.id, invoiceId));
-      }
-
-      return rec;
     });
 
     await auditService.logAction(
