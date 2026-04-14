@@ -48,8 +48,6 @@ export const invoices = pgTable(
     original_bill_date: timestamp("original_bill_date"),
     /** Net days from vendor terms (informational; due_date is the payable date). */
     payment_terms_days: integer("payment_terms_days"),
-    // Financial year derived from business.financialYearStart + invoiceDate.
-    // Format: "2025-2026". Ensures invoice numbering is unique per (business_id, financial_year).
     financial_year: varchar("financial_year", { length: 9 }),
     invoice_type: varchar("invoice_type", { length: 30 })
       .default(INVOICE_TYPE_SALE_INVOICE)
@@ -93,8 +91,6 @@ export const invoices = pgTable(
   (table) => ({
     businessIdx: index("idx_invoices_business_id").on(table.business_id),
     partyIdx: index("idx_invoices_party_id").on(table.party_id),
-    // Invoice numbering is unique per (business_id, financial_year) to allow
-    // number resets across financial years without collisions.
     invoiceNumberIdx: unique("uq_invoices_business_fy_invoice_number").on(
       table.business_id,
       table.financial_year,
@@ -263,8 +259,6 @@ export const creditNotes = pgTable(
     amount: decimal("amount", { precision: 15, scale: 2 }).notNull(),
     reason: text("reason"),
     status: varchar("status", { length: 20 }).default("DRAFT").notNull(),
-    // When true, finalizing the credit note posts RETURN rows to stock_ledger for the linked
-    // finalized sale invoice (quantity apportioned: creditAmount × lineQty / invoiceTotal per stock line).
     affects_inventory: boolean("affects_inventory").default(false).notNull(),
     is_deleted: boolean("is_deleted").default(false).notNull(),
     deleted_at: timestamp("deleted_at"),

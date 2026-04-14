@@ -1,4 +1,4 @@
-import { eq, and, desc, sql, gte, lte, count, or, ilike } from "drizzle-orm";
+import { and, count, desc, eq, gte, ilike, lte, or, sql } from "drizzle-orm";
 import { INVOICE_STATUS_CANCELLED, INVOICE_STATUS_FINAL } from "../../constants/index.js";
 import { db } from "../../db/client.js";
 import { invoices, parties } from "../../db/schema/index.js";
@@ -14,13 +14,17 @@ export class InvoiceRepository extends BaseRepository<typeof invoices> {
     super(db, invoices, invoices.id);
   }
 
+  /** Active rows, plus cancelled drafts (legacy rows may still have `is_deleted` set from older cancel behaviour). */
   protected defaultScope() {
-    return eq(invoices.is_deleted, false);
+    return or(eq(invoices.is_deleted, false), eq(invoices.status, INVOICE_STATUS_CANCELLED));
   }
 
   async getInvoiceWithItems(id: number) {
     const result = await db.query.invoices.findFirst({
-      where: and(eq(invoices.id, id), eq(invoices.is_deleted, false)),
+      where: and(
+        eq(invoices.id, id),
+        or(eq(invoices.is_deleted, false), eq(invoices.status, INVOICE_STATUS_CANCELLED))
+      ),
       with: {
         party: true,
         items: {
@@ -49,7 +53,10 @@ export class InvoiceRepository extends BaseRepository<typeof invoices> {
       offset?: number;
     }
   ) {
-    const conditions = [eq(invoices.business_id, businessId), eq(invoices.is_deleted, false)];
+    const conditions = [
+      eq(invoices.business_id, businessId),
+      or(eq(invoices.is_deleted, false), eq(invoices.status, INVOICE_STATUS_CANCELLED)),
+    ];
 
     if (filters?.status) {
       conditions.push(eq(invoices.status, filters.status));
@@ -168,17 +175,14 @@ export class InvoiceRepository extends BaseRepository<typeof invoices> {
   }
 
   /**
-   * Cancels an invoice by setting status to CANCELLED and marking as deleted.
-   * Per Swagger spec: DRAFT invoices are cancelled directly.
-   * FINAL invoices cannot be cancelled (enforced in service layer).
+   * Cancels a draft invoice: status CANCELLED, reason stored, PDF path cleared.
+   * Does not set `is_deleted` — cancelled invoices stay visible in lists and remain in the FY for numbering.
    */
   async deleteInvoice(id: number, cancellationReason: string, tx?: DrizzleTx) {
     return this.update(
       id,
       {
         status: INVOICE_STATUS_CANCELLED,
-        is_deleted: true,
-        deleted_at: new Date(),
         cancellation_reason: cancellationReason,
         storage_path: null,
         updated_at: new Date(),

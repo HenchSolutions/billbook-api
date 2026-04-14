@@ -3,8 +3,6 @@ import { businesses } from "../db/schema/index.js";
 import { getProfileCompletion } from "../utils/profile-completion.js";
 import type { ProfileCompletionBreakdown } from "../utils/profile-completion.js";
 
-// Business Response DTOs
-
 type BusinessRow = InferSelectModel<typeof businesses>;
 
 export interface ProfileCompletionResponseDto {
@@ -136,10 +134,7 @@ export interface BusinessDashboardResponseDto {
   }>;
 }
 
-// Mapper functions
-
 export function toBusinessProfileResponseDto(business: BusinessRow): BusinessProfileResponseDto {
-  // Parse extraDetails from JSON string to array
   let extraDetails: Array<{ key: string; value: string }> | null = null;
   if (business.extra_details) {
     try {

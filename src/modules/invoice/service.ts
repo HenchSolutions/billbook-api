@@ -154,7 +154,6 @@ export class InvoiceService {
     createdBy: number,
     actorRole?: string
   ) {
-    // Fetch business and party
     const business = await businessRepository.findById(businessId);
     if (!business) {
       throw new ApiError(404, "Business not found", {
@@ -164,7 +163,6 @@ export class InvoiceService {
 
     assertBusinessValidityForDocuments(business);
 
-    // Require at least 75% profile completion to create invoices
     const profileCompletion = getProfileCompletion({
       name: business.name,
       country: business.country ?? null,
@@ -225,7 +223,6 @@ export class InvoiceService {
       });
     }
 
-    // Generate financial-year-scoped invoice number.
     const fyStartMonth = settings?.financial_year_start_month ?? business.financial_year_start;
     const financialYear = computeFinancialYear(new Date(invoiceDate), fyStartMonth);
 
@@ -236,7 +233,6 @@ export class InvoiceService {
       invoiceType,
     });
 
-    // Default due date (opt-in): only when default_due_days is set.
     let effectiveDueDate = dueDate;
     if (!effectiveDueDate && settings?.default_due_days != null) {
       const days = Number(settings.default_due_days);
@@ -298,7 +294,6 @@ export class InvoiceService {
 
     const subTotal = moneySum(persistedLines.map((li) => li.lineTotal));
 
-    // Apply invoice-level discount
     const invDiscountPct = discountPercent || "0";
     const invDiscountAmt = discountAmount || "0";
     const afterPercentDiscount = moneySubtract(subTotal, moneyPercent(subTotal, invDiscountPct));
@@ -315,7 +310,6 @@ export class InvoiceService {
     const vendorBillDate = isPurchaseDoc && originalBillDate ? new Date(originalBillDate) : null;
     const termsDays = isPurchaseDoc ? (paymentTermsDays ?? null) : null;
 
-    // Use transaction for atomicity
     const invoice = await invoiceRepository.transaction(async (tx) => {
       const invoiceResult = await tx
         .insert(invoices)
@@ -387,7 +381,6 @@ export class InvoiceService {
       return inv;
     });
 
-    // Audit log
     await auditService.logAction(
       businessId,
       createdBy,
@@ -516,7 +509,7 @@ export class InvoiceService {
           };
         }
       } catch {
-        // DB path points to a missing bucket object (deleted, wrong env, etc.) — regenerate below.
+        void 0;
       }
     }
 
@@ -602,7 +595,6 @@ export class InvoiceService {
       );
     }
 
-    // Immutability guard: FINAL and CANCELLED invoices cannot be edited
     if (invoice.status === "FINAL") {
       throw new ApiError(409, "Finalized invoices cannot be modified", {
         code: ErrorCode.FINALIZED_INVOICE_IMMUTABLE,
@@ -885,7 +877,6 @@ export class InvoiceService {
       }
     }
 
-    // Recalculate totals when party/discount/round-off changes.
     if (
       updates.partyId !== undefined ||
       updates.discountAmount !== undefined ||
@@ -1070,7 +1061,6 @@ export class InvoiceService {
   async finalizeInvoice(invoiceId: number, businessId: number, userId: number, actorRole?: string) {
     const invoice = await this.getOwnedInvoice(invoiceId, businessId);
 
-    // Idempotent: already FINAL → return as-is, no side effects
     if (invoice.status === "FINAL") {
       return invoice;
     }
@@ -1081,7 +1071,6 @@ export class InvoiceService {
       });
     }
 
-    // SALE_RETURN: add stock back (RETURN) + credit party (we owe customer refund).
     if (invoice.invoice_type === INVOICE_TYPE_SALE_RETURN) {
       const invoiceItemRows: InvoiceItemRow[] = await db
         .select()
@@ -1124,8 +1113,6 @@ export class InvoiceService {
             updated_ip: getClientIpFromContext() ?? undefined,
           })
           .where(eq(invoices.id, invoiceId));
-
-        // Party ledger: we owe customer (refund) => CREDIT party
         await partyLedgerService.appendEntry(
           {
             businessId,
@@ -1138,8 +1125,6 @@ export class InvoiceService {
           },
           tx
         );
-
-        // Stock: returned items increase stock (RETURN + STOCK_ENTRY so batch and item ledgers match).
         for (const row of invoiceItemRows) {
           if (row.item_id == null) continue;
           const master = itemMap.get(row.item_id);
@@ -1186,7 +1171,6 @@ export class InvoiceService {
       return finalized;
     }
 
-    // PURCHASE_RETURN: finalize + remove stock from linked batches (same pattern as SALE_INVOICE availability).
     if (invoice.invoice_type === INVOICE_TYPE_PURCHASE_RETURN) {
       const prItemRows: InvoiceItemRow[] = await db
         .select()
@@ -1277,7 +1261,6 @@ export class InvoiceService {
           }
         }
 
-        // Reduce supplier payable (same convention as other purchase-side docs).
         await tx.execute(
           sql`SELECT ${parties.id} FROM ${parties} WHERE ${parties.id} = ${invoice.party_id} AND ${parties.business_id} = ${businessId} FOR UPDATE`
         );
@@ -1349,7 +1332,6 @@ export class InvoiceService {
       return finalized;
     }
 
-    // PURCHASE_INVOICE: finalize document + create stock batches for lines linked to catalog items.
     if (invoice.invoice_type === INVOICE_TYPE_PURCHASE_INVOICE) {
       const purchaseDate =
         invoice.invoice_date instanceof Date
@@ -1493,7 +1475,6 @@ export class InvoiceService {
       return finalized;
     }
 
-    // Use transaction: finalize + stock deduction must be atomic
     const txResult = await invoiceRepository.transaction(async (tx) => {
       const invoiceItemRows: InvoiceItemRow[] = await tx
         .select()
@@ -1545,7 +1526,6 @@ export class InvoiceService {
         });
       }
 
-      // Single aggregated query for stock-entry-level availability
       const requiredStockEntryIds = [...stockRequirements.keys()];
       const availableByEntry = new Map<number, string>();
       if (requiredStockEntryIds.length > 0) {
@@ -1584,7 +1564,6 @@ export class InvoiceService {
         }
       }
 
-      // Serialize with other party ledger writers; read balance before invoice debit.
       await tx.execute(
         sql`SELECT ${parties.id} FROM ${parties} WHERE ${parties.id} = ${invoice.party_id} AND ${parties.business_id} = ${businessId} FOR UPDATE`
       );
@@ -1604,7 +1583,6 @@ export class InvoiceService {
           moneyCompare(amountDue, advanceAvailable) <= 0 ? amountDue : advanceAvailable;
       }
 
-      // Ledger write (append-only): FINAL sale invoice => DEBIT (consumes party advance in running balance)
       await partyLedgerService.appendEntry(
         {
           businessId,
@@ -1664,7 +1642,6 @@ export class InvoiceService {
     if (!finalized)
       throw new ApiError(500, "Finalize did not return invoice", { code: ErrorCode.BAD_REQUEST });
 
-    // Audit log
     await auditService.logAction(
       businessId,
       userId,
@@ -1679,7 +1656,6 @@ export class InvoiceService {
       actorRole
     );
 
-    // Low-stock alerts for STOCK items that dropped below threshold (parallel)
     await Promise.all(
       txResult.stockItemIds.map((itemId) => checkLowStockAlert(businessId, itemId))
     );
@@ -1711,7 +1687,6 @@ export class InvoiceService {
     const cancelled = await invoiceRepository.deleteInvoice(invoiceId, reason);
     if (!cancelled) throw new ApiError(404, "Invoice not found", { code: ErrorCode.NOT_FOUND });
 
-    // Audit log
     await auditService.logAction(
       businessId,
       userId,

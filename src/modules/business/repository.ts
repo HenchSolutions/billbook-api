@@ -89,7 +89,6 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
   }
 
   async getBusinessMetrics(businessId: number) {
-    // Get invoice count and amount
     const invoiceMetrics = await db
       .select({
         totalInvoices: sql<number>`COUNT(DISTINCT ${invoices.id})`,

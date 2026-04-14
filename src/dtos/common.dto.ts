@@ -1,4 +1,3 @@
-// Common DTOs
 export interface ApiResponseDto<T> {
   success: boolean;
   data?: T;

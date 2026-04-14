@@ -1,5 +1,3 @@
-// Reporting DTOs — money fields are strings (decimal strings in JSON).
-
 export interface ReceiptRegisterRowDto {
   id: number;
   receiptNumber: string;

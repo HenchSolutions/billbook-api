@@ -36,7 +36,6 @@ export async function checkLowStockAlert(businessId: number, itemId: number): Pr
     message,
   });
 
-  // Notify owner by email (best-effort; do not fail alert creation if email fails)
   try {
     const ownerInfo = await businessRepository.getOwnerEmailAndBusinessName(businessId);
     if (ownerInfo?.ownerEmail) {

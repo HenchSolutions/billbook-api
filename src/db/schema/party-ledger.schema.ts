@@ -30,7 +30,6 @@ export const partyLedgerEntries = pgTable(
     reference_type: varchar("reference_type", { length: 50 }),
     debit_amount: decimal("debit_amount", { precision: 15, scale: 2 }),
     credit_amount: decimal("credit_amount", { precision: 15, scale: 2 }),
-    // Running balance: positive => party owes business, negative => business owes party.
     running_balance: decimal("running_balance", { precision: 15, scale: 2 }).notNull(),
     created_at: timestamp("created_at").defaultNow().notNull(),
   },
@@ -40,8 +39,6 @@ export const partyLedgerEntries = pgTable(
       table.party_id
     ),
     createdAtIdx: index("idx_party_ledger_entries_created_at").on(table.created_at),
-    // NOTE: A *partial* unique index for non-opening entries is enforced in SQL
-    // migration `drizzle/0005_accounting_core.sql`.
   })
 );
 

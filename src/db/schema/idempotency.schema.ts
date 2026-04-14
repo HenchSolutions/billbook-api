@@ -36,7 +36,6 @@ export const idempotencyKeys = pgTable(
     expires_at: timestamp("expires_at").notNull(),
   },
   (table) => ({
-    // Each business can use a given idempotency key only once (within expiry window)
     uniqueBusinessKey: unique("uq_idempotency_business_key").on(
       table.business_id,
       table.idempotency_key

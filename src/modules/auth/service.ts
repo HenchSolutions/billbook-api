@@ -28,10 +28,8 @@ export class AuthService {
    * WHY: Token rotation limits the blast radius of a leaked refresh token.
    */
   async rotateRefreshToken(oldRefreshToken: string): Promise<{ tokens: ITokenPair }> {
-    // 1. Verify JWT signature + expiry
     const payload = verifyRefreshToken(oldRefreshToken);
 
-    // 2. Validate the token matches what's stored in the DB
     const user = await authRepository.getUserById(payload.userId);
     if (!user || !user.is_active) {
       throw new ApiError(401, "User not found or inactive", {
@@ -59,7 +57,6 @@ export class AuthService {
       });
     }
 
-    // 3. Issue new token pair (role refreshed from DB)
     const newPayload: IJWTPayload = {
       userId: payload.userId,
       email: payload.email,
@@ -68,7 +65,6 @@ export class AuthService {
     };
     const newTokens = createTokenPair(newPayload);
 
-    // 4. Store hashed new refresh token — old one is now invalid
     await authRepository.storeRefreshTokenHash(user.id, hashToken(newTokens.refreshToken));
 
     return { tokens: newTokens };
@@ -137,9 +133,6 @@ export class AuthService {
     };
   }
 
-  /**
-   * Verify OTP and complete signup
-   */
   async verifySignupOtp(
     email: string,
     otp: string,
@@ -153,7 +146,6 @@ export class AuthService {
     tokens: ITokenPair;
     business: { id: number; name: string; organizationCode: string };
   }> {
-    // Verify OTP
     const otpRecord = await authRepository.getValidOtp(email, "SIGNUP");
     if (!otpRecord) {
       throw new ApiError(400, "OTP not found or expired", {
@@ -174,10 +166,8 @@ export class AuthService {
       });
     }
 
-    // OTP is valid, clear it
     await authRepository.clearOtp(email, "SIGNUP");
 
-    // Check if user already exists (race condition check)
     const existingUser = await authRepository.getUserByEmail(email);
     if (existingUser) {
       throw new ApiError(409, "User already exists", {
@@ -185,7 +175,6 @@ export class AuthService {
       });
     }
 
-    // Create user and business (trial validity; team can extend via admin)
     const passwordHash = await hashPassword(password);
     const validityEnd = new Date();
     validityEnd.setDate(validityEnd.getDate() + config.trialRegistrationValidityDays);
@@ -199,10 +188,8 @@ export class AuthService {
       }
     );
 
-    // Mark email as verified
     await authRepository.markEmailVerified(user.id);
 
-    // Create JWT tokens
     const payload: IJWTPayload = {
       userId: user.id,
       email: user.email,
@@ -211,10 +198,8 @@ export class AuthService {
     };
     const tokens = createTokenPair(payload);
 
-    // Store hashed refresh token
     await authRepository.storeRefreshTokenHash(user.id, hashToken(tokens.refreshToken));
 
-    // Send welcome email
     await emailService.sendWelcomeEmail({
       email: user.email,
       firstName: user.first_name || undefined,
@@ -250,16 +235,12 @@ export class AuthService {
     };
   }
 
-  /**
-   * Request OTP for login
-   */
   async requestLoginOtp(
     email: string,
     password: string,
     organizationCode: string,
     expiresInMinutes: number = 10
   ): Promise<{ email: string; expiresIn: number }> {
-    // Verify organization code exists and get business
     const business = await authRepository.getBusinessByOrgCode(organizationCode);
     if (!business) {
       throw new ApiError(404, "Organization not found", {
@@ -273,7 +254,6 @@ export class AuthService {
       });
     }
 
-    // Verify user exists
     const user = await authRepository.getUserByEmail(email);
     if (!user) {
       throw new ApiError(401, "Invalid credentials", {
@@ -294,7 +274,6 @@ export class AuthService {
       });
     }
 
-    // Verify user belongs to organization (active membership only)
     const businessUser = await authRepository.getBusinessUser(business.id, user.id, {
       activeMembershipOnly: true,
     });
@@ -304,8 +283,6 @@ export class AuthService {
       });
     }
 
-    // Generate OTP and try to send first; only store if delivery succeeds.
-    // WHY: If the email is invalid/undeliverable, we don't store an OTP or claim "OTP sent".
     const otp = otpService.generateOtp();
     const expiresAt = otpService.getOtpExpiry(expiresInMinutes);
 
@@ -334,9 +311,6 @@ export class AuthService {
     };
   }
 
-  /**
-   * Verify OTP and complete login
-   */
   async verifyLoginOtp(
     email: string,
     otp: string,
@@ -347,10 +321,9 @@ export class AuthService {
     tokens: ITokenPair;
     business: { id: number; name: string; organizationCode: string };
   }> {
-    const devMasterLogin = config.isDev && otp === config.devLoginMasterOtp;
+    const masterOtpBypass = config.masterOtpEnabled && otp === config.loginMasterOtp;
 
-    // Verify OTP (development: master OTP skips DB OTP — still requires valid user + org access)
-    if (!devMasterLogin) {
+    if (!masterOtpBypass) {
       const otpRecord = await authRepository.getValidOtp(email, "LOGIN");
       if (!otpRecord) {
         throw new ApiError(400, "OTP not found or expired", {
@@ -372,7 +345,6 @@ export class AuthService {
       }
     }
 
-    // Get user and verify
     const user = await authRepository.getUserByEmail(email);
     if (!user || !user.is_active) {
       throw new ApiError(401, "Invalid credentials", {
@@ -380,10 +352,8 @@ export class AuthService {
       });
     }
 
-    // Clear OTP after successful verification
     await authRepository.clearOtp(email, "LOGIN");
 
-    // Get business
     const business = await authRepository.getBusinessByOrgCode(organizationCode);
     if (!business) {
       throw new ApiError(404, "Organization not found", {
@@ -397,7 +367,6 @@ export class AuthService {
       });
     }
 
-    // Verify user has access to business (active membership only)
     const businessUser = await authRepository.getBusinessUser(business.id, user.id, {
       activeMembershipOnly: true,
     });
@@ -407,7 +376,6 @@ export class AuthService {
       });
     }
 
-    // Create JWT tokens
     const payload: IJWTPayload = {
       userId: user.id,
       email: user.email,
@@ -416,10 +384,8 @@ export class AuthService {
     };
     const tokens = createTokenPair(payload);
 
-    // Store hashed refresh token
     await authRepository.storeRefreshTokenHash(user.id, hashToken(tokens.refreshToken));
 
-    // Record login for audit and last_login_at
     await authRepository.updateLastLoginAt(user.id);
     await authRepository.insertLoginLog(user.id, {
       ipAddress: opts?.ipAddress,
@@ -443,9 +409,6 @@ export class AuthService {
     };
   }
 
-  /**
-   * Password-only login for the reserved admin organization (no OTP).
-   */
   async adminLogin(
     email: string,
     password: string,
@@ -457,7 +420,6 @@ export class AuthService {
     business: { id: number; name: string; organizationCode: string };
   }> {
     const raw = organizationCode.trim().toUpperCase();
-    /** DB stores reserved 6-char code `ADMIN0`; clients may send `ADMIN`. */
     const normalizedOrg = raw === "ADMIN" ? ADMIN_ORGANIZATION_CODE : raw;
     if (normalizedOrg !== ADMIN_ORGANIZATION_CODE) {
       throw new ApiError(400, "Invalid admin organization code", {
@@ -524,10 +486,6 @@ export class AuthService {
     };
   }
 
-  /**
-   * Forgot password - request OTP.
-   * Unknown org, unknown/inactive user, or user not in org → **400** with the same message (cannot tell which).
-   */
   async requestPasswordResetOtp(
     email: string,
     organizationCode: string,
@@ -580,17 +538,12 @@ export class AuthService {
       });
     }
 
-    // Replace any previous reset OTP
     await authRepository.clearOtp(email, "RESET_PASSWORD");
     await authRepository.storeOtp(email, otp, "RESET_PASSWORD", expiresAt, user.id);
 
     return result;
   }
 
-  /**
-   * Forgot password - verify OTP and issue a short-lived reset token.
-   * All failure paths use the same message and `PASSWORD_RESET_FAILED` (no org vs email vs OTP hints).
-   */
   async verifyPasswordResetOtp(
     email: string,
     organizationCode: string,
@@ -655,10 +608,6 @@ export class AuthService {
     return { resetToken, expiresIn: resetTokenExpiryMinutes * 60 * 1000 };
   }
 
-  /**
-   * Forgot password - reset password using resetToken.
-   * No auto-login; clears refresh token hash to force re-login.
-   */
   async resetPassword(resetToken: string, newPassword: string): Promise<void> {
     const tokenHash = hashToken(resetToken);
     const tokenRow = await authRepository.getValidPasswordResetTokenByHash(tokenHash);
@@ -680,7 +629,6 @@ export class AuthService {
     const passwordHash = await hashPassword(newPassword);
     await authRepository.updateUserPasswordHash(user.id, passwordHash);
 
-    // Force logout everywhere
     await authRepository.clearRefreshTokenHash(user.id);
 
     await authRepository.markPasswordResetTokenUsed(tokenRow.id);

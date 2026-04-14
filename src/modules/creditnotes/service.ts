@@ -41,7 +41,6 @@ export class CreditNoteService {
     }
     assertBusinessValidityForDocuments(business);
 
-    // Verify the invoice exists and belongs to this business
     const invoice = await invoiceRepository.findById(invoiceId);
     if (!invoice || invoice.business_id !== businessId || invoice.is_deleted) {
       throw new ApiError(404, "Invoice not found", {
@@ -49,15 +48,12 @@ export class CreditNoteService {
       });
     }
 
-    // Only allow credit notes on FINAL invoices
     if (invoice.status !== "FINAL") {
       throw new ApiError(400, "Credit notes can only be issued against finalized invoices", {
         code: ErrorCode.BAD_REQUEST,
       });
     }
 
-    // Check total credited amount won't exceed invoice total
-    // WHY: Decimal-safe comparison prevents float rounding from allowing over-credits
     const existingCredited = await creditNoteRepository.getTotalCreditedAmount(invoiceId);
     const invoiceTotal = toMoneyString(invoice.total_amount);
 
@@ -166,7 +162,6 @@ export class CreditNoteService {
     }
 
     const finalized = await creditNoteRepository.transaction(async (tx) => {
-      // Lock the invoice row to serialize concurrent credit note finalizations
       await tx.execute(sql`SELECT id FROM invoices WHERE id = ${cn.invoice_id} FOR UPDATE`);
 
       const invoice = await invoiceRepository.findById(cn.invoice_id);

@@ -7,7 +7,6 @@ interface RateLimitEntry {
 
 const store = new Map<string, RateLimitEntry>();
 
-// Periodic cleanup of expired entries to prevent memory leak
 const CLEANUP_INTERVAL_MS = 60 * 1000; // 1 minute
 setInterval(() => {
   const now = Date.now();
@@ -28,7 +27,6 @@ export const rateLimit = (
 
     let entry = store.get(key);
 
-    // Reset if window has passed or new entry
     if (!entry || now > entry.resetTime) {
       entry = { count: 0, resetTime: now + windowMs };
       store.set(key, entry);
@@ -36,7 +34,6 @@ export const rateLimit = (
 
     entry.count++;
 
-    // Set rate limit headers
     res.setHeader("X-RateLimit-Limit", maxRequests);
     res.setHeader("X-RateLimit-Remaining", Math.max(0, maxRequests - entry.count));
     res.setHeader("X-RateLimit-Reset", Math.ceil(entry.resetTime / 1000));

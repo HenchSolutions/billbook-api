@@ -274,8 +274,6 @@ export class PartyService {
       );
       if (!saved) return saved;
 
-      // Append-only opening balance adjustment if opening balance changed.
-      // This preserves ledger immutability while keeping parties.opening_balance aligned.
       if (updates.openingBalance !== undefined && !moneyIsZero(openingDelta)) {
         const debit = moneyCompare(openingDelta, "0.00") > 0 ? toMoneyString(openingDelta) : null;
         const credit =

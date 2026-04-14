@@ -61,7 +61,6 @@ export class BusinessService {
   async updateBusinessProfile(businessId: number, updates: z.infer<typeof BusinessProfileSchema>) {
     const business = await this.getBusinessProfile(businessId);
 
-    // Serialize extraDetails array to JSON string if provided
     const extraDetailsJson = updates.extraDetails
       ? JSON.stringify(updates.extraDetails)
       : undefined;
@@ -443,7 +442,6 @@ export class BusinessService {
   async getBusinessDashboard(businessId: number) {
     const business = await this.getBusinessProfile(businessId);
 
-    // Fetch all dashboard data in parallel
     const [
       metrics,
       revenueByMonthInvoices,
@@ -470,7 +468,6 @@ export class BusinessService {
       businessRepository.getNetRevenueTotals(businessId),
     ]);
 
-    // Merge invoice revenue + credit note reductions by month.
     const byMonth = new Map<string, { month: string; revenue: number; invoiceCount: number }>();
     for (const r of revenueByMonthInvoices) {
       byMonth.set(r.month, {
@@ -507,16 +504,13 @@ export class BusinessService {
         taxType: business.tax_type,
       },
       totalInvoices: Number(metrics.invoices?.totalInvoices || 0),
-      // Revenue = FINAL sale-side documents only, reduced by FINAL credit notes.
       totalRevenue: totalRevenueNet,
       totalInvoicedGross,
       totalCredited,
       totalRevenueNet: totalRevenueNet,
-      // Paid = sum of ledger PAYMENT credits (includes advances and purchase-side payments).
       totalPaid,
       totalPaidFromLedger: totalPaid,
       totalPaidFromInvoiceField,
-      // Outstanding = ledger-driven net (receivables - advances).
       totalOutstanding: netOutstanding,
       totalReceivables,
       totalAdvanceBalance,

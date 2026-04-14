@@ -2076,7 +2076,6 @@ export const swaggerComponents = {
           description: "Set when the invoice was cancelled (draft only)",
         },
 
-        // Accounting-derived fields (computed)
         isOverdue: {
           type: "boolean" as const,
           example: true,

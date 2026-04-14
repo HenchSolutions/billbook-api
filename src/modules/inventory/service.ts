@@ -351,7 +351,6 @@ export class InventoryService {
       quantity = data.quantity;
     }
 
-    // SERVICE items: store rate/selling price only (no inventory); STOCK items: also record PURCHASE in stock_ledger.
     const purchaseDate = data.purchaseDate ?? new Date().toISOString().slice(0, 10);
     const entry = await stockEntryRepository.transaction(async (tx) =>
       stockEntryRepository.createStockEntry(

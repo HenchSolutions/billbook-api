@@ -40,7 +40,6 @@ export const invoiceCommunications = pgTable(
     channel: invoiceCommunicationChannelEnum("channel").notNull(),
     action: invoiceCommunicationActionEnum("action").notNull(),
     metadata: jsonb("metadata"),
-    // Used for idempotency "per day".
     action_date: date("action_date").defaultNow().notNull(),
     created_at: timestamp("created_at").defaultNow().notNull(),
   },

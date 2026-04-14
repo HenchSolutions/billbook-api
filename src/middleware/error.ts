@@ -27,7 +27,6 @@ function logServerError(req: Request, error: unknown, extra?: Record<string, unk
 }
 
 export const errorHandler = (error: unknown, req: Request, res: Response, _next: NextFunction) => {
-  // Zod validation errors
   if (error instanceof ZodError) {
     const formattedErrors = error.errors.map((err) => ({
       path: err.path.join("."),
@@ -43,7 +42,6 @@ export const errorHandler = (error: unknown, req: Request, res: Response, _next:
     );
   }
 
-  // Custom API errors
   if (error instanceof ApiError) {
     return res.status(error.statusCode).json(
       errBody(req, {
@@ -54,7 +52,6 @@ export const errorHandler = (error: unknown, req: Request, res: Response, _next:
     );
   }
 
-  // PostgreSQL (via Drizzle): real error is usually on error.cause
   if (error instanceof Error) {
     const pg = findPgDriverError(error);
     if (pg) {
@@ -73,7 +70,6 @@ export const errorHandler = (error: unknown, req: Request, res: Response, _next:
       );
     }
 
-    // Drizzle query error without readable pg cause — still log, hide SQL from client
     if (isDrizzleQueryFailure(error)) {
       logServerError(req, error);
       return res.status(500).json(
@@ -93,7 +89,6 @@ export const errorHandler = (error: unknown, req: Request, res: Response, _next:
     return res.status(statusCode).json(errBody(req, { success: false, error: message }));
   }
 
-  // Unknown errors (non-Error throw)
   const rid = req.requestId ?? "—";
   console.error(
     `[${rid}] [API ${req.method} ${req.originalUrl ?? req.url}] Non-Error thrown:`,
@@ -102,7 +97,6 @@ export const errorHandler = (error: unknown, req: Request, res: Response, _next:
   return res.status(500).json(errBody(req, { success: false, error: "Internal server error" }));
 };
 
-// Wrapper for async route handlers
 export const asyncHandler = (
   fn: (req: Request, res: Response, next: NextFunction) => Promise<unknown>
 ) => {

@@ -21,7 +21,6 @@ export class PartyRepository extends BaseRepository<typeof parties> {
   async getNextPartyCode(businessId: number, tx?: DrizzleTx): Promise<string> {
     const executor = tx ?? db;
     if (tx) {
-      // Serialize code allocation per business within current transaction.
       await executor.execute(
         sql`SELECT pg_advisory_xact_lock(${PARTY_CODE_LOCK_NAMESPACE}, ${businessId})`
       );

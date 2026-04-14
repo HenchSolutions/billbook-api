@@ -188,7 +188,6 @@ export class OutboundPaymentService {
         purchaseInvoicePaidAmountAfter = moneyAdd(toMoneyString(inv.paid_amount), input.amount);
       }
     } else {
-      // EXPENSE
       partyId = null;
     }
 

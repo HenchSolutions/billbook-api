@@ -159,7 +159,6 @@ export class AuthController {
       validated.email,
       validated.organizationCode
     );
-    // Never auto-login here.
     return ResponseHelper.success(
       res,
       {

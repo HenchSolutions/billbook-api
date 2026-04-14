@@ -10,7 +10,6 @@ const pool = new Pool({
   connectionTimeoutMillis: 5000,
 });
 
-// Prevent unhandled pool errors from crashing the process
 pool.on("error", (err) => {
   console.error("Unexpected database pool error:", err);
 });

@@ -1,8 +1,6 @@
 import { InferSelectModel } from "drizzle-orm";
 import { parties, partyConsignees } from "../db/schema/index.js";
 
-// Party Response DTOs
-
 type PartyRow = InferSelectModel<typeof parties>;
 type PartyConsigneeRow = InferSelectModel<typeof partyConsignees>;
 
@@ -49,8 +47,6 @@ export interface PartyListResponseDto {
   parties: PartyResponseDto[];
   count: number;
 }
-
-// Mapper functions
 
 export function toPartyConsigneeResponseDto(row: PartyConsigneeRow): PartyConsigneeResponseDto {
   return {

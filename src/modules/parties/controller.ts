@@ -197,7 +197,6 @@ export class PartyController {
 
     const businessId = getBusinessId(req);
 
-    // Ownership checks + metadata for PDF.
     const [business, party] = await Promise.all([
       businessService.getBusinessProfile(businessId),
       partyService.getParty(parsePathId(partyId, "partyId"), businessId),

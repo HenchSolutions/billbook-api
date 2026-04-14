@@ -1,8 +1,6 @@
 import { InferSelectModel } from "drizzle-orm";
 import { auditLogs } from "../db/schema/index.js";
 
-// Audit Response DTOs
-
 type AuditLogRow = InferSelectModel<typeof auditLogs>;
 
 export interface AuditLogResponseDto {
@@ -27,8 +25,6 @@ export interface AuditLogListResponseDto {
   pageSize: number;
   count: number;
 }
-
-// Mapper function
 
 export function toAuditLogResponseDto(log: AuditLogRow): AuditLogResponseDto {
   return {

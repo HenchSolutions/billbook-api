@@ -82,31 +82,21 @@ function filled(s: string | null | undefined): s is string {
   return typeof s === "string" && s.trim().length > 0;
 }
 
-/**
- * Compute profile completion from business row.
- * Weights: registration 50%, address 25%, phone 5%, logo 5%, other details 15%.
- * Registration = data filled at signup (business name + country). Rest is filled later in profile.
- */
 export function getProfileCompletion(
   business: BusinessProfileCompletionInput
 ): ProfileCompletionResult {
-  // Registration 50%: signup-time data only — business name and country (set when user signs up)
   const registrationComplete = filled(business.name) && filled(business.country);
 
-  // Address 25%: street, city, state, pincode (area optional)
   const addressComplete =
     filled(business.street) &&
     filled(business.city) &&
     filled(business.state) &&
     filled(business.pincode);
 
-  // Phone 5%
   const phoneComplete = filled(business.phone);
 
-  // Logo 5%
   const logoComplete = filled(business.logo_url);
 
-  // Bank details 15%
   const accountHolderNameFilled = filled(business.account_holder_name);
   const bankAccountNumberFilled = filled(business.bank_account_number);
   const bankNameFilled = filled(business.bank_name);
@@ -135,7 +125,6 @@ export function getProfileCompletion(
   );
   const bankDetailsComplete = bankDetailsPercentage >= PROFILE_COMPLETION_WEIGHTS.bankDetails;
 
-  // Other details 15%: split across email (5%), signature (5%), tax id (2.5%), classification (2.5%)
   const emailFilled = filled(business.email);
   const signatureFilled = filled(business.signature_url);
   const taxIdFilled = filled(business.gstin) || filled(business.pan);
@@ -196,7 +185,6 @@ export function getProfileCompletion(
       breakdown.otherDetails.percentage
   );
 
-  // Invoice creation requires 75% overall, address, and bank details.
   const canCreateInvoice =
     percentage >= MIN_PROFILE_COMPLETION_FOR_INVOICE &&
     (!ADDRESS_REQUIRED_FOR_INVOICE || addressComplete) &&
@@ -205,7 +193,6 @@ export function getProfileCompletion(
   return { percentage, breakdown, canCreateInvoice };
 }
 
-/** Check if profile is complete enough for invoice creation (>= 75%). */
 export function canCreateInvoice(percentage: number): boolean {
   return percentage >= MIN_PROFILE_COMPLETION_FOR_INVOICE;
 }

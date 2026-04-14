@@ -1,8 +1,6 @@
 import { InferSelectModel } from "drizzle-orm";
 import { creditNotes } from "../db/schema/index.js";
 
-// Credit Note Response DTOs
-
 type CreditNoteRow = InferSelectModel<typeof creditNotes>;
 
 export interface CreditNoteResponseDto {
@@ -23,8 +21,6 @@ export interface CreditNoteListResponseDto {
   creditNotes: CreditNoteResponseDto[];
   count: number;
 }
-
-// Mapper functions
 
 export function toCreditNoteResponseDto(cn: CreditNoteRow): CreditNoteResponseDto {
   return {

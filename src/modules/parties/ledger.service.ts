@@ -71,9 +71,8 @@ export interface PartyLedgerSummary {
 export interface PartyBalanceResponse {
   partyId: number;
   currentBalance: string;
-  // Convenience derived fields
-  receivable: string; // max(balance, 0)
-  advance: string; // max(-balance, 0)
+  receivable: string;
+  advance: string;
 }
 
 function normalizeDateStartOfDay(value: Date): Date {
@@ -178,14 +177,10 @@ export class PartyLedgerService {
       throw new Error("Ledger entry must have exactly one of debitAmount or creditAmount");
     }
 
-    // Concurrency safety: serialize ledger writes per party.
-    // WHY: Without locking, concurrent transactions could read the same
-    // previous balance and write conflicting running balances.
     await tx.execute(
       sql`SELECT ${parties.id} FROM ${parties} WHERE ${parties.id} = ${args.partyId} AND ${parties.business_id} = ${args.businessId} FOR UPDATE`
     );
 
-    // Compute the new running balance deterministically.
     const prev = await this.getCurrentBalance(args.businessId, args.partyId, tx);
     const afterDebit = debit ? moneyAdd(prev, debit) : prev;
     const next = credit ? moneySubtract(afterDebit, credit) : afterDebit;
@@ -228,7 +223,6 @@ export class PartyLedgerService {
    * Returns opening balance (first running balance), current balance, and totals.
    */
   async getPartyLedger(partyId: number, businessId: number): Promise<PartyLedgerResponse> {
-    // Validate party ownership early.
     const partyRows = await db
       .select({ id: parties.id })
       .from(parties)
@@ -399,7 +393,6 @@ export class PartyLedgerService {
    * Used by reporting (party outstanding report).
    */
   async getAllPartyLedgerSummaries(businessId: number): Promise<PartyLedgerSummary[]> {
-    // Totals by entry type
     const totals = await db
       .select({
         partyId: parties.id,
@@ -422,7 +415,6 @@ export class PartyLedgerService {
       .where(and(eq(parties.business_id, businessId), eq(parties.is_active, true)))
       .groupBy(parties.id, parties.name, parties.type);
 
-    // Latest running balance per party (DISTINCT ON)
     const latest = await db.execute(sql`
       SELECT DISTINCT ON (party_id)
         party_id,
