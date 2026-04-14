@@ -280,7 +280,31 @@ export const creditNotes = pgTable(
   })
 );
 
-export const creditNotesRelations = relations(creditNotes, ({ one }) => ({
+/** Allocations of a credit note to finalized sale invoices (updates invoice paid_amount; party ledger is on credit note create). */
+export const creditNoteAllocations = pgTable(
+  "credit_note_allocations",
+  {
+    id: serial("id").primaryKey(),
+    credit_note_id: integer("credit_note_id")
+      .notNull()
+      .references(() => creditNotes.id, { onDelete: "cascade" }),
+    invoice_id: integer("invoice_id")
+      .notNull()
+      .references(() => invoices.id, { onDelete: "restrict" }),
+    amount: decimal("amount", { precision: 15, scale: 2 }).notNull(),
+    created_at: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => ({
+    creditNoteIdx: index("idx_credit_note_allocations_credit_note_id").on(table.credit_note_id),
+    invoiceIdx: index("idx_credit_note_allocations_invoice_id").on(table.invoice_id),
+    creditNoteInvoiceUq: unique("uq_credit_note_allocations_cn_invoice").on(
+      table.credit_note_id,
+      table.invoice_id
+    ),
+  })
+);
+
+export const creditNotesRelations = relations(creditNotes, ({ one, many }) => ({
   invoice: one(invoices, {
     fields: [creditNotes.invoice_id],
     references: [invoices.id],
@@ -288,5 +312,17 @@ export const creditNotesRelations = relations(creditNotes, ({ one }) => ({
   business: one(businesses, {
     fields: [creditNotes.business_id],
     references: [businesses.id],
+  }),
+  allocations: many(creditNoteAllocations),
+}));
+
+export const creditNoteAllocationsRelations = relations(creditNoteAllocations, ({ one }) => ({
+  creditNote: one(creditNotes, {
+    fields: [creditNoteAllocations.credit_note_id],
+    references: [creditNotes.id],
+  }),
+  invoice: one(invoices, {
+    fields: [creditNoteAllocations.invoice_id],
+    references: [invoices.id],
   }),
 }));

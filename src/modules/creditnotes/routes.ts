@@ -17,15 +17,14 @@ router.get(
   asyncHandler((req, res) => creditNoteController.listCreditNotes(req, res))
 );
 
+router.put(
+  "/:creditNoteId/allocations",
+  asyncHandler((req, res) => creditNoteController.setAllocations(req, res))
+);
+
 router.get(
   "/:creditNoteId",
   asyncHandler((req, res) => creditNoteController.getCreditNote(req, res))
-);
-
-router.post(
-  "/:creditNoteId/finalize",
-  authorizeRole("OWNER"),
-  asyncHandler((req, res) => creditNoteController.finalizeCreditNote(req, res))
 );
 
 router.delete(

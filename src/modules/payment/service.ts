@@ -24,18 +24,6 @@ import { partyRepository } from "../parties/repository.js";
 import { getNextOutboundPaymentNumber } from "./repository.js";
 
 export class OutboundPaymentService {
-  private async sumSaleReturnRefunds(invoiceId: number): Promise<string> {
-    const [row] = await db
-      .select({
-        t: sql<string>`COALESCE(SUM(CAST(${payments.amount} AS numeric)), 0)::text`,
-      })
-      .from(payments)
-      .where(
-        and(eq(payments.invoice_id, invoiceId), eq(payments.payment_category, "SALE_RETURN_REFUND"))
-      );
-    return toMoneyString(row?.t ?? "0");
-  }
-
   async createOutbound(
     businessId: number,
     userId: number,
@@ -115,13 +103,13 @@ export class OutboundPaymentService {
       if (inv.party_id !== pid) {
         throw new ApiError(400, "Party does not match invoice", { code: ErrorCode.BAD_REQUEST });
       }
-      const already = await this.sumSaleReturnRefunds(invId);
       const total = toMoneyString(inv.total_amount);
-      const after = moneyAdd(already, input.amount);
+      const alreadySettled = toMoneyString(inv.paid_amount);
+      const after = moneyAdd(alreadySettled, input.amount);
       if (moneyCompare(after, total) > 0) {
         throw new ApiError(400, "Refund total would exceed sale return amount", {
           code: ErrorCode.BAD_REQUEST,
-          details: { maxRefundable: moneySubtract(total, already) },
+          details: { maxRefundable: moneySubtract(total, alreadySettled) },
         });
       }
       saleReturnInvoicePaidAmountAfter = after;

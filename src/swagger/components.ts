@@ -2275,20 +2275,46 @@ export const swaggerComponents = {
       type: "object" as const,
       required: ["invoiceId", "amount"],
       properties: {
-        invoiceId: { type: "integer" as const, example: 1 },
+        invoiceId: {
+          type: "integer" as const,
+          example: 1,
+          description: "Finalized SALE_INVOICE or SALE_RETURN this credit is issued against",
+        },
         amount: {
           type: "string" as const,
           pattern: "^\\d+(\\.\\d{1,2})?$",
           example: "500.00",
-          description: "Must be positive and not exceed remaining invoice total",
+          description:
+            "Positive amount. Sum of all credit notes on this invoice cannot exceed invoice total. Posts party ledger immediately; allocate to sale invoices via PUT …/allocations.",
         },
         reason: { type: "string" as const, example: "Goods returned" },
-        affectsInventory: {
-          type: "boolean" as const,
-          default: false,
-          description:
-            "Sale invoices only. When true, finalizing posts stock_ledger RETURN rows: per stock line, quantity ≈ creditAmount × lineQty ÷ invoiceTotal.",
+      },
+    },
+    SetCreditNoteAllocations: {
+      type: "object" as const,
+      required: ["allocations"] as const,
+      properties: {
+        allocations: {
+          type: "array" as const,
+          items: {
+            type: "object" as const,
+            required: ["invoiceId", "amount"] as const,
+            properties: {
+              invoiceId: { type: "integer" as const },
+              amount: { type: "string" as const, pattern: "^\\d+(\\.\\d{1,2})?$" },
+            },
+          },
         },
+      },
+    },
+    CreditNoteAllocationLine: {
+      type: "object" as const,
+      properties: {
+        id: { type: "integer" as const },
+        invoiceId: { type: "integer" as const },
+        amount: { type: "string" as const },
+        invoiceNumber: { type: "string" as const, nullable: true },
+        createdAt: { type: "string" as const, format: "date-time" },
       },
     },
     CreditNote: {
@@ -2302,13 +2328,34 @@ export const swaggerComponents = {
         reason: { type: "string" as const, nullable: true },
         affectsInventory: {
           type: "boolean" as const,
-          description: "If true, finalization added RETURN stock movements for this credit amount",
+          description: "Legacy field; always false for newly created credit notes",
         },
         status: { type: "string" as const, enum: [INVOICE_STATUSES[0], INVOICE_STATUSES[1]] },
         createdAt: { type: "string" as const, format: "date-time" },
         updatedAt: { type: "string" as const, format: "date-time" },
         deletedAt: { type: "string" as const, format: "date-time", nullable: true },
       },
+    },
+    CreditNoteDetail: {
+      allOf: [
+        { $ref: "#/components/schemas/CreditNote" },
+        {
+          type: "object" as const,
+          properties: {
+            allocatedAmount: { type: "string" as const },
+            unallocatedAmount: { type: "string" as const },
+            allocations: {
+              type: "array" as const,
+              items: { $ref: "#/components/schemas/CreditNoteAllocationLine" },
+            },
+            openInvoicesForParty: {
+              type: "array" as const,
+              description: "Open finalized sale invoices for the same party (for allocation UI)",
+              items: { type: "object" as const },
+            },
+          },
+        },
+      ],
     },
     CreditNotesListData: {
       type: "object" as const,

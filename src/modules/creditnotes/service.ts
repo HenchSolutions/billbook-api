@@ -1,13 +1,19 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
-import { ApiError, ErrorCode, INVOICE_TYPE_SALE_INVOICE } from "../../constants/index.js";
+import { and, asc, eq, sql } from "drizzle-orm";
+import {
+  ApiError,
+  ErrorCode,
+  INVOICE_STATUS_FINAL,
+  INVOICE_TYPE_SALE_INVOICE,
+  INVOICE_TYPE_SALE_RETURN,
+} from "../../constants/index.js";
 import { db } from "../../db/client.js";
-import { creditNotes, invoiceItems, items, stockLedger } from "../../db/schema/index.js";
+import { creditNoteAllocations, creditNotes, invoices } from "../../db/schema/index.js";
 import { assertBusinessValidityForDocuments } from "../../utils/business-validity.js";
 import {
   moneyAdd,
   moneyCompare,
   moneyIsPositive,
-  moneyProportionalQuantity,
+  moneySubtract,
   toMoneyString,
 } from "../../utils/money.js";
 import { auditService } from "../audit/service.js";
@@ -15,6 +21,17 @@ import { businessRepository } from "../business/repository.js";
 import { invoiceRepository } from "../invoice/repository.js";
 import { partyLedgerService } from "../parties/ledger.service.js";
 import { creditNoteRepository } from "./repository.js";
+
+export type CreditNoteAllocationInput = { invoiceId: number; amount: string };
+
+function mergeAllocationsByInvoice(rows: CreditNoteAllocationInput[]): Map<number, string> {
+  const m = new Map<number, string>();
+  for (const r of rows) {
+    const cur = m.get(r.invoiceId) ?? "0.00";
+    m.set(r.invoiceId, moneyAdd(cur, toMoneyString(r.amount)));
+  }
+  return m;
+}
 
 export class CreditNoteService {
   private async getOwnedCreditNote(creditNoteId: number, businessId: number) {
@@ -26,13 +43,32 @@ export class CreditNoteService {
     return cn;
   }
 
+  async getOwnedCreditNoteWithRelations(creditNoteId: number, businessId: number) {
+    const row = await db.query.creditNotes.findFirst({
+      where: and(
+        eq(creditNotes.id, creditNoteId),
+        eq(creditNotes.business_id, businessId),
+        eq(creditNotes.is_deleted, false)
+      ),
+      with: {
+        allocations: { with: { invoice: true } },
+        invoice: true,
+      },
+    });
+    if (!row) throw new ApiError(404, "Credit note not found", { code: ErrorCode.NOT_FOUND });
+    return row;
+  }
+
+  /**
+   * Issue a credit note against a finalized sale invoice or sale return: posts party ledger immediately
+   * (like a receipt). Allocate to finalized sale invoices via setCreditNoteAllocations.
+   */
   async createCreditNote(
     businessId: number,
     userId: number,
     invoiceId: number,
     amount: string,
     reason?: string,
-    affectsInventory: boolean = false,
     actorRole?: string
   ) {
     const business = await businessRepository.findById(businessId);
@@ -48,14 +84,24 @@ export class CreditNoteService {
       });
     }
 
-    if (invoice.status !== "FINAL") {
+    if (invoice.status !== INVOICE_STATUS_FINAL) {
       throw new ApiError(400, "Credit notes can only be issued against finalized invoices", {
         code: ErrorCode.BAD_REQUEST,
       });
     }
 
-    const existingCredited = await creditNoteRepository.getTotalCreditedAmount(invoiceId);
-    const invoiceTotal = toMoneyString(invoice.total_amount);
+    if (
+      invoice.invoice_type !== INVOICE_TYPE_SALE_INVOICE &&
+      invoice.invoice_type !== INVOICE_TYPE_SALE_RETURN
+    ) {
+      throw new ApiError(
+        400,
+        "Credit notes are only issued against sale invoices and sale returns",
+        {
+          code: ErrorCode.BAD_REQUEST,
+        }
+      );
+    }
 
     if (!moneyIsPositive(amount)) {
       throw new ApiError(400, "Credit note amount must be positive", {
@@ -63,6 +109,8 @@ export class CreditNoteService {
       });
     }
 
+    const existingCredited = await creditNoteRepository.getTotalCreditedAmount(invoiceId);
+    const invoiceTotal = toMoneyString(invoice.total_amount);
     const totalCredited = moneyAdd(existingCredited, amount);
     if (moneyCompare(totalCredited, invoiceTotal) > 0) {
       throw new ApiError(400, "Total credit notes cannot exceed the invoice total amount", {
@@ -70,52 +118,88 @@ export class CreditNoteService {
       });
     }
 
-    if (affectsInventory) {
-      if (invoice.invoice_type !== INVOICE_TYPE_SALE_INVOICE) {
+    if (invoice.invoice_type === INVOICE_TYPE_SALE_RETURN) {
+      const paidAfterCn = moneyAdd(toMoneyString(invoice.paid_amount), amount);
+      if (moneyCompare(paidAfterCn, invoiceTotal) > 0) {
         throw new ApiError(
           400,
-          "Inventory-affecting credit notes are only allowed on sale invoices",
-          { code: ErrorCode.BAD_REQUEST }
-        );
-      }
-      const invLines = await db
-        .select()
-        .from(invoiceItems)
-        .where(eq(invoiceItems.invoice_id, invoiceId));
-      const catalogIds = [
-        ...new Set(invLines.map((r) => r.item_id).filter((id): id is number => id != null)),
-      ];
-      const catalogRows =
-        catalogIds.length > 0
-          ? await db
-              .select({ id: items.id, type: items.type })
-              .from(items)
-              .where(and(eq(items.business_id, businessId), inArray(items.id, catalogIds)))
-          : [];
-      const typeByItemId = new Map(catalogRows.map((r) => [r.id, r.type]));
-      const hasStockLine = invLines.some(
-        (r) =>
-          r.item_id != null && typeByItemId.get(r.item_id) === "STOCK" && r.stock_entry_id != null
-      );
-      if (!hasStockLine) {
-        throw new ApiError(
-          400,
-          "This invoice has no stock lines with batches; disable affectsInventory or use a sale invoice with inventory.",
-          { code: ErrorCode.BAD_REQUEST }
+          "Credit note would exceed refund already settled on this sale return (cash refunds + credit)",
+          {
+            code: ErrorCode.BAD_REQUEST,
+            details: {
+              maxRefundable: moneySubtract(invoiceTotal, toMoneyString(invoice.paid_amount)),
+            },
+          }
         );
       }
     }
 
     const creditNoteNumber = await creditNoteRepository.getNextCreditNoteNumber(businessId);
 
-    const creditNote = await creditNoteRepository.createCreditNote({
-      businessId,
-      invoiceId,
-      creditNoteNumber,
-      amount,
-      reason: reason || null,
-      createdBy: userId,
-      affectsInventory,
+    const creditNote = await creditNoteRepository.transaction(async (tx) => {
+      await tx.execute(sql`SELECT id FROM invoices WHERE id = ${invoiceId} FOR UPDATE`);
+
+      const [invLocked] = await tx
+        .select()
+        .from(invoices)
+        .where(eq(invoices.id, invoiceId))
+        .limit(1);
+      const inv = invLocked ?? invoice;
+      if (inv.party_id == null) {
+        throw new ApiError(400, "Invoice is missing party for credit note", {
+          code: ErrorCode.BAD_REQUEST,
+        });
+      }
+
+      const created = await creditNoteRepository.createCreditNote(
+        {
+          businessId,
+          invoiceId,
+          creditNoteNumber,
+          amount,
+          reason: reason || null,
+          createdBy: userId,
+        },
+        tx
+      );
+
+      await partyLedgerService.appendEntry(
+        {
+          businessId,
+          partyId: inv.party_id,
+          entryType: "CREDIT_NOTE",
+          referenceType: "CREDIT_NOTE",
+          referenceId: created.id,
+          creditAmount: amount,
+          createdAt: created.created_at ?? new Date(),
+        },
+        tx
+      );
+
+      if (inv.invoice_type === INVOICE_TYPE_SALE_RETURN) {
+        const total = toMoneyString(inv.total_amount);
+        const paid = toMoneyString(inv.paid_amount);
+        const newPaid = moneyAdd(paid, amount);
+        if (moneyCompare(newPaid, total) > 0) {
+          throw new ApiError(
+            400,
+            "Credit note would exceed sale return total after concurrent update",
+            {
+              code: ErrorCode.BAD_REQUEST,
+            }
+          );
+        }
+        await tx
+          .update(invoices)
+          .set({
+            paid_amount: newPaid,
+            storage_path: null,
+            updated_at: new Date(),
+          })
+          .where(eq(invoices.id, invoiceId));
+      }
+
+      return created;
     });
 
     await auditService.logAction(
@@ -136,7 +220,7 @@ export class CreditNoteService {
   }
 
   async getCreditNote(creditNoteId: number, businessId: number) {
-    return this.getOwnedCreditNote(creditNoteId, businessId);
+    return this.getOwnedCreditNoteWithRelations(creditNoteId, businessId);
   }
 
   async listCreditNotes(businessId: number, limit: number = 50, offset: number = 0) {
@@ -147,142 +231,189 @@ export class CreditNoteService {
     return creditNoteRepository.getCreditNotesByInvoice(invoiceId, businessId);
   }
 
-  async finalizeCreditNote(
+  /**
+   * Replace allocations for a credit note. Unallocated balance = credit note amount − sum(allocations).
+   * Updates sale invoice paid_amount only (party ledger was posted on create).
+   */
+  async setCreditNoteAllocations(
     creditNoteId: number,
     businessId: number,
     userId: number,
+    allocationInputs: CreditNoteAllocationInput[],
     actorRole?: string
   ) {
-    const cn = await this.getOwnedCreditNote(creditNoteId, businessId);
+    const cnRow = await this.getOwnedCreditNoteWithRelations(creditNoteId, businessId);
+    if (cnRow.status !== "FINAL") {
+      throw new ApiError(409, "Credit note is not active for allocation", {
+        code: ErrorCode.CONFLICT,
+      });
+    }
 
-    if (cn.status === "FINAL") {
-      throw new ApiError(400, "Credit note is already finalized", {
+    const merged = allocationInputs.length
+      ? mergeAllocationsByInvoice(allocationInputs)
+      : new Map<number, string>();
+
+    let sumAlloc = "0.00";
+    for (const amt of merged.values()) {
+      sumAlloc = moneyAdd(sumAlloc, amt);
+    }
+    const cnTotal = toMoneyString(cnRow.amount);
+    if (moneyCompare(sumAlloc, cnTotal) > 0) {
+      throw new ApiError(400, "Allocated amounts exceed credit note total", {
         code: ErrorCode.BAD_REQUEST,
       });
     }
 
-    const finalized = await creditNoteRepository.transaction(async (tx) => {
-      await tx.execute(sql`SELECT id FROM invoices WHERE id = ${cn.invoice_id} FOR UPDATE`);
+    const sourcePartyId = cnRow.invoice?.party_id;
+    if (sourcePartyId == null) {
+      throw new ApiError(500, "Credit note source invoice missing party", {
+        code: ErrorCode.NOT_FOUND,
+      });
+    }
 
-      const invoice = await invoiceRepository.findById(cn.invoice_id);
-      if (!invoice) {
-        throw new ApiError(404, "Invoice not found", { code: ErrorCode.NOT_FOUND });
+    const oldAllocs = cnRow.allocations ?? [];
+    const affectedInvoiceIds = new Set<number>();
+    for (const a of oldAllocs) affectedInvoiceIds.add(a.invoice_id);
+    for (const id of merged.keys()) affectedInvoiceIds.add(id);
+
+    await db.transaction(async (tx) => {
+      await tx
+        .select({ id: creditNotes.id })
+        .from(creditNotes)
+        .where(and(eq(creditNotes.id, creditNoteId), eq(creditNotes.business_id, businessId)));
+
+      const ids = [...affectedInvoiceIds];
+      for (const iid of ids) {
+        await tx.execute(sql`SELECT id FROM invoices WHERE id = ${iid} FOR UPDATE`);
       }
-      if (invoice.business_id !== businessId || invoice.is_deleted) {
-        throw new ApiError(404, "Invoice not found", { code: ErrorCode.NOT_FOUND });
+
+      for (const old of oldAllocs) {
+        const [inv] = await tx.select().from(invoices).where(eq(invoices.id, old.invoice_id));
+        if (!inv) continue;
+        const newPaid = moneySubtract(toMoneyString(inv.paid_amount), toMoneyString(old.amount));
+        await tx
+          .update(invoices)
+          .set({
+            paid_amount: newPaid,
+            storage_path: null,
+            updated_at: new Date(),
+          })
+          .where(eq(invoices.id, old.invoice_id));
       }
 
-      const existingCredited = await creditNoteRepository.getTotalCreditedAmount(cn.invoice_id);
-      const totalCredited = moneyAdd(existingCredited, cn.amount);
-      const invoiceTotal = toMoneyString(invoice.total_amount);
+      await tx
+        .delete(creditNoteAllocations)
+        .where(eq(creditNoteAllocations.credit_note_id, creditNoteId));
 
-      if (moneyCompare(totalCredited, invoiceTotal) > 0) {
-        throw new ApiError(400, "Total credit notes would exceed the invoice total amount", {
-          code: ErrorCode.BAD_REQUEST,
-        });
-      }
-
-      const updated = await creditNoteRepository.finalizeCreditNote(creditNoteId, tx);
-
-      await partyLedgerService.appendEntry(
-        {
-          businessId,
-          partyId: invoice.party_id,
-          entryType: "CREDIT_NOTE",
-          referenceType: "CREDIT_NOTE",
-          referenceId: creditNoteId,
-          creditAmount: cn.amount,
-          createdAt: new Date(),
-        },
-        tx
-      );
-
-      if (cn.affects_inventory) {
-        if (invoice.invoice_type !== INVOICE_TYPE_SALE_INVOICE) {
-          throw new ApiError(
-            409,
-            "Inventory credit notes can only be finalized against sale invoices",
-            { code: ErrorCode.CONFLICT }
+      for (const [invoiceId, amount] of merged) {
+        if (moneyCompare(amount, "0.00") <= 0) continue;
+        const invRows = await tx
+          .select()
+          .from(invoices)
+          .where(
+            and(
+              eq(invoices.id, invoiceId),
+              eq(invoices.business_id, businessId),
+              eq(invoices.is_deleted, false)
+            )
           );
+        const inv = invRows[0];
+        if (!inv) {
+          throw new ApiError(404, `Invoice ${invoiceId} not found`, { code: ErrorCode.NOT_FOUND });
         }
-        const invTotal = toMoneyString(invoice.total_amount);
-        if (!moneyIsPositive(invTotal)) {
-          throw new ApiError(400, "Invalid invoice total for inventory credit", {
+        if (inv.party_id !== sourcePartyId) {
+          throw new ApiError(400, "Invoice does not belong to the same party as the credit note", {
             code: ErrorCode.BAD_REQUEST,
           });
         }
-        const invLineRows = await tx
-          .select()
-          .from(invoiceItems)
-          .where(eq(invoiceItems.invoice_id, cn.invoice_id));
-        const catalogIds = [
-          ...new Set(invLineRows.map((r) => r.item_id).filter((id): id is number => id != null)),
-        ];
-        const catalogRows =
-          catalogIds.length > 0
-            ? await tx
-                .select({ id: items.id, type: items.type })
-                .from(items)
-                .where(and(eq(items.business_id, businessId), inArray(items.id, catalogIds)))
-            : [];
-        const typeByItemId = new Map(catalogRows.map((r) => [r.id, r.type]));
-        let sawStockLine = false;
-        for (const row of invLineRows) {
-          if (row.item_id == null) continue;
-          if (typeByItemId.get(row.item_id) !== "STOCK") continue;
-          sawStockLine = true;
-          if (row.stock_entry_id == null) {
-            throw new ApiError(
-              400,
-              "Sale invoice is missing stock batch on a stock line; cannot apply inventory credit.",
-              {
-                code: ErrorCode.BAD_REQUEST,
-                details: { invoiceItemId: row.id, itemId: row.item_id },
-              }
-            );
-          }
-          const qtyRestore = moneyProportionalQuantity(
-            toMoneyString(cn.amount),
-            toMoneyString(row.quantity),
-            invTotal
-          );
-          if (!moneyIsPositive(qtyRestore)) continue;
-          await tx.insert(stockLedger).values({
-            business_id: businessId,
-            item_id: row.item_id,
-            movement_type: "RETURN",
-            quantity: qtyRestore,
-            reference_id: row.stock_entry_id,
-            reference_type: "STOCK_ENTRY",
-            created_by: userId,
-            notes: `Credit note ${cn.credit_note_number}`,
+        if (inv.status !== INVOICE_STATUS_FINAL) {
+          throw new ApiError(409, "Only finalized invoices can receive credit note allocations", {
+            code: ErrorCode.CONFLICT,
           });
         }
-        if (!sawStockLine) {
-          throw new ApiError(
-            409,
-            "Credit note is marked as affecting inventory but the invoice has no stock lines.",
-            { code: ErrorCode.CONFLICT }
-          );
+        if (inv.invoice_type !== INVOICE_TYPE_SALE_INVOICE) {
+          throw new ApiError(400, "Credit note allocations apply only to sale invoices", {
+            code: ErrorCode.BAD_REQUEST,
+          });
         }
+        const due = moneySubtract(toMoneyString(inv.total_amount), toMoneyString(inv.paid_amount));
+        if (moneyCompare(amount, due) > 0) {
+          throw new ApiError(400, `Allocation for invoice ${invoiceId} exceeds balance due`, {
+            code: ErrorCode.BAD_REQUEST,
+            details: { invoiceId, maxAmount: due },
+          });
+        }
+        await tx.insert(creditNoteAllocations).values({
+          credit_note_id: creditNoteId,
+          invoice_id: invoiceId,
+          amount,
+        });
+        await tx
+          .update(invoices)
+          .set({
+            paid_amount: moneyAdd(toMoneyString(inv.paid_amount), amount),
+            storage_path: null,
+            updated_at: new Date(),
+          })
+          .where(eq(invoices.id, invoiceId));
       }
-
-      return updated;
     });
 
     await auditService.logAction(
       businessId,
       userId,
-      "FINALIZE",
+      "UPDATE",
       "CREDIT_NOTE",
       creditNoteId,
-      undefined,
+      { allocations: Object.fromEntries(merged) },
       actorRole
     );
 
-    return finalized;
+    return this.getOwnedCreditNoteWithRelations(creditNoteId, businessId);
   }
 
+  async listPartyOpenSaleInvoices(businessId: number, partyId: number) {
+    const rows = await db
+      .select({
+        id: invoices.id,
+        invoice_number: invoices.invoice_number,
+        invoice_date: invoices.invoice_date,
+        total_amount: invoices.total_amount,
+        paid_amount: invoices.paid_amount,
+        status: invoices.status,
+      })
+      .from(invoices)
+      .where(
+        and(
+          eq(invoices.business_id, businessId),
+          eq(invoices.party_id, partyId),
+          eq(invoices.status, INVOICE_STATUS_FINAL),
+          eq(invoices.invoice_type, INVOICE_TYPE_SALE_INVOICE),
+          eq(invoices.is_deleted, false)
+        )
+      )
+      .orderBy(asc(invoices.invoice_date), asc(invoices.id));
+
+    return rows.map((r) => {
+      const total = toMoneyString(r.total_amount);
+      const paid = toMoneyString(r.paid_amount);
+      const due = moneySubtract(total, paid);
+      return {
+        id: r.id,
+        invoiceNumber: r.invoice_number,
+        invoiceDate: r.invoice_date,
+        totalAmount: total,
+        paidAmount: paid,
+        dueAmount: due,
+        status: r.status,
+        invoiceType: "SALE_INVOICE",
+      };
+    });
+  }
+
+  /**
+   * Delete a credit note only when nothing is allocated. Reverses the party ledger credit from create.
+   */
   async deleteCreditNote(
     creditNoteId: number,
     businessId: number,
@@ -291,14 +422,64 @@ export class CreditNoteService {
   ) {
     const cn = await this.getOwnedCreditNote(creditNoteId, businessId);
 
-    if (cn.status === "FINAL") {
-      throw new ApiError(400, "Cannot delete a finalized credit note", {
-        code: ErrorCode.BAD_REQUEST,
-      });
+    const allocated = await creditNoteRepository.getTotalAllocatedForCreditNote(creditNoteId);
+    if (moneyCompare(allocated, "0.00") > 0) {
+      throw new ApiError(
+        409,
+        "Cannot delete a credit note that has allocations; clear allocations first",
+        {
+          code: ErrorCode.CONFLICT,
+        }
+      );
     }
 
-    const deleted = await creditNoteRepository.deleteCreditNote(creditNoteId);
-    if (!deleted) throw new ApiError(404, "Credit note not found", { code: ErrorCode.NOT_FOUND });
+    const invoice = await invoiceRepository.findById(cn.invoice_id);
+    if (!invoice || invoice.business_id !== businessId) {
+      throw new ApiError(404, "Invoice not found", { code: ErrorCode.NOT_FOUND });
+    }
+
+    await creditNoteRepository.transaction(async (tx) => {
+      await tx.execute(sql`SELECT id FROM invoices WHERE id = ${cn.invoice_id} FOR UPDATE`);
+
+      if (cn.status === "FINAL") {
+        await partyLedgerService.appendEntry(
+          {
+            businessId,
+            partyId: invoice.party_id,
+            entryType: "CREDIT_NOTE",
+            referenceType: "CREDIT_NOTE_VOID",
+            referenceId: creditNoteId,
+            debitAmount: toMoneyString(cn.amount),
+            createdAt: new Date(),
+          },
+          tx
+        );
+      }
+
+      if (invoice.invoice_type === INVOICE_TYPE_SALE_RETURN) {
+        const [invNow] = await tx
+          .select()
+          .from(invoices)
+          .where(eq(invoices.id, cn.invoice_id))
+          .limit(1);
+        if (invNow) {
+          const paid = toMoneyString(invNow.paid_amount);
+          const reduced = moneySubtract(paid, toMoneyString(cn.amount));
+          const newPaid = moneyCompare(reduced, "0.00") < 0 ? "0.00" : toMoneyString(reduced);
+          await tx
+            .update(invoices)
+            .set({
+              paid_amount: newPaid,
+              storage_path: null,
+              updated_at: new Date(),
+            })
+            .where(eq(invoices.id, cn.invoice_id));
+        }
+      }
+
+      const deleted = await creditNoteRepository.deleteCreditNote(creditNoteId, tx);
+      if (!deleted) throw new ApiError(404, "Credit note not found", { code: ErrorCode.NOT_FOUND });
+    });
 
     await auditService.logAction(
       businessId,
@@ -310,7 +491,7 @@ export class CreditNoteService {
       actorRole
     );
 
-    return deleted;
+    return cn;
   }
 }
 

@@ -43,6 +43,13 @@
       "when": 1775903400000,
       "tag": "0005_seed_business_industry_types",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1776194360179,
+      "tag": "0006_youthful_carlie_cooper",
+      "breakpoints": true
     }
   ]
 }
