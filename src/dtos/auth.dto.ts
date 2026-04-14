@@ -1,4 +1,3 @@
-// Auth DTOs
 export interface CurrentUserResponseDto {
   user: {
     id: number;

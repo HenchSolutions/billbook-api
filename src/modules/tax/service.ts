@@ -17,7 +17,6 @@ export class TaxService {
     const start = new Date(startDate);
     const end = new Date(endDate);
 
-    // WHY: Zod DateRangeSchema already validates, but keep guard for internal callers
     if (start > end) {
       throw new ApiError(400, "Start date cannot be after end date", {
         code: ErrorCode.BAD_REQUEST,

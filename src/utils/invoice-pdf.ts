@@ -196,7 +196,6 @@ function parseOriginalBillParts(
     return { number: "-", date: originalBillDate ?? null };
   }
 
-  // Backward-compatible fallback for previously concatenated values like: "7989 · 7 Apr 2026"
   if (!originalBillDate && rawNo.includes("·")) {
     const [noPart, datePart] = rawNo.split(/\s*·\s*/, 2);
     const parsed = datePart ? new Date(datePart) : null;

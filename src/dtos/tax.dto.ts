@@ -1,6 +1,3 @@
-// Tax Response DTOs
-// WHY: All money/tax fields are strings — Rule 1 requires money to leave the API as strings.
-
 export interface GSTMonthlyBreakdownDto {
   month: string;
   cgst: string;

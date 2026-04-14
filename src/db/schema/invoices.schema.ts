@@ -48,8 +48,6 @@ export const invoices = pgTable(
     original_bill_date: timestamp("original_bill_date"),
     /** Net days from vendor terms (informational; due_date is the payable date). */
     payment_terms_days: integer("payment_terms_days"),
-    // Financial year derived from business.financialYearStart + invoiceDate.
-    // Format: "2025-2026". Ensures invoice numbering is unique per (business_id, financial_year).
     financial_year: varchar("financial_year", { length: 9 }),
     invoice_type: varchar("invoice_type", { length: 30 })
       .default(INVOICE_TYPE_SALE_INVOICE)
@@ -93,8 +91,6 @@ export const invoices = pgTable(
   (table) => ({
     businessIdx: index("idx_invoices_business_id").on(table.business_id),
     partyIdx: index("idx_invoices_party_id").on(table.party_id),
-    // Invoice numbering is unique per (business_id, financial_year) to allow
-    // number resets across financial years without collisions.
     invoiceNumberIdx: unique("uq_invoices_business_fy_invoice_number").on(
       table.business_id,
       table.financial_year,
@@ -263,8 +259,6 @@ export const creditNotes = pgTable(
     amount: decimal("amount", { precision: 15, scale: 2 }).notNull(),
     reason: text("reason"),
     status: varchar("status", { length: 20 }).default("DRAFT").notNull(),
-    // When true, finalizing the credit note posts RETURN rows to stock_ledger for the linked
-    // finalized sale invoice (quantity apportioned: creditAmount × lineQty / invoiceTotal per stock line).
     affects_inventory: boolean("affects_inventory").default(false).notNull(),
     is_deleted: boolean("is_deleted").default(false).notNull(),
     deleted_at: timestamp("deleted_at"),
@@ -286,7 +280,31 @@ export const creditNotes = pgTable(
   })
 );
 
-export const creditNotesRelations = relations(creditNotes, ({ one }) => ({
+/** Allocations of a credit note to finalized sale invoices (updates invoice paid_amount; party ledger is on credit note create). */
+export const creditNoteAllocations = pgTable(
+  "credit_note_allocations",
+  {
+    id: serial("id").primaryKey(),
+    credit_note_id: integer("credit_note_id")
+      .notNull()
+      .references(() => creditNotes.id, { onDelete: "cascade" }),
+    invoice_id: integer("invoice_id")
+      .notNull()
+      .references(() => invoices.id, { onDelete: "restrict" }),
+    amount: decimal("amount", { precision: 15, scale: 2 }).notNull(),
+    created_at: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => ({
+    creditNoteIdx: index("idx_credit_note_allocations_credit_note_id").on(table.credit_note_id),
+    invoiceIdx: index("idx_credit_note_allocations_invoice_id").on(table.invoice_id),
+    creditNoteInvoiceUq: unique("uq_credit_note_allocations_cn_invoice").on(
+      table.credit_note_id,
+      table.invoice_id
+    ),
+  })
+);
+
+export const creditNotesRelations = relations(creditNotes, ({ one, many }) => ({
   invoice: one(invoices, {
     fields: [creditNotes.invoice_id],
     references: [invoices.id],
@@ -294,5 +312,17 @@ export const creditNotesRelations = relations(creditNotes, ({ one }) => ({
   business: one(businesses, {
     fields: [creditNotes.business_id],
     references: [businesses.id],
+  }),
+  allocations: many(creditNoteAllocations),
+}));
+
+export const creditNoteAllocationsRelations = relations(creditNoteAllocations, ({ one }) => ({
+  creditNote: one(creditNotes, {
+    fields: [creditNoteAllocations.credit_note_id],
+    references: [creditNotes.id],
+  }),
+  invoice: one(invoices, {
+    fields: [creditNoteAllocations.invoice_id],
+    references: [invoices.id],
   }),
 }));

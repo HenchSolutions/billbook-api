@@ -9,8 +9,6 @@ import {
 } from "../db/schema/index.js";
 import { moneyCompare, moneyIsZero, moneySubtract, toMoneyString } from "../utils/money.js";
 
-// Invoice Response DTOs
-
 type InvoiceRow = InferSelectModel<typeof invoices>;
 type InvoiceItemRow = InferSelectModel<typeof invoiceItems>;
 type PaymentRow = InferSelectModel<typeof payments>;
@@ -138,7 +136,6 @@ export interface InvoiceResponseDto {
   createdAt: Date;
   updatedAt: Date;
 
-  // Accounting-derived fields (computed, no DB enum changes)
   isOverdue: boolean;
   overdueDays: number;
   dueAmount: string;
@@ -155,8 +152,6 @@ export interface InvoiceListResponseDto {
   pageSize: number;
   count: number;
 }
-
-// Mapper functions
 
 export function toInvoiceItemResponseDto(item: InvoiceItemWithRelations): InvoiceItemResponseDto {
   return {

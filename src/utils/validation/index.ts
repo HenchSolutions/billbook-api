@@ -74,7 +74,7 @@ export {
   UnitSchema,
 } from "./item.js";
 
-export { CreditNoteSchema } from "./creditnote.js";
+export { CreditNoteSchema, SetCreditNoteAllocationsSchema } from "./creditnote.js";
 
 export { AuditActionSchema } from "./audit.js";
 

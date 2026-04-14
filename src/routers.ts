@@ -16,12 +16,10 @@ import { ResponseHelper } from "./utils/response.helper.js";
 
 const router = Router();
 
-/** Liveness probe; same JSON shape as documented in OpenAPI `/api/health`. */
 router.get("/health", (_req, res) => {
   return ResponseHelper.success(res, { status: "ok", timestamp: new Date().toISOString() }, "OK");
 });
 
-// API routes
 router.use("/auth", authRoutes);
 router.use("/admin", adminRoutes);
 router.use("/alerts", alertRoutes);
@@ -36,7 +34,6 @@ router.use("/reports", reportingRoutes);
 router.use("/credit-notes", creditNoteRoutes);
 router.use("/audit", auditRoutes);
 
-// 404 handler
 router.use("*", (req, res) => {
   res.status(404).json({
     success: false,

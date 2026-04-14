@@ -1,6 +1,6 @@
 import { eq, and, desc, sql } from "drizzle-orm";
 import { db } from "../../db/client.js";
-import { creditNotes } from "../../db/schema/index.js";
+import { creditNoteAllocations, creditNotes } from "../../db/schema/index.js";
 import { BaseRepository, type DrizzleTx } from "../../utils/base-repository.js";
 import { toMoneyString } from "../../utils/money.js";
 
@@ -21,7 +21,6 @@ export class CreditNoteRepository extends BaseRepository<typeof creditNotes> {
       amount: string;
       reason: string | null;
       createdBy: number;
-      affectsInventory?: boolean;
     },
     tx?: DrizzleTx
   ) {
@@ -32,8 +31,8 @@ export class CreditNoteRepository extends BaseRepository<typeof creditNotes> {
         credit_note_number: data.creditNoteNumber,
         amount: data.amount,
         reason: data.reason,
-        status: "DRAFT",
-        affects_inventory: data.affectsInventory ?? false,
+        status: "FINAL",
+        affects_inventory: false,
         created_by: data.createdBy,
       },
       tx
@@ -54,17 +53,6 @@ export class CreditNoteRepository extends BaseRepository<typeof creditNotes> {
       where: [eq(creditNotes.invoice_id, invoiceId), eq(creditNotes.business_id, businessId)],
       orderBy: { column: creditNotes.created_at, direction: "desc" },
     });
-  }
-
-  async finalizeCreditNote(id: number, tx?: DrizzleTx) {
-    const exec = this.executor(tx);
-    const result = await exec
-      .update(creditNotes)
-      .set({ status: "FINAL", updated_at: new Date() })
-      .where(eq(creditNotes.id, id))
-      .returning();
-
-    return result[0];
   }
 
   async deleteCreditNote(id: number, tx?: DrizzleTx) {
@@ -102,6 +90,18 @@ export class CreditNoteRepository extends BaseRepository<typeof creditNotes> {
           eq(creditNotes.status, "FINAL")
         )
       );
+
+    return toMoneyString(result[0]?.total ?? "0");
+  }
+
+  async getTotalAllocatedForCreditNote(creditNoteId: number, tx?: DrizzleTx): Promise<string> {
+    const exec = tx ?? this.db;
+    const result = await exec
+      .select({
+        total: sql<string>`COALESCE(SUM(CAST(${creditNoteAllocations.amount} AS numeric)), 0)::text`,
+      })
+      .from(creditNoteAllocations)
+      .where(eq(creditNoteAllocations.credit_note_id, creditNoteId));
 
     return toMoneyString(result[0]?.total ?? "0");
   }

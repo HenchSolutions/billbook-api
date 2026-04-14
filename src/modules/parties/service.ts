@@ -2,6 +2,7 @@ import type { InferInsertModel } from "drizzle-orm";
 import { z } from "zod";
 import { ApiError, ErrorCode } from "../../constants/index.js";
 import { partyConsignees } from "../../db/schema/index.js";
+import { assertBusinessValidityForDocuments } from "../../utils/business-validity.js";
 import {
   moneyCompare,
   moneyIsZero,
@@ -12,6 +13,7 @@ import {
 } from "../../utils/money.js";
 import { PartyConsigneeSchema, PartySchema } from "../../utils/validation/index.js";
 import { auditService } from "../audit/service.js";
+import { businessRepository } from "../business/repository.js";
 import { receiptService } from "../receipt/service.js";
 import { partyLedgerService } from "./ledger.service.js";
 import { partyConsigneeRepository } from "./party-consignee.repository.js";
@@ -64,6 +66,12 @@ export class PartyService {
     actorRole?: string,
     opts?: { createdIp?: string }
   ) {
+    const business = await businessRepository.findById(businessId);
+    if (!business) throw new ApiError(404, "Business not found", { code: ErrorCode.NOT_FOUND });
+    assertBusinessValidityForDocuments(business);
+
+    let openingReceiptAudit: { id: number; receiptNumber: string; totalAmount: string } | undefined;
+
     const party = await partyRepository.transaction(async (tx) => {
       const created = await partyRepository.createParty(
         {
@@ -87,22 +95,79 @@ export class PartyService {
       );
 
       const opening = toMoneyString(created.opening_balance);
-      await partyLedgerService.appendEntry(
-        {
+      const isCustomerCreditOpening = created.type === "CUSTOMER" && moneyIsNegative(opening);
+
+      if (isCustomerCreditOpening) {
+        const advanceAmount = toMoneyString(moneyNegate(opening));
+        await partyLedgerService.appendEntry(
+          {
+            businessId,
+            partyId: created.id,
+            entryType: "OPENING_BALANCE",
+            referenceType: "PARTY",
+            referenceId: created.id,
+            debitAmount: null,
+            creditAmount: advanceAmount,
+            createdAt: created.created_at,
+          },
+          tx
+        );
+        const receivedAt = created.created_at ?? new Date();
+        const meta = await receiptService.resolveNewReceiptMetadata(businessId, receivedAt);
+        const rec = await receiptService.insertReceiptRowInTx(
+          tx,
           businessId,
-          partyId: created.id,
-          entryType: "OPENING_BALANCE",
-          referenceType: "PARTY",
-          referenceId: created.id,
-          debitAmount: moneyIsNegative(opening) ? null : opening,
-          creditAmount: moneyIsNegative(opening) ? toMoneyString(moneyNegate(opening)) : null,
-          createdAt: created.created_at,
-        },
-        tx
-      );
+          created.id,
+          userId,
+          { ...meta, receivedAt },
+          {
+            totalAmount: advanceAmount,
+            paymentMethod: "OPENING_BALANCE",
+            notes:
+              "Customer opening advance (credit opening balance). Unallocated — allocate to sale invoices as needed.",
+          }
+        );
+        openingReceiptAudit = {
+          id: rec.id,
+          receiptNumber: rec.receipt_number,
+          totalAmount: advanceAmount,
+        };
+      } else {
+        await partyLedgerService.appendEntry(
+          {
+            businessId,
+            partyId: created.id,
+            entryType: "OPENING_BALANCE",
+            referenceType: "PARTY",
+            referenceId: created.id,
+            debitAmount: moneyIsNegative(opening) ? null : opening,
+            creditAmount: moneyIsNegative(opening) ? toMoneyString(moneyNegate(opening)) : null,
+            createdAt: created.created_at,
+          },
+          tx
+        );
+      }
 
       return created;
     });
+
+    if (openingReceiptAudit) {
+      await auditService.logAction(
+        businessId,
+        userId,
+        "CREATE",
+        "RECEIPT",
+        openingReceiptAudit.id,
+        {
+          receiptNumber: openingReceiptAudit.receiptNumber,
+          partyId: party.id,
+          totalAmount: openingReceiptAudit.totalAmount,
+          allocated: "0.00",
+          source: "CUSTOMER_OPENING_ADVANCE",
+        },
+        actorRole
+      );
+    }
 
     await auditService.logAction(
       businessId,
@@ -249,6 +314,8 @@ export class PartyService {
 
     const auditChanges = this.buildPartyAuditChanges(party, updates, oldOpening, newOpening);
 
+    let openingReceiptAudit: { id: number; receiptNumber: string; totalAmount: string } | undefined;
+
     const updated = await partyRepository.transaction(async (tx) => {
       const saved = await partyRepository.update(
         partyId,
@@ -274,30 +341,89 @@ export class PartyService {
       );
       if (!saved) return saved;
 
-      // Append-only opening balance adjustment if opening balance changed.
-      // This preserves ledger immutability while keeping parties.opening_balance aligned.
       if (updates.openingBalance !== undefined && !moneyIsZero(openingDelta)) {
-        const debit = moneyCompare(openingDelta, "0.00") > 0 ? toMoneyString(openingDelta) : null;
-        const credit =
-          moneyCompare(openingDelta, "0.00") < 0 ? toMoneyString(moneyNegate(openingDelta)) : null;
-        await partyLedgerService.appendEntry(
-          {
+        const effectiveType = updates.type ?? party.type;
+        const useReceiptForCustomerCreditAdvance =
+          effectiveType === "CUSTOMER" && moneyCompare(openingDelta, "0.00") < 0;
+
+        if (useReceiptForCustomerCreditAdvance) {
+          const advanceAmount = toMoneyString(moneyNegate(openingDelta));
+          await partyLedgerService.appendEntry(
+            {
+              businessId,
+              partyId,
+              entryType: "OPENING_BALANCE",
+              referenceType: "PARTY_OPENING_ADJUSTMENT",
+              referenceId: partyId,
+              debitAmount: null,
+              creditAmount: advanceAmount,
+              createdAt: new Date(),
+            },
+            tx
+          );
+          const receivedAt = new Date();
+          const meta = await receiptService.resolveNewReceiptMetadata(businessId, receivedAt);
+          const rec = await receiptService.insertReceiptRowInTx(
+            tx,
             businessId,
             partyId,
-            entryType: "OPENING_BALANCE",
-            referenceType: "PARTY_OPENING_ADJUSTMENT",
-            referenceId: partyId,
-            debitAmount: debit,
-            creditAmount: credit,
-            createdAt: new Date(),
-          },
-          tx
-        );
+            userId,
+            { ...meta, receivedAt },
+            {
+              totalAmount: advanceAmount,
+              paymentMethod: "OPENING_BALANCE",
+              notes:
+                "Opening balance adjustment (additional customer credit / advance). Unallocated — allocate to sale invoices as needed.",
+            }
+          );
+          openingReceiptAudit = {
+            id: rec.id,
+            receiptNumber: rec.receipt_number,
+            totalAmount: advanceAmount,
+          };
+        } else {
+          const debit = moneyCompare(openingDelta, "0.00") > 0 ? toMoneyString(openingDelta) : null;
+          const credit =
+            moneyCompare(openingDelta, "0.00") < 0
+              ? toMoneyString(moneyNegate(openingDelta))
+              : null;
+          await partyLedgerService.appendEntry(
+            {
+              businessId,
+              partyId,
+              entryType: "OPENING_BALANCE",
+              referenceType: "PARTY_OPENING_ADJUSTMENT",
+              referenceId: partyId,
+              debitAmount: debit,
+              creditAmount: credit,
+              createdAt: new Date(),
+            },
+            tx
+          );
+        }
       }
 
       return saved;
     });
     if (!updated) throw new ApiError(404, "Party not found", { code: ErrorCode.NOT_FOUND });
+
+    if (openingReceiptAudit) {
+      await auditService.logAction(
+        businessId,
+        userId,
+        "CREATE",
+        "RECEIPT",
+        openingReceiptAudit.id,
+        {
+          receiptNumber: openingReceiptAudit.receiptNumber,
+          partyId,
+          totalAmount: openingReceiptAudit.totalAmount,
+          allocated: "0.00",
+          source: "CUSTOMER_OPENING_ADVANCE_ADJUSTMENT",
+        },
+        actorRole
+      );
+    }
 
     if (Object.keys(auditChanges).length > 0) {
       const action =

@@ -1,9 +1,14 @@
 import { Request, Response } from "express";
-import { toCreditNoteResponseDto } from "../../dtos/index.js";
+import { toCreditNoteDetailDto, toCreditNoteResponseDto } from "../../dtos/index.js";
 import { getBusinessId, getUserId, getUser } from "../../utils/request.helpers.js";
 import { ResponseHelper } from "../../utils/response.helper.js";
 import { parsePathId } from "../../utils/route-params.js";
-import { CreditNoteSchema, limitQuery, offsetQuery } from "../../utils/validation/index.js";
+import {
+  CreditNoteSchema,
+  limitQuery,
+  offsetQuery,
+  SetCreditNoteAllocationsSchema,
+} from "../../utils/validation/index.js";
 import { creditNoteService } from "./service.js";
 
 export class CreditNoteController {
@@ -16,13 +21,13 @@ export class CreditNoteController {
       validated.invoiceId,
       validated.amount,
       validated.reason,
-      validated.affectsInventory,
       getUser(req).role
     );
 
+    const detail = await creditNoteService.getCreditNote(creditNote.id, getBusinessId(req));
     return ResponseHelper.created(
       res,
-      toCreditNoteResponseDto(creditNote),
+      toCreditNoteDetailDto(detail),
       "Credit note created successfully"
     );
   }
@@ -33,28 +38,39 @@ export class CreditNoteController {
       parsePathId(creditNoteId, "creditNoteId"),
       getBusinessId(req)
     );
+    const partyId = cn.invoice?.party_id;
+    const openInvoices =
+      partyId != null
+        ? await creditNoteService.listPartyOpenSaleInvoices(getBusinessId(req), partyId)
+        : [];
     return ResponseHelper.success(
       res,
-      toCreditNoteResponseDto(cn),
+      {
+        ...toCreditNoteDetailDto(cn),
+        openInvoicesForParty: openInvoices,
+      },
       "Credit note retrieved successfully"
     );
   }
 
   async listCreditNotes(req: Request, res: Response) {
-    const { invoiceId } = req.query;
-    const limit = limitQuery().parse(req.query.limit as string | undefined);
+    const invoiceIdRaw = req.query.invoiceId;
+    const limit = limitQuery(50).parse(req.query.limit as string | undefined);
     const offset = offsetQuery.parse(req.query.offset as string | undefined);
-
     let creditNotes;
-    if (invoiceId) {
-      creditNotes = await creditNoteService.listCreditNotesByInvoice(
-        parsePathId(String(invoiceId), "invoiceId"),
-        getBusinessId(req)
-      );
+    if (invoiceIdRaw != null && String(invoiceIdRaw).trim() !== "") {
+      const invoiceId = Number(invoiceIdRaw);
+      if (!Number.isFinite(invoiceId) || invoiceId <= 0) {
+        return ResponseHelper.success(
+          res,
+          { creditNotes: [], count: 0 },
+          "Credit notes retrieved successfully"
+        );
+      }
+      creditNotes = await creditNoteService.listCreditNotesByInvoice(invoiceId, getBusinessId(req));
     } else {
       creditNotes = await creditNoteService.listCreditNotes(getBusinessId(req), limit, offset);
     }
-
     return ResponseHelper.success(
       res,
       { creditNotes: creditNotes.map(toCreditNoteResponseDto), count: creditNotes.length },
@@ -62,18 +78,28 @@ export class CreditNoteController {
     );
   }
 
-  async finalizeCreditNote(req: Request, res: Response) {
+  async setAllocations(req: Request, res: Response) {
     const { creditNoteId } = req.params;
-    const finalized = await creditNoteService.finalizeCreditNote(
-      parsePathId(creditNoteId, "creditNoteId"),
-      getBusinessId(req),
+    const validated = SetCreditNoteAllocationsSchema.parse(req.body);
+    const businessId = getBusinessId(req);
+    const id = parsePathId(creditNoteId, "creditNoteId");
+    const cn = await creditNoteService.setCreditNoteAllocations(
+      id,
+      businessId,
       getUserId(req),
+      validated.allocations,
       getUser(req).role
     );
+    const partyId = cn.invoice?.party_id;
+    const openInvoices =
+      partyId != null ? await creditNoteService.listPartyOpenSaleInvoices(businessId, partyId) : [];
     return ResponseHelper.success(
       res,
-      toCreditNoteResponseDto(finalized),
-      "Credit note finalized successfully"
+      {
+        ...toCreditNoteDetailDto(cn),
+        openInvoicesForParty: openInvoices,
+      },
+      "Credit note allocations updated"
     );
   }
 

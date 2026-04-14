@@ -18,11 +18,9 @@ const swaggerUiHtml = readFileSync(join(__dirname, "static/swagger-ui.html"), "u
 export const createApp = (): Express => {
   const app: Express = express();
 
-  // Trust the first proxy (e.g. nginx, cloud LB) so req.ip reflects the real client IP.
-  // Without this, rate limiting and audit logging see the proxy's IP instead.
+  // `trust proxy` so `req.ip` is the client (not the LB) for rate limits and audit logs.
   app.set("trust proxy", 1);
 
-  // CORS — restrict origins in production
   const allowedOrigins = process.env.ALLOWED_ORIGINS
     ? process.env.ALLOWED_ORIGINS.split(",").map((o) => o.trim())
     : [];
@@ -35,29 +33,23 @@ export const createApp = (): Express => {
   };
   app.use(cors(corsOptions));
 
-  // Body parsing middleware
   app.use(express.json({ limit: UPLOAD.MAX_SIZE }));
   app.use(express.urlencoded({ limit: UPLOAD.MAX_SIZE, extended: true }));
 
-  // Request ID first so all responses (including 429) include requestId
   app.use(requestIdMiddleware);
 
-  // Rate limiting (higher limits in development to avoid hitting 429 during local testing)
   const maxRequests = config.isDev ? 2000 : RATE_LIMIT.MAX_REQUESTS;
   app.use(rateLimit(RATE_LIMIT.WINDOW_MS, maxRequests));
 
-  // Swagger API docs - serve spec as JSON
   app.get("/api/docs/swagger.json", (_req, res) => {
     res.json(swaggerDocument);
   });
 
-  // Swagger UI — static HTML (CDN assets; works in serverless)
   app.get("/api/docs", (_req, res) => {
     res.setHeader("Content-Type", "text/html");
     res.send(swaggerUiHtml);
   });
 
-  // Request context for audit IP and user-agent (must run before API routes that log audit)
   app.use("/api", (req, _res, next) => {
     runWithRequestContext(
       { ip: getClientIp(req), userAgent: req.get("user-agent") ?? undefined },
@@ -65,7 +57,6 @@ export const createApp = (): Express => {
     );
   });
 
-  // Root health endpoint
   app.get("/", (_req, res) => {
     res.json({
       name: "BillBook API",
@@ -76,14 +67,11 @@ export const createApp = (): Express => {
     });
   });
 
-  // API routes
   app.use("/api", apiRoutes);
 
-  // Global error handler (must be last)
   app.use(errorHandler);
 
   return app;
 };
 
-// Default export for Vercel serverless
 export default createApp();

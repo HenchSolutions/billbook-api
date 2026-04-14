@@ -1,8 +1,6 @@
 import { InferSelectModel } from "drizzle-orm";
 import { categories, items, stockEntries, stockLedger } from "../db/schema/index.js";
 
-// Item master, Category & Stock Entry Response DTOs
-
 type ItemRow = InferSelectModel<typeof items>;
 type CategoryRow = InferSelectModel<typeof categories>;
 type StockLedgerRow = InferSelectModel<typeof stockLedger>;

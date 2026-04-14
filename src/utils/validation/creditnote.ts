@@ -7,5 +7,13 @@ export const CreditNoteSchema = z.object({
     message: 'Amount must be a positive decimal string (e.g. "500.00")',
   }),
   reason: z.string().optional(),
-  affectsInventory: z.boolean().default(false),
+});
+
+export const SetCreditNoteAllocationsSchema = z.object({
+  allocations: z.array(
+    z.object({
+      invoiceId: z.number().int().positive(),
+      amount: positiveMoneyString("amount"),
+    })
+  ),
 });

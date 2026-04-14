@@ -88,7 +88,6 @@ export const enforceBusinessScope = async (req: Request, _res: Response, next: N
       );
     }
 
-    // Refresh role from DB in case it changed since token was issued
     req.user.role = membership[0].role as "OWNER" | "STAFF" | "ADMIN";
 
     next();

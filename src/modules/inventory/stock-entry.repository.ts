@@ -46,7 +46,6 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
     const entry = inserted[0];
     if (!entry) throw new Error("Failed to create stock entry");
 
-    // SERVICE items: no stock ledger (no inventory); STOCK items: record PURCHASE for summary/availability.
     if (!options?.skipLedger) {
       await exec.insert(stockLedger).values({
         business_id: data.businessId,
