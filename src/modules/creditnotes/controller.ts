@@ -73,7 +73,10 @@ export class CreditNoteController {
     }
     return ResponseHelper.success(
       res,
-      { creditNotes: creditNotes.map(toCreditNoteResponseDto), count: creditNotes.length },
+      {
+        creditNotes: creditNotes.map((cn) => toCreditNoteResponseDto(cn, cn.allocations)),
+        count: creditNotes.length,
+      },
       "Credit notes retrieved successfully"
     );
   }

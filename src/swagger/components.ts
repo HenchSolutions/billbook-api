@@ -2324,12 +2324,19 @@ export const swaggerComponents = {
         businessId: { type: "integer" as const, description: "Owning business ID" },
         invoiceId: { type: "integer" as const },
         creditNoteNumber: { type: "string" as const, example: "CN-000001" },
-        amount: { type: "string" as const },
-        reason: { type: "string" as const, nullable: true },
-        affectsInventory: {
-          type: "boolean" as const,
-          description: "Legacy field; always false for newly created credit notes",
+        amount: {
+          type: "string" as const,
+          description: "Credit note total (face value), same idea as receipt totalAmount",
         },
+        allocatedAmount: {
+          type: "string" as const,
+          description: "Sum applied to sale invoices via allocations",
+        },
+        unallocatedAmount: {
+          type: "string" as const,
+          description: "Remaining credit not yet applied to invoices (amount − allocatedAmount)",
+        },
+        reason: { type: "string" as const, nullable: true },
         status: { type: "string" as const, enum: [INVOICE_STATUSES[0], INVOICE_STATUSES[1]] },
         createdAt: { type: "string" as const, format: "date-time" },
         updatedAt: { type: "string" as const, format: "date-time" },
@@ -2342,8 +2349,6 @@ export const swaggerComponents = {
         {
           type: "object" as const,
           properties: {
-            allocatedAmount: { type: "string" as const },
-            unallocatedAmount: { type: "string" as const },
             allocations: {
               type: "array" as const,
               items: { $ref: "#/components/schemas/CreditNoteAllocationLine" },

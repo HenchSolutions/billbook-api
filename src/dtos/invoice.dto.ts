@@ -1,5 +1,7 @@
 import { type InferSelectModel } from "drizzle-orm";
 import {
+  creditNoteAllocations,
+  creditNotes,
   invoices,
   invoiceItems,
   parties,
@@ -72,11 +74,13 @@ export interface PaymentResponseDto {
   createdAt: Date;
 }
 
-/** Invoice detail payment row: legacy inbound, receipt allocation, or sale-return refund voucher. */
+/** Invoice detail payment row: legacy inbound, receipt allocation, credit note allocation, or sale-return refund voucher. */
 export interface InvoicePaymentLineDto extends PaymentResponseDto {
-  source: "LEGACY_PAYMENT" | "RECEIPT_ALLOCATION" | "OUTBOUND_REFUND";
+  source: "LEGACY_PAYMENT" | "RECEIPT_ALLOCATION" | "CREDIT_NOTE_ALLOCATION" | "OUTBOUND_REFUND";
   receiptId: number | null;
   receiptNumber: string | null;
+  creditNoteId: number | null;
+  creditNoteNumber: string | null;
   /** Outbound voucher no. (e.g. PAY-000001) when source is OUTBOUND_REFUND */
   outboundPaymentNumber?: string | null;
 }
@@ -277,9 +281,15 @@ type ReceiptAllocRow = {
   receipt: InferSelectModel<typeof receipts>;
 };
 
+type CreditNoteAllocRow = {
+  allocation: InferSelectModel<typeof creditNoteAllocations>;
+  creditNote: InferSelectModel<typeof creditNotes>;
+};
+
 export function mergeInvoicePaymentLines(
   invoice: InvoiceWithRelations,
-  receiptRows: ReceiptAllocRow[]
+  receiptRows: ReceiptAllocRow[],
+  creditNoteRows: CreditNoteAllocRow[] = []
 ): InvoicePaymentLineDto[] {
   const fromPayments: InvoicePaymentLineDto[] = (invoice.payments || []).map((p) => {
     if (p.payment_category === "SALE_RETURN_REFUND") {
@@ -294,6 +304,8 @@ export function mergeInvoicePaymentLines(
         source: "OUTBOUND_REFUND",
         receiptId: null,
         receiptNumber: null,
+        creditNoteId: null,
+        creditNoteNumber: null,
         outboundPaymentNumber: p.payment_number ?? null,
       };
     }
@@ -302,6 +314,8 @@ export function mergeInvoicePaymentLines(
       source: "LEGACY_PAYMENT",
       receiptId: null,
       receiptNumber: null,
+      creditNoteId: null,
+      creditNoteNumber: null,
     };
   });
   const fromReceipt: InvoicePaymentLineDto[] = receiptRows.map((r) => ({
@@ -315,8 +329,24 @@ export function mergeInvoicePaymentLines(
     source: "RECEIPT_ALLOCATION",
     receiptId: r.receipt.id,
     receiptNumber: r.receipt.receipt_number,
+    creditNoteId: null,
+    creditNoteNumber: null,
   }));
-  return [...fromPayments, ...fromReceipt].sort(
+  const fromCreditNote: InvoicePaymentLineDto[] = creditNoteRows.map((r) => ({
+    id: r.allocation.id,
+    invoiceId: r.allocation.invoice_id,
+    amount: r.allocation.amount,
+    paymentMethod: "CREDIT_NOTE",
+    referenceNumber: r.creditNote.credit_note_number,
+    notes: r.creditNote.reason,
+    createdAt: r.allocation.created_at,
+    source: "CREDIT_NOTE_ALLOCATION",
+    receiptId: null,
+    receiptNumber: null,
+    creditNoteId: r.creditNote.id,
+    creditNoteNumber: r.creditNote.credit_note_number,
+  }));
+  return [...fromPayments, ...fromReceipt, ...fromCreditNote].sort(
     (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
   );
 }
@@ -327,7 +357,8 @@ export function toInvoiceDetailResponseDto(
   returnEligibilityByLineId?: Map<
     number,
     { quantityAlreadyReturned: string; quantityReturnableRemaining: string }
-  > | null
+  > | null,
+  creditNoteAllocationRows: CreditNoteAllocRow[] = []
 ): InvoiceDetailResponseDto {
   return {
     ...toInvoiceResponseDto(invoice),
@@ -341,6 +372,6 @@ export function toInvoiceDetailResponseDto(
         quantityReturnableRemaining: e.quantityReturnableRemaining,
       };
     }),
-    payments: mergeInvoicePaymentLines(invoice, receiptAllocationRows),
+    payments: mergeInvoicePaymentLines(invoice, receiptAllocationRows, creditNoteAllocationRows),
   };
 }

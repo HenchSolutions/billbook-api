@@ -9,15 +9,29 @@ services:
     environment:
       NODE_ENV: ${NODE_ENV:-development}
       PORT: 3000
-      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/billbook
+      DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:postgres@postgres:5432/billbook}
+      # Optional: direct/session Postgres URL for migrations (e.g. Supabase); defaults to DATABASE_URL
+      DATABASE_URL_MIGRATE: ${DATABASE_URL_MIGRATE:-}
       JWT_SECRET: ${JWT_SECRET:-dev-secret-min-32-characters-long}
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-dev-refresh-secret-min-32-characters}
-      JWT_EXPIRY: ${JWT_EXPIRY:-15m}
+      JWT_EXPIRY: ${JWT_EXPIRY:-30m}
       JWT_REFRESH_EXPIRY: ${JWT_REFRESH_EXPIRY:-7d}
       BCRYPT_ROUNDS: ${BCRYPT_ROUNDS:-10}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+      TRIAL_REGISTRATION_VALIDITY_DAYS: ${TRIAL_REGISTRATION_VALIDITY_DAYS:-30}
+      REGISTRATION_NOTIFY_EMAIL: ${REGISTRATION_NOTIFY_EMAIL:-it@henchsolutions.com}
       SUPABASE_URL: ${SUPABASE_URL:-}
       SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
       SUPABASE_STORAGE_BUCKET: ${SUPABASE_STORAGE_BUCKET:-invoices}
+      MASTER_OTP_ENABLED: ${MASTER_OTP_ENABLED:-false}
+      LOGIN_MASTER_OTP: ${LOGIN_MASTER_OTP:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-}
+      APP_URL: ${APP_URL:-http://localhost:3000}
     depends_on:
       postgres:
         condition: service_healthy

@@ -14,6 +14,7 @@ import {
   RecordPaymentSchema,
   UpdateInvoiceSchema,
 } from "../../utils/validation/index.js";
+import { creditNoteService } from "../creditnotes/service.js";
 import { outboundPaymentService } from "../payment/service.js";
 import { receiptService } from "../receipt/service.js";
 import { invoiceCommunicationsService } from "./communications.service.js";
@@ -75,10 +76,11 @@ export class InvoiceController {
     const businessId = getBusinessId(req);
     const invoice = await invoiceService.getInvoice(id, businessId);
     const receiptRows = await receiptService.listAllocationsForInvoice(id, businessId);
+    const creditNoteAllocRows = await creditNoteService.listAllocationsForInvoice(id, businessId);
     const returnEligibility = await invoiceService.computeReturnEligibilityBySourceLine(invoice);
     return ResponseHelper.success(
       res,
-      toInvoiceDetailResponseDto(invoice, receiptRows, returnEligibility),
+      toInvoiceDetailResponseDto(invoice, receiptRows, returnEligibility, creditNoteAllocRows),
       "Invoice retrieved successfully"
     );
   }
