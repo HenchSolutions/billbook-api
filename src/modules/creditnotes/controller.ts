@@ -116,7 +116,7 @@ export class CreditNoteController {
     );
     return ResponseHelper.success(
       res,
-      toCreditNoteResponseDto(deleted),
+      toCreditNoteResponseDto(deleted, []),
       "Credit note deleted successfully"
     );
   }

@@ -7,6 +7,7 @@ import {
 } from "../../constants/invoice.js";
 import { db } from "../../db/client.js";
 import { businessSettings, invoices, receiptAllocations, receipts } from "../../db/schema/index.js";
+import type { ReceiptAllocationInput } from "../../types/receipt.types.js";
 import type { DrizzleTx } from "../../utils/base-repository.js";
 import { assertBusinessValidityForDocuments } from "../../utils/business-validity.js";
 import { computeFinancialYear } from "../../utils/financial-year.js";
@@ -20,8 +21,6 @@ import { businessRepository } from "../business/repository.js";
 import { partyLedgerService } from "../parties/ledger.service.js";
 import { partyRepository } from "../parties/repository.js";
 import { receiptRepository } from "./repository.js";
-
-export type ReceiptAllocationInput = { invoiceId: number; amount: string };
 
 /** Money-in receipts apply only to sale invoices (receivables). Not sale returns / purchase docs. */
 function assertSaleInvoiceForReceiptAllocation(

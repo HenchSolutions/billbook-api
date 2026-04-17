@@ -1,12 +1,6 @@
-import type { ITaxBreakdown } from "../../interfaces/index.js";
+import type { ITaxBreakdown } from "../../types/index.js";
+import type { ItemTaxSource } from "../../types/invoice-processing.types.js";
 import { moneyAdd, moneyPercent, moneySum, moneyIsZero, toMoneyString } from "../../utils/money.js";
-
-export type ItemTaxSource = {
-  is_taxable: boolean | null;
-  cgst_rate: string | null;
-  sgst_rate: string | null;
-  igst_rate: string | null;
-};
 
 export function buildRateLabel(values: Array<string | null | undefined>): string {
   const rates = new Set<string>();

@@ -3,7 +3,14 @@ import { z } from "zod";
 import { ApiError, ErrorCode } from "../../constants/index.js";
 import { db } from "../../db/client.js";
 import { businessUsers, users } from "../../db/schema/index.js";
-import type { BusinessUserQueryResult } from "../../dtos/business.dto.js";
+import type {
+  BusinessSettingsResponseDto,
+  BusinessUserQueryResult,
+} from "../../dtos/business.dto.js";
+import type {
+  BusinessSettingsPatch,
+  BusinessSettingsRow,
+} from "../../types/business-settings.types.js";
 import { emailService } from "../../utils/email.js";
 import { hashPassword } from "../../utils/hash.js";
 import { toMoneyString } from "../../utils/money.js";
@@ -14,12 +21,7 @@ import {
 } from "../../utils/validation/index.js";
 import { authRepository } from "../auth/repository.js";
 import { businessRepository } from "./repository.js";
-import {
-  findBusinessSettings,
-  upsertBusinessSettingsPatch,
-  type BusinessSettingsPatch,
-  type BusinessSettingsRow,
-} from "./settings.repository.js";
+import { findBusinessSettings, upsertBusinessSettingsPatch } from "./settings.repository.js";
 import { businessTypeRepository, industryTypeRepository } from "./type.repository.js";
 
 function normalizeSettingsPrefix(v: string | null | undefined): string | null {
@@ -27,29 +29,6 @@ function normalizeSettingsPrefix(v: string | null | undefined): string | null {
   const t = v.trim();
   return t === "" ? null : t.slice(0, 20);
 }
-
-export type BusinessSettingsResponseDto = {
-  /** SALE_INVOICE */
-  invoicePrefix: string;
-  invoiceSequenceStart: number;
-  saleReturnPrefix: string;
-  saleReturnSequenceStart: number;
-  purchaseInvoicePrefix: string;
-  purchaseInvoiceSequenceStart: number;
-  purchaseReturnPrefix: string;
-  purchaseReturnSequenceStart: number;
-  receiptPrefix: string;
-  receiptSequenceStart: number;
-  paymentPrefix: string;
-  paymentSequenceStart: number;
-  defaultDueDays: number | null;
-  /** Month (1–12) when financial year starts — used for INV/REC/PAY FY scoping. */
-  financialYearStartMonth: number;
-  financialYearStartMonthSource: "business_settings" | "business_profile";
-  businessProfileFinancialYearStart: number;
-  /** Default % markup on purchase cost → line selling price when omitted on purchase bills. */
-  defaultSellingPriceMarginPercent: string | null;
-};
 
 export class BusinessService {
   async getBusinessProfile(businessId: number) {

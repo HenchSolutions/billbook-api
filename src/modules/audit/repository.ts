@@ -14,55 +14,8 @@ import {
   units,
   users,
 } from "../../db/schema/index.js";
+import type { AuditLookupIds, AuditLookupRows } from "../../types/audit.types.js";
 import { getClientIpFromContext } from "../../utils/request-context.js";
-
-type InvoiceCommunicationSelect = typeof invoiceCommunications.$inferSelect;
-
-export type AuditLookupIds = {
-  itemIds: number[];
-  partyIds: number[];
-  categoryIds: number[];
-  stockEntryIds: number[];
-  invoiceIds: number[];
-  paymentIds: number[];
-  creditNoteIds: number[];
-  unitIds: number[];
-  invoiceCommunicationIds: number[];
-  userIds: number[];
-};
-
-export type AuditLookupRows = {
-  itemRows: Array<{ id: number; name: string }>;
-  partyRows: Array<{ id: number; name: string }>;
-  categoryRows: Array<{ id: number; name: string }>;
-  stockEntryRows: Array<{
-    id: number;
-    itemId: number;
-    purchaseDate: string;
-    supplierId: number | null;
-  }>;
-  invoiceRows: Array<{ id: number; invoiceNumber: string }>;
-  paymentRows: Array<{
-    id: number;
-    partyId: number | null;
-    amount: string;
-    method: string;
-  }>;
-  creditNoteRows: Array<{ id: number; creditNoteNumber: string }>;
-  unitRows: Array<{ id: number; label: string; value: string }>;
-  invoiceCommunicationRows: Array<{
-    id: number;
-    invoiceId: number;
-    channel: InvoiceCommunicationSelect["channel"];
-    action: InvoiceCommunicationSelect["action"];
-  }>;
-  userRows: Array<{
-    id: number;
-    firstName: string | null;
-    lastName: string | null;
-    email: string;
-  }>;
-};
 
 export class AuditRepository {
   async createAuditLog(data: {

@@ -1,8 +1,8 @@
 import { and, eq, inArray } from "drizzle-orm";
-import type { InferSelectModel } from "drizzle-orm";
 import { ApiError, ErrorCode } from "../../constants/index.js";
 import { db } from "../../db/client.js";
-import { invoiceItems, items } from "../../db/schema/index.js";
+import { items } from "../../db/schema/index.js";
+import type { InvoiceItemRow } from "../../types/invoice-processing.types.js";
 import { moneyAdd, moneyIsZero, moneySubtract, toMoneyString } from "../../utils/money.js";
 import { businessRepository } from "../business/repository.js";
 import { partyRepository } from "../parties/repository.js";
@@ -12,7 +12,6 @@ import { buildRateLabel } from "./tax.js";
 type InvoiceWithItems = NonNullable<
   Awaited<ReturnType<typeof invoiceRepository.getInvoiceWithItems>>
 >;
-type InvoiceItemRow = InferSelectModel<typeof invoiceItems>;
 
 export async function buildInvoicePdfData(invoice: InvoiceWithItems, businessId: number) {
   const business = await businessRepository.findById(businessId);
