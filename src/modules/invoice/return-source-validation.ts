@@ -10,18 +10,12 @@ import {
 } from "../../constants/index.js";
 import { db } from "../../db/client.js";
 import { invoices, invoiceItems, items } from "../../db/schema/index.js";
+import type {
+  ReturnInvoiceType,
+  ReturnLineForValidation,
+  SourceInvoiceType,
+} from "../../types/invoice-processing.types.js";
 import { moneyAdd, moneyCompare, moneySubtract, toMoneyString } from "../../utils/money.js";
-
-export type ReturnLineForValidation = {
-  quantity: string;
-  stockEntryId: number | null;
-  sourceInvoiceItemId: number | null;
-  /** Return line catalog link; required when source line is a STOCK item (purchase return → inventory). */
-  itemId: number | null;
-};
-
-type SourceInvoiceType = typeof INVOICE_TYPE_SALE_INVOICE | typeof INVOICE_TYPE_PURCHASE_INVOICE;
-type ReturnInvoiceType = typeof INVOICE_TYPE_SALE_RETURN | typeof INVOICE_TYPE_PURCHASE_RETURN;
 
 async function sumFinalReturnQuantityForSourceLine(
   sourceInvoiceItemId: number,

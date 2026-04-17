@@ -1,31 +1,10 @@
 import type { AuditLogResponseDto } from "../../dtos/index.js";
-import { auditRepository, type AuditLookupIds } from "./repository.js";
-
-type IdSetBucket = {
-  itemIds: Set<number>;
-  partyIds: Set<number>;
-  categoryIds: Set<number>;
-  stockEntryIds: Set<number>;
-  invoiceIds: Set<number>;
-  paymentIds: Set<number>;
-  creditNoteIds: Set<number>;
-  unitIds: Set<number>;
-  invoiceCommunicationIds: Set<number>;
-  userIds: Set<number>;
-};
-
-type LookupMaps = {
-  itemNames: Map<number, string>;
-  partyNames: Map<number, string>;
-  categoryNames: Map<number, string>;
-  stockEntryLabels: Map<number, string>;
-  invoiceNumbers: Map<number, string>;
-  paymentLabels: Map<number, string>;
-  creditNoteNumbers: Map<number, string>;
-  unitLabels: Map<number, string>;
-  invoiceCommunicationLabels: Map<number, string>;
-  userNames: Map<number, string>;
-};
+import type {
+  AuditLogIdSets,
+  AuditLogLookupMaps,
+  AuditLookupIds,
+} from "../../types/audit.types.js";
+import { auditRepository } from "./repository.js";
 
 export async function enrichAuditLogsWithReadableData(
   businessId: number,
@@ -44,8 +23,8 @@ export async function enrichAuditLogsWithReadableData(
   }));
 }
 
-function collectIds(logs: AuditLogResponseDto[]): IdSetBucket {
-  const ids: IdSetBucket = {
+function collectIds(logs: AuditLogResponseDto[]): AuditLogIdSets {
+  const ids: AuditLogIdSets = {
     itemIds: new Set<number>(),
     partyIds: new Set<number>(),
     categoryIds: new Set<number>(),
@@ -132,7 +111,10 @@ function collectIds(logs: AuditLogResponseDto[]): IdSetBucket {
   return ids;
 }
 
-async function loadLookupMaps(businessId: number, ids: IdSetBucket): Promise<LookupMaps> {
+async function loadLookupMaps(
+  businessId: number,
+  ids: AuditLogIdSets
+): Promise<AuditLogLookupMaps> {
   const lookupIds: AuditLookupIds = {
     itemIds: [...ids.itemIds],
     partyIds: [...ids.partyIds],
@@ -212,7 +194,7 @@ async function loadLookupMaps(businessId: number, ids: IdSetBucket): Promise<Loo
 function resolveResourceName(
   resourceType: string,
   resourceId: number | null,
-  maps: LookupMaps
+  maps: AuditLogLookupMaps
 ): string | null {
   if (!resourceId) return null;
 
@@ -241,7 +223,7 @@ function resolveResourceName(
   }
 }
 
-function enrichChanges(changes: unknown, maps: LookupMaps): unknown {
+function enrichChanges(changes: unknown, maps: AuditLogLookupMaps): unknown {
   if (!isPlainObject(changes)) return changes;
 
   const enriched: Record<string, unknown> = { ...changes };

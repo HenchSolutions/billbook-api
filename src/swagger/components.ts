@@ -2317,12 +2317,31 @@ export const swaggerComponents = {
         createdAt: { type: "string" as const, format: "date-time" },
       },
     },
+    CreditNotePartySummary: {
+      type: "object" as const,
+      properties: {
+        partyId: { type: "integer" as const },
+        partyName: { type: "string" as const, nullable: true },
+        partyCode: { type: "string" as const, nullable: true },
+        partyType: { type: "string" as const, nullable: true },
+        partyPhone: { type: "string" as const, nullable: true },
+        partyGstin: { type: "string" as const, nullable: true },
+      },
+    },
     CreditNote: {
       type: "object" as const,
       properties: {
         id: { type: "integer" as const },
         businessId: { type: "integer" as const, description: "Owning business ID" },
-        invoiceId: { type: "integer" as const },
+        invoiceId: {
+          type: "integer" as const,
+          description: "Source invoice id this credit note was issued against",
+        },
+        sourceInvoiceNumber: {
+          type: "string" as const,
+          nullable: true,
+          description: "Display number of the source invoice (same party as `party`)",
+        },
         creditNoteNumber: { type: "string" as const, example: "CN-000001" },
         amount: {
           type: "string" as const,
@@ -2341,6 +2360,11 @@ export const swaggerComponents = {
         createdAt: { type: "string" as const, format: "date-time" },
         updatedAt: { type: "string" as const, format: "date-time" },
         deletedAt: { type: "string" as const, format: "date-time", nullable: true },
+        party: {
+          nullable: true,
+          description: "Party from the source invoice; allocations must target this party only",
+          allOf: [{ $ref: "#/components/schemas/CreditNotePartySummary" }],
+        },
       },
     },
     CreditNoteDetail: {

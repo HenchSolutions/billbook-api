@@ -2,7 +2,7 @@ import { randomBytes } from "crypto";
 import { config } from "../../config.js";
 import { ADMIN_ORGANIZATION_CODE } from "../../constants/admin.js";
 import { ApiError, ErrorCode } from "../../constants/index.js";
-import { IJWTPayload, ITokenPair } from "../../interfaces/index.js";
+import { IJWTPayload, ITokenPair } from "../../types/index.js";
 import { emailService } from "../../utils/email.js";
 import { hashPassword, hashToken, verifyPassword } from "../../utils/hash.js";
 import { createTokenPair, verifyRefreshToken } from "../../utils/jwt.js";

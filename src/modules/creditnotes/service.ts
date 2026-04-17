@@ -8,6 +8,7 @@ import {
 } from "../../constants/index.js";
 import { db } from "../../db/client.js";
 import { creditNoteAllocations, creditNotes, invoices } from "../../db/schema/index.js";
+import type { CreditNoteAllocationInput } from "../../types/credit-note.types.js";
 import { assertBusinessValidityForDocuments } from "../../utils/business-validity.js";
 import {
   moneyAdd,
@@ -21,8 +22,6 @@ import { businessRepository } from "../business/repository.js";
 import { invoiceRepository } from "../invoice/repository.js";
 import { partyLedgerService } from "../parties/ledger.service.js";
 import { creditNoteRepository } from "./repository.js";
-
-export type CreditNoteAllocationInput = { invoiceId: number; amount: string };
 
 function mergeAllocationsByInvoice(rows: CreditNoteAllocationInput[]): Map<number, string> {
   const m = new Map<number, string>();
@@ -52,7 +51,7 @@ export class CreditNoteService {
       ),
       with: {
         allocations: { with: { invoice: true } },
-        invoice: true,
+        invoice: { with: { party: true } },
       },
     });
     if (!row) throw new ApiError(404, "Credit note not found", { code: ErrorCode.NOT_FOUND });
@@ -226,7 +225,10 @@ export class CreditNoteService {
   async listCreditNotes(businessId: number, limit: number = 50, offset: number = 0) {
     return db.query.creditNotes.findMany({
       where: and(eq(creditNotes.business_id, businessId), eq(creditNotes.is_deleted, false)),
-      with: { allocations: true },
+      with: {
+        allocations: true,
+        invoice: { with: { party: true } },
+      },
       orderBy: [desc(creditNotes.created_at), desc(creditNotes.id)],
       limit,
       offset,
@@ -240,7 +242,10 @@ export class CreditNoteService {
         eq(creditNotes.business_id, businessId),
         eq(creditNotes.is_deleted, false)
       ),
-      with: { allocations: true },
+      with: {
+        allocations: true,
+        invoice: { with: { party: true } },
+      },
       orderBy: [desc(creditNotes.created_at), desc(creditNotes.id)],
     });
   }

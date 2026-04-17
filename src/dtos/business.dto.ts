@@ -73,6 +73,27 @@ export interface BusinessUserListResponseDto {
   count: number;
 }
 
+/** GET/PUT business settings — numbering prefixes and FY configuration. */
+export interface BusinessSettingsResponseDto {
+  invoicePrefix: string;
+  invoiceSequenceStart: number;
+  saleReturnPrefix: string;
+  saleReturnSequenceStart: number;
+  purchaseInvoicePrefix: string;
+  purchaseInvoiceSequenceStart: number;
+  purchaseReturnPrefix: string;
+  purchaseReturnSequenceStart: number;
+  receiptPrefix: string;
+  receiptSequenceStart: number;
+  paymentPrefix: string;
+  paymentSequenceStart: number;
+  defaultDueDays: number | null;
+  financialYearStartMonth: number;
+  financialYearStartMonthSource: "business_settings" | "business_profile";
+  businessProfileFinancialYearStart: number;
+  defaultSellingPriceMarginPercent: string | null;
+}
+
 /** GET /business/dashboard — sales-side KPIs (SALE_INVOICE / SALE_RETURN only; purchase bills excluded). */
 export interface BusinessDashboardResponseDto {
   business: {

@@ -4,9 +4,10 @@ import { db } from "../../db/client.js";
 import { items, stockEntries } from "../../db/schema/index.js";
 import type {
   ICreateInvoiceItem,
-  IPersistedInvoiceLineDraft,
   IInvoiceLineItem,
-} from "../../interfaces/index.js";
+  IPersistedInvoiceLineDraft,
+} from "../../types/index.js";
+import type { ItemTaxSource, StockEntryWithItemRow } from "../../types/invoice-processing.types.js";
 import {
   moneyAdd,
   moneyMultiply,
@@ -15,7 +16,7 @@ import {
   toMoneyString,
 } from "../../utils/money.js";
 import type { InvoiceLineItemInput } from "../../utils/validation/invoice.js";
-import { calculateInvoiceLineTax, type ItemTaxSource } from "./tax.js";
+import { calculateInvoiceLineTax } from "./tax.js";
 
 /** Validates optional `itemId` on purchase lines against the business catalog. */
 export async function assertPurchaseLineCatalogItems(
@@ -36,20 +37,6 @@ export async function assertPurchaseLineCatalogItems(
     });
   }
 }
-
-export type StockEntryWithItemRow = {
-  entryId: number;
-  itemId: number;
-  itemName: string;
-  itemType: string;
-  itemHsnCode: string | null;
-  itemSacCode: string | null;
-  itemIsTaxable: boolean | null;
-  itemCgstRate: string | null;
-  itemSgstRate: string | null;
-  itemIgstRate: string | null;
-  sellingPrice: string | null;
-};
 
 export async function buildLineItemsFromStockInput(
   businessId: number,

@@ -1,6 +1,6 @@
 import { Request } from "express";
 import { ApiError, ErrorCode } from "../constants/index.js";
-import { IJWTPayload } from "../interfaces/index.js";
+import { IJWTPayload } from "../types/index.js";
 
 const DEFAULT_MAX_LIMIT = 200;
 const DEFAULT_LIMIT = 100;

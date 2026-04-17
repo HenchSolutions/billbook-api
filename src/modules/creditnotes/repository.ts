@@ -39,22 +39,6 @@ export class CreditNoteRepository extends BaseRepository<typeof creditNotes> {
     );
   }
 
-  async getCreditNotesByBusiness(businessId: number, limit: number = 100, offset: number = 0) {
-    return this.findMany({
-      where: eq(creditNotes.business_id, businessId),
-      limit,
-      offset,
-      orderBy: { column: creditNotes.created_at, direction: "desc" },
-    });
-  }
-
-  async getCreditNotesByInvoice(invoiceId: number, businessId: number) {
-    return this.findMany({
-      where: [eq(creditNotes.invoice_id, invoiceId), eq(creditNotes.business_id, businessId)],
-      orderBy: { column: creditNotes.created_at, direction: "desc" },
-    });
-  }
-
   async deleteCreditNote(id: number, tx?: DrizzleTx) {
     return this.update(
       id,

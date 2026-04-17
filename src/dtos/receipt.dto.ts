@@ -1,26 +1,7 @@
+import type { ReceiptWithRelations } from "../types/receipt.types.js";
 import { moneyAdd, moneySubtract, toMoneyString } from "../utils/money.js";
 
-/** Shape returned from receiptService.getOwnedReceipt (relations loaded). */
-export type ReceiptWithRelations = {
-  id: number;
-  receipt_number: string;
-  financial_year: string;
-  party_id: number;
-  total_amount: string;
-  payment_method: string;
-  reference_number: string | null;
-  notes: string | null;
-  received_at: Date;
-  created_at: Date;
-  party?: { name: string | null } | null;
-  allocations?: Array<{
-    id: number;
-    invoice_id: number;
-    amount: string;
-    created_at: Date;
-    invoice?: { invoice_number: string } | null;
-  }>;
-};
+export type { ReceiptAllocationInput, ReceiptWithRelations } from "../types/receipt.types.js";
 
 export interface ReceiptAllocationDetailDto {
   id: number;

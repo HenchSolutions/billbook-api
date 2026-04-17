@@ -1,23 +1,16 @@
-/**
- * Party Ledger (Accounting Core)
- *
- * This module provides an immutable, sequential ledger for each party.
- *
- * Definitions:
- * - running_balance is always computed as: prev_balance + debit - credit
- * - Positive running_balance => party owes the business (receivable)
- * - Negative running_balance => business owes the party (advance/on-account)
- *
- * Safety invariants:
- * - Ledger entries are append-only (no updates)
- * - running_balance is deterministic and sequential per (business_id, party_id)
- * - All writes MUST happen inside a DB transaction
- */
+/** Party ledger: append-only entries; running_balance = previous + debit − credit per (business, party). */
 
 import { and, asc, desc, eq, gte, lt, lte, sql } from "drizzle-orm";
 import { ApiError, ErrorCode } from "../../constants/index.js";
 import { db } from "../../db/client.js";
 import { partyLedgerEntries, parties, receipts } from "../../db/schema/index.js";
+import type {
+  PartyBalanceResponse,
+  PartyLedgerEntryRow,
+  PartyLedgerEntryType,
+  PartyLedgerResponse,
+  PartyLedgerSummary,
+} from "../../types/party-ledger.types.js";
 import type { DrizzleTx } from "../../utils/base-repository.js";
 import {
   moneyAdd,
@@ -28,52 +21,6 @@ import {
   toMoneyString,
 } from "../../utils/money.js";
 import { recordBusinessTransactionForLedgerEntry } from "../business-transactions/recorder.js";
-
-export type PartyLedgerEntryType = "OPENING_BALANCE" | "INVOICE" | "PAYMENT" | "CREDIT_NOTE";
-
-export interface PartyLedgerEntryRow {
-  id: number;
-  businessId: number;
-  partyId: number;
-  entryType: PartyLedgerEntryType;
-  referenceId: number | null;
-  referenceType: string | null;
-  debitAmount: string | null;
-  creditAmount: string | null;
-  runningBalance: string;
-  createdAt: Date;
-}
-
-export interface PartyLedgerResponse {
-  partyId: number;
-  openingBalance: string;
-  currentBalance: string;
-  totalDebits: string;
-  totalCredits: string;
-  entries: PartyLedgerEntryRow[];
-}
-
-/**
- * Internal summary used by reporting/dashboard.
- * All money fields are strings.
- */
-export interface PartyLedgerSummary {
-  partyId: number;
-  partyName: string;
-  partyType: string;
-  openingBalance: string;
-  totalInvoiced: string;
-  totalPaid: string;
-  totalCredited: string;
-  outstanding: string;
-}
-
-export interface PartyBalanceResponse {
-  partyId: number;
-  currentBalance: string;
-  receivable: string;
-  advance: string;
-}
 
 function normalizeDateStartOfDay(value: Date): Date {
   const d = new Date(value);

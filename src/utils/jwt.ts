@@ -1,7 +1,7 @@
 import jwt, { Secret, SignOptions } from "jsonwebtoken";
 import { config } from "../config.js";
 import { ApiError, ErrorCode } from "../constants/index.js";
-import { IJWTPayload, ITokenPair } from "../interfaces/index.js";
+import { IJWTPayload, ITokenPair } from "../types/index.js";
 
 export const createTokenPair = (payload: IJWTPayload): ITokenPair => {
   const accessToken = jwt.sign(

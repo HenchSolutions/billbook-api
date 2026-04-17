@@ -1,5 +1,4 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
-import type { InferSelectModel } from "drizzle-orm";
 import { ApiError, ErrorCode } from "../../constants/index.js";
 import {
   INVOICE_STATUS_DRAFT,
@@ -20,7 +19,8 @@ import {
   parties,
   stockLedger,
 } from "../../db/schema/index.js";
-import { ICreateInvoiceItem, IInvoiceListFilters } from "../../interfaces/index.js";
+import { ICreateInvoiceItem, IInvoiceListFilters } from "../../types/index.js";
+import type { InvoiceItemRow, StockItemRow } from "../../types/invoice-processing.types.js";
 import { assertBusinessValidityForDocuments } from "../../utils/business-validity.js";
 import { computeFinancialYear } from "../../utils/financial-year.js";
 import { resolveInvoiceNumberingFromSettings } from "../../utils/invoice-numbering.js";
@@ -66,10 +66,6 @@ import {
   validateSaleReturnAgainstSourceInvoice,
 } from "./return-source-validation.js";
 import { calculateInvoiceLineTax, sumInvoiceLineItemTax } from "./tax.js";
-
-type InvoiceItemRow = InferSelectModel<typeof invoiceItems>;
-
-type StockItemRow = { id: number; name: string; type: string };
 
 export class InvoiceService {
   private async resolveConsigneeSelection(
