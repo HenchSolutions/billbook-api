@@ -1,4 +1,4 @@
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 import {
   boolean,
   decimal,
@@ -9,6 +9,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   varchar,
 } from "drizzle-orm/pg-core";
 import { businesses } from "./business.schema.js";
@@ -55,6 +56,10 @@ export const items = pgTable(
   (table) => ({
     businessIdx: index("idx_items_business_id").on(table.business_id),
     itemCodeUnique: unique("uq_items_business_item_code").on(table.business_id, table.item_code),
+    itemNameUnique: uniqueIndex("uq_items_business_name_ci").on(
+      table.business_id,
+      sql`LOWER(TRIM(${table.name}))`
+    ),
     typeIdx: index("idx_items_type").on(table.type),
     hsnIdx: index("idx_items_hsn_code").on(table.hsn_code),
     categoryIdx: index("idx_items_category_id").on(table.category_id),
