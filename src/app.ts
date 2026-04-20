@@ -17,8 +17,6 @@ const swaggerUiHtml = readFileSync(join(__dirname, "static/swagger-ui.html"), "u
 
 export const createApp = (): Express => {
   const app: Express = express();
-
-  // `trust proxy` so `req.ip` is the client (not the LB) for rate limits and audit logs.
   app.set("trust proxy", 1);
 
   const allowedOrigins = process.env.ALLOWED_ORIGINS
@@ -73,5 +71,3 @@ export const createApp = (): Express => {
 
   return app;
 };
-
-export default createApp();

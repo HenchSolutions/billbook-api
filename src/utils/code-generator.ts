@@ -25,5 +25,3 @@ export class CodeGenerator {
     return /^[A-Z0-9]{6}$/.test(code);
   }
 }
-
-export const codeGenerator = new CodeGenerator();

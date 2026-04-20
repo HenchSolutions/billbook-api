@@ -11,6 +11,7 @@ import {
   timestamp,
   varchar,
 } from "drizzle-orm/pg-core";
+import type { StockEntrySource } from "../../constants/enums.js";
 import { businesses } from "./business.schema.js";
 import { items } from "./items.schema.js";
 import { parties } from "./parties.schema.js";
@@ -31,7 +32,7 @@ export const stockEntries = pgTable(
     entry_source: varchar("entry_source", { length: 30 })
       .notNull()
       .default("ADD_STOCK")
-      .$type<"ADD_STOCK" | "PURCHASE_INVOICE">(),
+      .$type<StockEntrySource>(),
     purchase_date: date("purchase_date").notNull(),
     quantity: decimal("quantity", { precision: 15, scale: 2 }).notNull(),
     selling_price: decimal("selling_price", { precision: 15, scale: 2 }),
