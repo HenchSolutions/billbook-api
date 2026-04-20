@@ -25,9 +25,22 @@ export class InventoryService {
     actorRole?: string,
     opts?: { createdIp?: string }
   ) {
+    const name = data.name.trim();
+    if (!name) {
+      throw new ApiError(400, "Item name is required", { code: ErrorCode.BAD_REQUEST });
+    }
+    const existing = await itemRepository.findByNameAndBusiness(name, businessId, {
+      includeInactive: true,
+    });
+    if (existing) {
+      throw new ApiError(409, "Item with this name already exists", {
+        code: ErrorCode.CONFLICT,
+      });
+    }
+
     const item = await itemRepository.createItem({
       businessId,
-      name: data.name,
+      name,
       type: data.type,
       hsnCode: data.hsnCode ?? undefined,
       sacCode: data.sacCode ?? undefined,
@@ -103,11 +116,30 @@ export class InventoryService {
     });
     if (!item) throw new ApiError(404, "Item not found", { code: ErrorCode.NOT_FOUND });
 
+    let normalizedName: string | undefined;
+    if (updates.name !== undefined) {
+      normalizedName = updates.name.trim();
+      if (!normalizedName) {
+        throw new ApiError(400, "Item name is required", { code: ErrorCode.BAD_REQUEST });
+      }
+      const existing = await itemRepository.findByNameAndBusinessExcluding(
+        normalizedName,
+        businessId,
+        itemId,
+        { includeInactive: true }
+      );
+      if (existing) {
+        throw new ApiError(409, "Item with this name already exists", {
+          code: ErrorCode.CONFLICT,
+        });
+      }
+    }
+
     const isActiveDefined = updates.isActive !== undefined;
     const isActive = isActiveDefined ? updates.isActive : item.is_active;
 
     const updated = await itemRepository.update(itemId, {
-      name: updates.name ?? item.name,
+      name: normalizedName ?? item.name,
       type: updates.type ?? item.type,
       hsn_code: updates.hsnCode ?? item.hsn_code,
       sac_code: updates.sacCode ?? item.sac_code,

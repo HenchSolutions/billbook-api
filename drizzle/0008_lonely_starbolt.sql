@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX IF NOT EXISTS "uq_items_business_name_ci" ON "items" USING btree ("business_id",LOWER(TRIM("name")));

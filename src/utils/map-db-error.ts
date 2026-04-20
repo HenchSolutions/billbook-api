@@ -36,6 +36,11 @@ const CONSTRAINT_MESSAGES: Record<string, { message: string; status: number; cod
     status: 409,
     code: ErrorCode.CONFLICT,
   },
+  uq_items_business_name_ci: {
+    message: "An item with this name already exists.",
+    status: 409,
+    code: ErrorCode.CONFLICT,
+  },
   items_category_id_categories_id_fk: {
     message: "Invalid category. Pick a category from your list or clear the category field.",
     status: 400,

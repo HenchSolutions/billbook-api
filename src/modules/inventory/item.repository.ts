@@ -123,6 +123,36 @@ export class ItemRepository extends BaseRepository<typeof items> {
     return this.findOne([eq(items.id, id), eq(items.business_id, businessId)]);
   }
 
+  /** Find item by name in a business (case-insensitive, trimmed). */
+  async findByNameAndBusiness(
+    name: string,
+    businessId: number,
+    opts?: { includeInactive?: boolean }
+  ) {
+    const conditions = [
+      eq(items.business_id, businessId),
+      sql`LOWER(TRIM(${items.name})) = LOWER(TRIM(${name}))`,
+      ...(opts?.includeInactive ? [] : [eq(items.is_active, true)]),
+    ];
+    return this.findOne(conditions);
+  }
+
+  /** Find item by name excluding a specific item id (for update validation). */
+  async findByNameAndBusinessExcluding(
+    name: string,
+    businessId: number,
+    excludeItemId: number,
+    opts?: { includeInactive?: boolean }
+  ) {
+    const conditions = [
+      eq(items.business_id, businessId),
+      sql`${items.id} != ${excludeItemId}`,
+      sql`LOWER(TRIM(${items.name})) = LOWER(TRIM(${name}))`,
+      ...(opts?.includeInactive ? [] : [eq(items.is_active, true)]),
+    ];
+    return this.findOne(conditions);
+  }
+
   /** Fetch multiple items by ids and business (e.g. for invoice line items). Single query to avoid N+1. */
   async getItemsByIdsAndBusiness(businessId: number, ids: number[]) {
     if (ids.length === 0) return [];
