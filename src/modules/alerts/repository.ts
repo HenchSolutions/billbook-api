@@ -4,6 +4,32 @@ import { alerts } from "../../db/schema/index.js";
 
 const ALERT_TYPE_LOW_STOCK = "LOW_STOCK";
 
+/**
+ * Collapses duplicate unread LOW_STOCK rows for the same (business, item) in list order
+ * (newest first — keeps the first row per item). Hides legacy dupes in DB; new dupes are avoided by deduping itemIds before checkLowStockAlert (e.g. sale invoice finalize).
+ */
+export function dedupeUnreadLowStockAlerts<
+  T extends {
+    id: number;
+    business_id: number;
+    item_id: number | null;
+    type: string;
+    is_read: boolean;
+  },
+>(rows: T[]): T[] {
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const row of rows) {
+    if (row.type === ALERT_TYPE_LOW_STOCK && !row.is_read && row.item_id != null) {
+      const key = `${row.business_id}:${row.item_id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+    }
+    out.push(row);
+  }
+  return out;
+}
+
 export class AlertRepository {
   async create(data: { businessId: number; itemId: number | null; type: string; message: string }) {
     const result = await db
@@ -25,7 +51,13 @@ export class AlertRepository {
     const conditions = [eq(alerts.business_id, businessId)];
     if (opts?.unreadOnly) conditions.push(eq(alerts.is_read, false));
     const where = and(...conditions);
-    return db.select().from(alerts).where(where).orderBy(desc(alerts.created_at)).limit(200);
+    const rows = await db
+      .select()
+      .from(alerts)
+      .where(where)
+      .orderBy(desc(alerts.created_at))
+      .limit(200);
+    return dedupeUnreadLowStockAlerts(rows);
   }
 
   async markAsRead(alertId: number, businessId: number) {

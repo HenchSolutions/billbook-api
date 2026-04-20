@@ -1,0 +1,1 @@
+ALTER TABLE "receipts" ADD COLUMN "opening_balance_settlement_amount" numeric(15, 2) DEFAULT '0.00' NOT NULL;

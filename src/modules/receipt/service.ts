@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ne, sql } from "drizzle-orm";
 import { ApiError, ErrorCode } from "../../constants/index.js";
 import {
   INVOICE_STATUS_CANCELLED,
@@ -12,7 +12,13 @@ import type { DrizzleTx } from "../../utils/base-repository.js";
 import { assertBusinessValidityForDocuments } from "../../utils/business-validity.js";
 import { computeFinancialYear } from "../../utils/financial-year.js";
 import { buildFormattedAddress } from "../../utils/format-address.js";
-import { moneyAdd, moneyCompare, moneySubtract, toMoneyString } from "../../utils/money.js";
+import {
+  moneyAdd,
+  moneyCompare,
+  moneyIsZero,
+  moneySubtract,
+  toMoneyString,
+} from "../../utils/money.js";
 import { renderReceiptPdf } from "../../utils/receipt-pdf.js";
 import { getClientIpFromContext } from "../../utils/request-context.js";
 import { getSignedUrl, uploadFile } from "../../utils/storage.js";
@@ -49,6 +55,82 @@ function mergeAllocationsByInvoice(rows: ReceiptAllocationInput[]): Map<number, 
 }
 
 export class ReceiptService {
+  /**
+   * Tags part of a receipt as settling customer **debit** opening (receivable). Ledger already has one
+   * PAYMENT credit for the full receipt total — this only enforces caps so the same opening cannot be
+   * “settled” twice across receipts and totals never exceed the receipt amount.
+   */
+  private async assertOpeningBalanceSettlementAllowed(
+    tx: DrizzleTx,
+    businessId: number,
+    partyId: number,
+    receiptTotal: string,
+    paymentMethod: string,
+    sumInvoiceAllocations: string,
+    openingSettlement: string,
+    excludeReceiptId?: number
+  ): Promise<void> {
+    const opening = toMoneyString(openingSettlement);
+    if (moneyIsZero(opening)) return;
+
+    if (paymentMethod === "OPENING_BALANCE") {
+      throw new ApiError(
+        400,
+        "openingBalanceSettlementAmount must be zero when paymentMethod is OPENING_BALANCE",
+        { code: ErrorCode.BAD_REQUEST }
+      );
+    }
+
+    const applied = moneyAdd(sumInvoiceAllocations, opening);
+    if (moneyCompare(applied, receiptTotal) > 0) {
+      throw new ApiError(
+        400,
+        "Invoice allocations plus opening balance settlement exceed receipt total",
+        { code: ErrorCode.BAD_REQUEST }
+      );
+    }
+
+    const netOpening = await partyLedgerService.getPartyNetOpeningBalanceFromLedger(
+      businessId,
+      partyId,
+      tx
+    );
+    const maxTaggable = moneyCompare(netOpening, "0") > 0 ? netOpening : "0.00";
+
+    const settledWhere =
+      excludeReceiptId != null
+        ? and(
+            eq(receipts.business_id, businessId),
+            eq(receipts.party_id, partyId),
+            ne(receipts.id, excludeReceiptId)
+          )
+        : and(eq(receipts.business_id, businessId), eq(receipts.party_id, partyId));
+
+    const sumRows = await tx
+      .select({
+        s: sql<string>`COALESCE(SUM(CAST(${receipts.opening_balance_settlement_amount} AS numeric)), 0)`,
+      })
+      .from(receipts)
+      .where(settledWhere);
+
+    const alreadySettled = toMoneyString(sumRows[0]?.s ?? "0");
+    const remaining = moneySubtract(maxTaggable, alreadySettled);
+    if (moneyCompare(opening, remaining) > 0) {
+      throw new ApiError(
+        400,
+        "Opening balance settlement exceeds remaining opening receivable that can be tagged for this party",
+        {
+          code: ErrorCode.BAD_REQUEST,
+          details: {
+            maxAmount: remaining,
+            partyNetOpening: maxTaggable,
+            alreadySettledOnOtherReceipts: alreadySettled,
+          },
+        }
+      );
+    }
+  }
+
   /**
    * Resolve FY, next receipt number, and org code for a new receipt (reads only; safe to call before an enclosing transaction).
    */
@@ -108,6 +190,7 @@ export class ReceiptService {
       paymentMethod: string;
       referenceNumber?: string;
       notes?: string;
+      openingBalanceSettlementAmount?: string;
     }
   ) {
     const createdIp = getClientIpFromContext() ?? undefined;
@@ -127,6 +210,9 @@ export class ReceiptService {
         created_by: userId,
         created_ip: createdIp,
         organization_code: meta.organizationCode,
+        opening_balance_settlement_amount: toMoneyString(
+          input.openingBalanceSettlementAmount ?? "0"
+        ),
       })
       .returning();
 
@@ -211,6 +297,7 @@ export class ReceiptService {
       referenceNumber?: string;
       notes?: string;
       allocations?: ReceiptAllocationInput[];
+      openingBalanceSettlementAmount?: string;
     }
   ) {
     const merged = input.allocations?.length
@@ -226,6 +313,18 @@ export class ReceiptService {
         code: ErrorCode.BAD_REQUEST,
       });
     }
+
+    const openingSettlement = toMoneyString(input.openingBalanceSettlementAmount ?? "0");
+    await this.assertOpeningBalanceSettlementAllowed(
+      tx,
+      businessId,
+      partyId,
+      input.totalAmount,
+      input.paymentMethod,
+      sumAlloc,
+      openingSettlement,
+      undefined
+    );
 
     const rec = await this.insertReceiptRowInTx(tx, businessId, partyId, userId, meta, input);
 
@@ -274,6 +373,7 @@ export class ReceiptService {
       notes?: string;
       receivedAt?: Date;
       allocations?: ReceiptAllocationInput[];
+      openingBalanceSettlementAmount?: string;
     },
     actorRole?: string
   ) {
@@ -292,6 +392,8 @@ export class ReceiptService {
     for (const amt of merged.values()) {
       sumAlloc = moneyAdd(sumAlloc, amt);
     }
+    const openingTag = toMoneyString(input.openingBalanceSettlementAmount ?? "0");
+    const allocatedForAudit = moneyAdd(sumAlloc, openingTag);
 
     const result = await db.transaction(async (tx) => {
       return this.insertReceiptWithLedgerInTx(
@@ -314,7 +416,8 @@ export class ReceiptService {
         receiptNumber: result.receipt_number,
         partyId,
         totalAmount: input.totalAmount,
-        allocated: sumAlloc,
+        allocated: allocatedForAudit,
+        openingBalanceSettlement: openingTag,
       },
       actorRole
     );
@@ -330,7 +433,8 @@ export class ReceiptService {
     businessId: number,
     userId: number,
     allocationInputs: ReceiptAllocationInput[],
-    actorRole?: string
+    actorRole?: string,
+    opts?: { openingBalanceSettlementAmount?: string }
   ) {
     const receipt = await this.getOwnedReceipt(receiptId, businessId);
     const merged = mergeAllocationsByInvoice(allocationInputs);
@@ -339,7 +443,14 @@ export class ReceiptService {
     for (const amt of merged.values()) {
       sumAlloc = moneyAdd(sumAlloc, amt);
     }
-    if (moneyCompare(sumAlloc, toMoneyString(receipt.total_amount)) > 0) {
+    const resolvedOpening =
+      opts?.openingBalanceSettlementAmount !== undefined
+        ? toMoneyString(opts.openingBalanceSettlementAmount)
+        : toMoneyString(receipt.opening_balance_settlement_amount ?? "0");
+
+    if (
+      moneyCompare(moneyAdd(sumAlloc, resolvedOpening), toMoneyString(receipt.total_amount)) > 0
+    ) {
       throw new ApiError(400, "Allocated amounts exceed receipt total", {
         code: ErrorCode.BAD_REQUEST,
       });
@@ -360,6 +471,17 @@ export class ReceiptService {
       for (const iid of ids) {
         await tx.execute(sql`SELECT id FROM invoices WHERE id = ${iid} FOR UPDATE`);
       }
+
+      await this.assertOpeningBalanceSettlementAllowed(
+        tx,
+        businessId,
+        receipt.party_id,
+        toMoneyString(receipt.total_amount),
+        receipt.payment_method,
+        sumAlloc,
+        resolvedOpening,
+        receiptId
+      );
 
       for (const old of oldAllocs) {
         const [inv] = await tx.select().from(invoices).where(eq(invoices.id, old.invoice_id));
@@ -426,7 +548,13 @@ export class ReceiptService {
           .where(eq(invoices.id, invoiceId));
       }
 
-      await tx.update(receipts).set({ storage_path: null }).where(eq(receipts.id, receiptId));
+      await tx
+        .update(receipts)
+        .set({
+          opening_balance_settlement_amount: resolvedOpening,
+          storage_path: null,
+        })
+        .where(eq(receipts.id, receiptId));
     });
 
     await auditService.logAction(
@@ -435,7 +563,10 @@ export class ReceiptService {
       "UPDATE",
       "RECEIPT",
       receiptId,
-      { allocations: Object.fromEntries(merged) },
+      {
+        allocations: Object.fromEntries(merged),
+        openingBalanceSettlement: resolvedOpening,
+      },
       actorRole
     );
 
@@ -525,6 +656,8 @@ export class ReceiptService {
       for (const a of r.allocations ?? []) {
         allocSum = moneyAdd(allocSum, toMoneyString(a.amount));
       }
+      const openingSettled = toMoneyString(r.opening_balance_settlement_amount ?? "0");
+      const taggedTotal = moneyAdd(allocSum, openingSettled);
       return {
         id: r.id,
         receiptNumber: r.receipt_number,
@@ -532,8 +665,9 @@ export class ReceiptService {
         partyId: r.party_id,
         partyName: r.party?.name ?? null,
         totalAmount: toMoneyString(r.total_amount),
-        allocatedAmount: allocSum,
-        unallocatedAmount: moneySubtract(toMoneyString(r.total_amount), allocSum),
+        allocatedAmount: taggedTotal,
+        unallocatedAmount: moneySubtract(toMoneyString(r.total_amount), taggedTotal),
+        openingBalanceSettlementAmount: openingSettled,
         paymentMethod: r.payment_method,
         referenceNumber: r.reference_number,
         receivedAt: r.received_at,

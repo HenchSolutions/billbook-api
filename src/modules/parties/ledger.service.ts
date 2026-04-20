@@ -336,6 +336,47 @@ export class PartyLedgerService {
   }
 
   /**
+   * Net opening from OPENING_BALANCE ledger lines, minus synthetic OPENING_BALANCE-method receipts
+   * (customer credit opening materialized as receipts). Matches `openingBalance` in
+   * {@link getAllPartyLedgerSummaries} for a single party — used to cap receipt “opening settlement” tags.
+   */
+  async getPartyNetOpeningBalanceFromLedger(
+    businessId: number,
+    partyId: number,
+    tx?: DrizzleTx
+  ): Promise<string> {
+    const ex = this.executor(tx);
+    const rows = await ex
+      .select({
+        openingDebit: sql<string>`COALESCE(SUM(CASE WHEN ${partyLedgerEntries.entry_type} = 'OPENING_BALANCE' THEN CAST(${partyLedgerEntries.debit_amount} AS numeric) ELSE 0 END), 0)`,
+        openingCredit: sql<string>`COALESCE(SUM(CASE WHEN ${partyLedgerEntries.entry_type} = 'OPENING_BALANCE' THEN CAST(${partyLedgerEntries.credit_amount} AS numeric) ELSE 0 END), 0)`,
+        openingAdvanceReceiptCredits: sql<string>`COALESCE(SUM(CASE WHEN ${partyLedgerEntries.entry_type} = 'PAYMENT' AND ${partyLedgerEntries.reference_type} = 'RECEIPT' AND ${receipts.payment_method} = 'OPENING_BALANCE' THEN CAST(${partyLedgerEntries.credit_amount} AS numeric) ELSE 0 END), 0)`,
+      })
+      .from(partyLedgerEntries)
+      .leftJoin(
+        receipts,
+        and(
+          eq(partyLedgerEntries.reference_type, "RECEIPT"),
+          eq(partyLedgerEntries.reference_id, receipts.id),
+          eq(receipts.business_id, partyLedgerEntries.business_id)
+        )
+      )
+      .where(
+        and(
+          eq(partyLedgerEntries.business_id, businessId),
+          eq(partyLedgerEntries.party_id, partyId)
+        )
+      );
+
+    const row = rows[0];
+    const openingDebit = toMoneyString(row?.openingDebit ?? "0");
+    const openingCredit = toMoneyString(row?.openingCredit ?? "0");
+    const openingAdvanceReceiptCredits = toMoneyString(row?.openingAdvanceReceiptCredits ?? "0");
+    const obNet = moneySubtract(openingDebit, openingCredit);
+    return toMoneyString(moneySubtract(obNet, openingAdvanceReceiptCredits));
+  }
+
+  /**
    * Ledger-driven party outstanding summaries for ALL parties.
    * Used by reporting (party outstanding report).
    *

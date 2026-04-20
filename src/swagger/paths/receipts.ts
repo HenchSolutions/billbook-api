@@ -5,7 +5,7 @@ export const swaggerPathsReceipts = {
     post: {
       summary: "Create receipt (optional invoice allocations)",
       description:
-        "Money-in for a party. Optional `allocations` tag amounts to FINAL invoices of that party (sum ≤ total). Ledger credits receipt total.",
+        "Money-in for a party. Optional `allocations` tag amounts to FINAL invoices of that party. Optional `openingBalanceSettlementAmount` tags part of the receipt against customer **debit** opening (sum of invoice allocations + opening tag ≤ total). Ledger credits receipt total once — opening tags are reporting/caps only.",
       tags: ["Receipts"],
       security: [{ BearerAuth: [] }],
       requestBody: {
@@ -93,7 +93,7 @@ export const swaggerPathsReceipts = {
     put: {
       summary: "Replace receipt allocations",
       description:
-        "Sets all invoice tags for this receipt. Updates invoice `paid_amount`. Sum of allocations must not exceed receipt total.",
+        "Sets all invoice tags for this receipt and optional opening-balance settlement tag. Updates invoice `paid_amount`. Sum of invoice allocations + `openingBalanceSettlementAmount` must not exceed receipt total. Omit `openingBalanceSettlementAmount` to keep the current tag.",
       tags: ["Receipts"],
       security: [{ BearerAuth: [] }],
       parameters: [

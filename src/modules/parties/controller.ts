@@ -167,6 +167,8 @@ export class PartyController {
       allocSum = moneyAdd(allocSum, toMoneyString(a.amount));
     }
     const total = toMoneyString(receipt.total_amount);
+    const openingSettled = toMoneyString(receipt.opening_balance_settlement_amount ?? "0");
+    const taggedTotal = moneyAdd(allocSum, openingSettled);
 
     return ResponseHelper.created(
       res,
@@ -175,8 +177,9 @@ export class PartyController {
         receiptNumber: receipt.receipt_number,
         partyId: receipt.party_id,
         totalAmount: total,
-        allocatedAmount: allocSum,
-        unallocatedAmount: moneySubtract(total, allocSum),
+        allocatedAmount: taggedTotal,
+        unallocatedAmount: moneySubtract(total, taggedTotal),
+        openingBalanceSettlementAmount: openingSettled,
         paymentMethod: receipt.payment_method,
         referenceNumber: receipt.reference_number,
         notes: receipt.notes,

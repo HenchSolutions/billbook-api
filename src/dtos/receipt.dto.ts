@@ -18,8 +18,11 @@ export interface ReceiptDetailDto {
   partyId: number;
   partyName: string | null;
   totalAmount: string;
+  /** Sum of invoice allocations plus {@link openingBalanceSettlementAmount}. */
   allocatedAmount: string;
   unallocatedAmount: string;
+  /** Portion of this receipt tagged against customer debit opening (not an invoice). */
+  openingBalanceSettlementAmount: string;
   paymentMethod: string;
   referenceNumber: string | null;
   notes: string | null;
@@ -41,6 +44,8 @@ export function toReceiptDetailDto(receipt: ReceiptWithRelations): ReceiptDetail
     };
   });
   const total = toMoneyString(receipt.total_amount);
+  const openingSettled = toMoneyString(receipt.opening_balance_settlement_amount ?? "0");
+  const taggedTotal = moneyAdd(allocSum, openingSettled);
   return {
     id: receipt.id,
     receiptNumber: receipt.receipt_number,
@@ -48,8 +53,9 @@ export function toReceiptDetailDto(receipt: ReceiptWithRelations): ReceiptDetail
     partyId: receipt.party_id,
     partyName: receipt.party?.name ?? null,
     totalAmount: total,
-    allocatedAmount: allocSum,
-    unallocatedAmount: moneySubtract(total, allocSum),
+    allocatedAmount: taggedTotal,
+    unallocatedAmount: moneySubtract(total, taggedTotal),
+    openingBalanceSettlementAmount: openingSettled,
     paymentMethod: receipt.payment_method,
     referenceNumber: receipt.reference_number,
     notes: receipt.notes,

@@ -17,10 +17,12 @@ export const CreateReceiptSchema = z.object({
   notes: z.string().optional(),
   receivedAt: z.string().datetime().optional(),
   allocations: z.array(ReceiptAllocationItemSchema).optional(),
+  openingBalanceSettlementAmount: positiveMoneyString("openingBalanceSettlementAmount").optional(),
 });
 
 export const SetReceiptAllocationsSchema = z.object({
   allocations: z.array(ReceiptAllocationItemSchema),
+  openingBalanceSettlementAmount: positiveMoneyString("openingBalanceSettlementAmount").optional(),
 });
 
 export const ListReceiptsQuerySchema = z.object({

@@ -1321,7 +1321,9 @@ export class InvoiceService {
         actorRole
       );
 
-      await Promise.all(prTx.stockItemIds.map((itemId) => checkLowStockAlert(businessId, itemId)));
+      await Promise.all(
+        [...new Set(prTx.stockItemIds)].map((itemId) => checkLowStockAlert(businessId, itemId))
+      );
 
       return finalized;
     }
@@ -1606,7 +1608,11 @@ export class InvoiceService {
         stockItemIds.push(row.item_id);
       }
 
-      return { invoice: result[0], stockItemIds, appliedFromAdvance };
+      return {
+        invoice: result[0],
+        stockItemIds: [...new Set(stockItemIds)],
+        appliedFromAdvance,
+      };
     });
 
     const finalized = txResult.invoice;
@@ -1628,7 +1634,7 @@ export class InvoiceService {
     );
 
     await Promise.all(
-      txResult.stockItemIds.map((itemId) => checkLowStockAlert(businessId, itemId))
+      [...new Set(txResult.stockItemIds)].map((itemId) => checkLowStockAlert(businessId, itemId))
     );
 
     return finalized;
