@@ -11,3 +11,4 @@ export * from "./admin.js";
 export * from "./errors.js";
 export * from "./enums.js";
 export * from "./invoice.js";
+export * from "./permissions.js";

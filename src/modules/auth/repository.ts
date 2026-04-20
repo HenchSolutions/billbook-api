@@ -10,6 +10,7 @@ import {
 } from "../../db/schema/index.js";
 import { CodeGenerator } from "../../utils/code-generator.js";
 import { seedDefaultBusinessSettings } from "../business/settings.repository.js";
+import { seedDefaultRoleGroupForBusiness } from "../role-groups/seed.js";
 
 interface CreateUserData {
   email: string;
@@ -146,6 +147,7 @@ export class AuthRepository {
       });
 
       await seedDefaultBusinessSettings(tx, newBusiness.id, newBusiness.financial_year_start);
+      await seedDefaultRoleGroupForBusiness(tx, newBusiness.id);
 
       return { user: newUser, business: newBusiness };
     });

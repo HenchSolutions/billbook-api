@@ -9,6 +9,7 @@ declare global {
       user?: IJWTPayload;
       businessId?: number;
       userId?: number;
+      permissionKeys?: ReadonlySet<string>;
     }
     interface Locals {
       requestId: string;

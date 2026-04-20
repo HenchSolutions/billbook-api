@@ -135,8 +135,14 @@ export const CreateStaffSchema = z.object({
   password: StrongPasswordSchema.optional(),
   firstName: z.string().min(1).max(100).trim().optional(),
   lastName: z.string().min(1).max(100).trim().optional(),
+  roleGroupId: z.number().int().positive("roleGroupId is required"),
 });
 
-export const UpdateStaffMembershipSchema = z.object({
-  isActive: z.boolean(),
-});
+export const UpdateStaffMembershipSchema = z
+  .object({
+    isActive: z.boolean().optional(),
+    roleGroupId: z.number().int().positive().optional(),
+  })
+  .refine((d) => d.isActive !== undefined || d.roleGroupId !== undefined, {
+    message: "Provide isActive and/or roleGroupId",
+  });

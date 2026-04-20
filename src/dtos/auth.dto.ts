@@ -4,7 +4,13 @@ export interface CurrentUserResponseDto {
     email: string;
     firstName: string | null;
     lastName: string | null;
+    /** System membership: OWNER, STAFF (team member), or ADMIN (platform). */
     role: "OWNER" | "STAFF" | "ADMIN";
+    /** Custom role group in this business; null for OWNER/ADMIN or if unassigned. */
+    roleGroupId: number | null;
+    roleGroupName: string | null;
+    /** Effective permission keys for this business (OWNER/ADMIN = full catalog). */
+    permissions: string[];
   };
   business: {
     id: number;

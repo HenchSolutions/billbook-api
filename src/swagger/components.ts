@@ -277,7 +277,27 @@ export const swaggerComponents = {
             email: { type: "string" as const },
             firstName: { type: "string" as const, nullable: true },
             lastName: { type: "string" as const, nullable: true },
-            role: { type: "string" as const, enum: USER_ROLES },
+            role: {
+              type: "string" as const,
+              enum: USER_ROLES,
+              description: "System role: OWNER, STAFF (team member), or ADMIN.",
+            },
+            roleGroupId: {
+              type: "integer" as const,
+              nullable: true,
+              description: "Business role group id when role is STAFF; null for OWNER/ADMIN.",
+            },
+            roleGroupName: {
+              type: "string" as const,
+              nullable: true,
+              description: "Display name of the role group (e.g. “Sales”, “Accountant”).",
+            },
+            permissions: {
+              type: "array" as const,
+              items: { type: "string" as const },
+              description:
+                "Effective permission keys for the current business (OWNER/ADMIN receive the full catalog).",
+            },
           },
         },
         business: {
@@ -2453,6 +2473,8 @@ export const swaggerComponents = {
         firstName: { type: "string" as const, nullable: true },
         lastName: { type: "string" as const, nullable: true },
         role: { type: "string" as const, enum: USER_ROLES },
+        roleGroupId: { type: "integer" as const, nullable: true },
+        roleGroupName: { type: "string" as const, nullable: true },
         isActive: { type: "boolean" as const },
         createdAt: { type: "string" as const, format: "date-time" },
       },
@@ -2470,9 +2492,13 @@ export const swaggerComponents = {
     },
     CreateStaffRequest: {
       type: "object" as const,
-      required: ["email"] as const,
+      required: ["email", "roleGroupId"] as const,
       properties: {
         email: { type: "string" as const, format: "email" as const },
+        roleGroupId: {
+          type: "integer" as const,
+          description: "Role group id for this business (from GET /api/business/role-groups).",
+        },
         password: {
           type: "string" as const,
           minLength: 8,
@@ -2485,9 +2511,67 @@ export const swaggerComponents = {
     },
     UpdateStaffMembershipRequest: {
       type: "object" as const,
-      required: ["isActive"] as const,
       properties: {
         isActive: { type: "boolean" as const },
+        roleGroupId: {
+          type: "integer" as const,
+          description: "Reassign member to another role group (must belong to this business).",
+        },
+      },
+      description: "Send at least one of isActive, roleGroupId.",
+    },
+    RoleGroup: {
+      type: "object" as const,
+      properties: {
+        id: { type: "integer" as const },
+        businessId: { type: "integer" as const },
+        name: { type: "string" as const },
+        description: { type: "string" as const, nullable: true },
+        isActive: { type: "boolean" as const },
+        permissionKeys: { type: "array" as const, items: { type: "string" as const } },
+        createdAt: { type: "string" as const, format: "date-time" },
+        updatedAt: { type: "string" as const, format: "date-time" },
+      },
+    },
+    CreateRoleGroupRequest: {
+      type: "object" as const,
+      required: ["name", "permissionKeys"] as const,
+      properties: {
+        name: { type: "string" as const },
+        description: { type: "string" as const, nullable: true },
+        isActive: { type: "boolean" as const },
+        permissionKeys: { type: "array" as const, items: { type: "string" as const } },
+      },
+    },
+    UpdateRoleGroupRequest: {
+      type: "object" as const,
+      properties: {
+        name: { type: "string" as const },
+        description: { type: "string" as const, nullable: true },
+        isActive: { type: "boolean" as const },
+        permissionKeys: { type: "array" as const, items: { type: "string" as const } },
+      },
+    },
+    PermissionCatalogResponse: {
+      type: "object" as const,
+      properties: {
+        keys: {
+          type: "array" as const,
+          items: { type: "string" as const },
+          description: "All valid permission keys for this API version.",
+        },
+        catalog: {
+          type: "array" as const,
+          items: { type: "object" as const },
+          description: "Nested tree for checkbox UI (folders and permission leaves).",
+        },
+      },
+    },
+    RoleGroupsListData: {
+      type: "object" as const,
+      required: ["roleGroups"] as const,
+      properties: {
+        roleGroups: { type: "array" as const, items: { $ref: "#/components/schemas/RoleGroup" } },
       },
     },
     UpdateInvoice: {

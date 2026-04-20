@@ -71,6 +71,13 @@
       "when": 1776699929334,
       "tag": "0009_big_justice",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1776800000000,
+      "tag": "0010_role_groups_rbac",
+      "breakpoints": true
     }
   ]
 }

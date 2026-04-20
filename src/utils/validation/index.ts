@@ -95,3 +95,5 @@ export {
   CreateOutboundPaymentSchema,
   ListOutboundPaymentsQuerySchema,
 } from "./payment-outbound.js";
+
+export { CreateRoleGroupSchema, UpdateRoleGroupSchema } from "./role-group.js";

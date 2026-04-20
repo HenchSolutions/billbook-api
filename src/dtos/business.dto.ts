@@ -18,6 +18,8 @@ export interface BusinessUserQueryResult {
   firstName: string | null;
   lastName: string | null;
   role: string;
+  roleGroupId: number | null;
+  roleGroupName: string | null;
   isActive: boolean;
   createdAt: Date;
 }
@@ -64,6 +66,8 @@ export interface BusinessUserResponseDto {
   firstName: string | null;
   lastName: string | null;
   role: string;
+  roleGroupId: number | null;
+  roleGroupName: string | null;
   isActive: boolean;
   createdAt: Date;
 }
@@ -246,6 +250,8 @@ export function toBusinessUserResponseDto(bu: BusinessUserQueryResult): Business
     firstName: bu.firstName,
     lastName: bu.lastName,
     role: bu.role,
+    roleGroupId: bu.roleGroupId,
+    roleGroupName: bu.roleGroupName,
     isActive: bu.isActive,
     createdAt: bu.createdAt,
   };
