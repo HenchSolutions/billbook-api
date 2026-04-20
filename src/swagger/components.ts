@@ -1498,6 +1498,11 @@ export const swaggerComponents = {
         totalAmount: { type: "string" as const, example: "5000.00" },
         allocatedAmount: { type: "string" as const, example: "0.00" },
         unallocatedAmount: { type: "string" as const, example: "5000.00" },
+        openingBalanceSettlementAmount: {
+          type: "string" as const,
+          example: "0.00",
+          description: "Portion tagged against customer debit opening; usually zero on advances.",
+        },
         paymentMethod: { type: "string" as const, enum: PAYMENT_METHODS },
         referenceNumber: { type: "string" as const, nullable: true },
         notes: { type: "string" as const, nullable: true },
@@ -1535,6 +1540,13 @@ export const swaggerComponents = {
           items: { $ref: "#/components/schemas/ReceiptAllocationRequestItem" },
           description: "Optional initial tagging to FINAL invoices of the same party.",
         },
+        openingBalanceSettlementAmount: {
+          type: "string" as const,
+          pattern: "^\\d+(\\.\\d{1,2})?$",
+          example: "30000.00",
+          description:
+            "Optional: amount from this receipt to tag as settling customer **debit** opening (receivable). Sum with invoice allocations must not exceed totalAmount. Party-wide tags cannot exceed net opening from ledger.",
+        },
       },
     },
     SetReceiptAllocationsRequest: {
@@ -1544,7 +1556,15 @@ export const swaggerComponents = {
         allocations: {
           type: "array" as const,
           items: { $ref: "#/components/schemas/ReceiptAllocationRequestItem" },
-          description: "Replaces all allocations; unallocated = total − sum(allocations).",
+          description:
+            "Replaces all invoice allocations. Omit openingBalanceSettlementAmount to leave the current opening tag unchanged.",
+        },
+        openingBalanceSettlementAmount: {
+          type: "string" as const,
+          pattern: "^\\d+(\\.\\d{1,2})?$",
+          example: "30000.00",
+          description:
+            "Amount tagged against customer debit opening on this receipt. With invoice lines, sum must not exceed receipt total. Omit to preserve existing value.",
         },
       },
     },
@@ -1570,6 +1590,10 @@ export const swaggerComponents = {
         totalAmount: { type: "string" as const },
         allocatedAmount: { type: "string" as const },
         unallocatedAmount: { type: "string" as const },
+        openingBalanceSettlementAmount: {
+          type: "string" as const,
+          description: "Tagged against customer debit opening (not allocated to an invoice).",
+        },
         paymentMethod: { type: "string" as const, enum: PAYMENT_METHODS },
         referenceNumber: { type: "string" as const, nullable: true },
         notes: { type: "string" as const, nullable: true },
@@ -1593,6 +1617,7 @@ export const swaggerComponents = {
         totalAmount: { type: "string" as const },
         allocatedAmount: { type: "string" as const },
         unallocatedAmount: { type: "string" as const },
+        openingBalanceSettlementAmount: { type: "string" as const },
         paymentMethod: { type: "string" as const, enum: PAYMENT_METHODS },
         referenceNumber: { type: "string" as const, nullable: true },
         receivedAt: { type: "string" as const, format: "date-time" },

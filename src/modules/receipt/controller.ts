@@ -26,6 +26,7 @@ export class ReceiptController {
         notes: validated.notes,
         receivedAt,
         allocations: validated.allocations,
+        openingBalanceSettlementAmount: validated.openingBalanceSettlementAmount,
       },
       getUser(req).role
     );
@@ -82,7 +83,10 @@ export class ReceiptController {
       businessId,
       getUserId(req),
       validated.allocations,
-      getUser(req).role
+      getUser(req).role,
+      {
+        openingBalanceSettlementAmount: validated.openingBalanceSettlementAmount,
+      }
     );
     const openInvoices = await receiptService.listPartyOpenInvoices(businessId, receipt.party_id);
     return ResponseHelper.success(

@@ -8,6 +8,7 @@ export type ReceiptWithRelations = {
   financial_year: string;
   party_id: number;
   total_amount: string;
+  opening_balance_settlement_amount?: string | null;
   payment_method: string;
   reference_number: string | null;
   notes: string | null;

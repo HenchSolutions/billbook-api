@@ -40,6 +40,17 @@ export const receipts = pgTable(
     created_ip: varchar("created_ip", { length: 50 }),
     organization_code: varchar("organization_code", { length: 6 }),
     storage_path: varchar("storage_path", { length: 255 }),
+    /**
+     * Portion of this receipt tagged as settling customer **debit** opening (receivable).
+     * Does not post extra ledger lines — the receipt PAYMENT already credits the full total.
+     * Capped so party-wide sums never exceed net opening from OPENING_BALANCE ledger lines.
+     */
+    opening_balance_settlement_amount: decimal("opening_balance_settlement_amount", {
+      precision: 15,
+      scale: 2,
+    })
+      .default("0.00")
+      .notNull(),
     created_at: timestamp("created_at").defaultNow().notNull(),
   },
   (table) => ({
