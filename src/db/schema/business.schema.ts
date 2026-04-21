@@ -74,8 +74,42 @@ export const businesses = pgTable(
   })
 );
 
+export const roleGroups = pgTable(
+  "role_groups",
+  {
+    id: serial("id").primaryKey(),
+    business_id: integer("business_id")
+      .notNull()
+      .references(() => businesses.id, { onDelete: "cascade" }),
+    name: varchar("name", { length: 120 }).notNull(),
+    description: text("description"),
+    is_active: boolean("is_active").default(true).notNull(),
+    created_at: timestamp("created_at").defaultNow().notNull(),
+    updated_at: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => ({
+    businessIdx: index("idx_role_groups_business_id").on(table.business_id),
+  })
+);
+
+export const roleGroupPermissions = pgTable(
+  "role_group_permissions",
+  {
+    id: serial("id").primaryKey(),
+    role_group_id: integer("role_group_id")
+      .notNull()
+      .references(() => roleGroups.id, { onDelete: "cascade" }),
+    permission_key: varchar("permission_key", { length: 100 }).notNull(),
+  },
+  (table) => ({
+    uniqGroupKey: unique("uq_role_group_permission").on(table.role_group_id, table.permission_key),
+    roleGroupIdx: index("idx_role_group_permissions_role_group_id").on(table.role_group_id),
+  })
+);
+
 export const businessesRelations = relations(businesses, ({ many }) => ({
   users: many(businessUsers),
+  roleGroups: many(roleGroups),
   invoices: many(invoices),
   items: many(items),
   parties: many(parties),
@@ -94,7 +128,9 @@ export const businessUsers = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     role: varchar("role", { length: 20 }).default("STAFF").notNull(),
-    permissions: text("permissions"),
+    role_group_id: integer("role_group_id").references(() => roleGroups.id, {
+      onDelete: "set null",
+    }),
     is_active: boolean("is_active").default(true).notNull(),
     created_at: timestamp("created_at").defaultNow().notNull(),
     updated_at: timestamp("updated_at").defaultNow().notNull(),
@@ -102,9 +138,26 @@ export const businessUsers = pgTable(
   (table) => ({
     businessUserIdx: index("idx_business_users_business_id").on(table.business_id),
     userIdx: index("idx_business_users_user_id").on(table.user_id),
+    roleGroupIdx: index("idx_business_users_role_group_id").on(table.role_group_id),
     uniqueBusinessUser: unique("uq_business_user").on(table.business_id, table.user_id),
   })
 );
+
+export const roleGroupsRelations = relations(roleGroups, ({ one, many }) => ({
+  business: one(businesses, {
+    fields: [roleGroups.business_id],
+    references: [businesses.id],
+  }),
+  permissions: many(roleGroupPermissions),
+  members: many(businessUsers),
+}));
+
+export const roleGroupPermissionsRelations = relations(roleGroupPermissions, ({ one }) => ({
+  roleGroup: one(roleGroups, {
+    fields: [roleGroupPermissions.role_group_id],
+    references: [roleGroups.id],
+  }),
+}));
 
 export const businessUsersRelations = relations(businessUsers, ({ one }) => ({
   user: one(users, {
@@ -114,5 +167,9 @@ export const businessUsersRelations = relations(businessUsers, ({ one }) => ({
   business: one(businesses, {
     fields: [businessUsers.business_id],
     references: [businesses.id],
+  }),
+  roleGroup: one(roleGroups, {
+    fields: [businessUsers.role_group_id],
+    references: [roleGroups.id],
   }),
 }));

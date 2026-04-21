@@ -1,11 +1,15 @@
 import { Router } from "express";
-import { authenticateUser, authorizeRole, enforceBusinessScope } from "../../middleware/auth.js";
+import {
+  authenticateUser,
+  enforceBusinessScope,
+  requirePermission,
+} from "../../middleware/auth.js";
 import { asyncHandler } from "../../middleware/error.js";
 import { auditController } from "./controller.js";
 
 const router = Router();
 
-router.use(authenticateUser, enforceBusinessScope, authorizeRole("OWNER"));
+router.use(authenticateUser, enforceBusinessScope, requirePermission("audit.view"));
 
 router.get(
   "/",

@@ -194,6 +194,153 @@ export const swaggerPathsBusiness = {
           },
         },
         "401": { $ref: "#/components/responses/Unauthorized" },
+        "403": { $ref: "#/components/responses/Forbidden" },
+      },
+    },
+  },
+  "/api/business/permissions/catalog": {
+    get: {
+      summary: "Permission catalog (keys + UI tree)",
+      description:
+        "Requires `business.role_groups.view` or `business.role_groups.manage`. Returns all valid permission keys and a nested tree for checkbox UI.",
+      tags: ["Business"],
+      security: [{ BearerAuth: [] }],
+      responses: {
+        "200": {
+          description: "Flat keys and nested catalog",
+          content: {
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/PermissionCatalogResponse"),
+            },
+          },
+        },
+        "401": { $ref: "#/components/responses/Unauthorized" },
+        "403": { $ref: "#/components/responses/Forbidden" },
+      },
+    },
+  },
+  "/api/business/role-groups": {
+    get: {
+      summary: "List role groups",
+      tags: ["Business"],
+      security: [{ BearerAuth: [] }],
+      responses: {
+        "200": {
+          description: "Role groups with permission keys",
+          content: {
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/RoleGroupsListData"),
+            },
+          },
+        },
+        "401": { $ref: "#/components/responses/Unauthorized" },
+        "403": { $ref: "#/components/responses/Forbidden" },
+      },
+    },
+    post: {
+      summary: "Create role group",
+      description: "Requires `business.role_groups.manage`.",
+      tags: ["Business"],
+      security: [{ BearerAuth: [] }],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": { schema: { $ref: "#/components/schemas/CreateRoleGroupRequest" } },
+        },
+      },
+      responses: {
+        "201": {
+          description: "Created",
+          content: {
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/RoleGroup"),
+            },
+          },
+        },
+        "400": { $ref: "#/components/responses/ValidationError" },
+        "401": { $ref: "#/components/responses/Unauthorized" },
+        "403": { $ref: "#/components/responses/Forbidden" },
+      },
+    },
+  },
+  "/api/business/role-groups/{roleGroupId}": {
+    get: {
+      summary: "Get role group by id",
+      tags: ["Business"],
+      security: [{ BearerAuth: [] }],
+      parameters: [
+        {
+          name: "roleGroupId",
+          in: "path" as const,
+          required: true,
+          schema: { type: "integer" as const },
+        },
+      ],
+      responses: {
+        "200": {
+          content: {
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/RoleGroup"),
+            },
+          },
+        },
+        "401": { $ref: "#/components/responses/Unauthorized" },
+        "403": { $ref: "#/components/responses/Forbidden" },
+        "404": { $ref: "#/components/responses/NotFound" },
+      },
+    },
+    put: {
+      summary: "Update role group",
+      description: "Requires `business.role_groups.manage`.",
+      tags: ["Business"],
+      security: [{ BearerAuth: [] }],
+      parameters: [
+        {
+          name: "roleGroupId",
+          in: "path" as const,
+          required: true,
+          schema: { type: "integer" as const },
+        },
+      ],
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": { schema: { $ref: "#/components/schemas/UpdateRoleGroupRequest" } },
+        },
+      },
+      responses: {
+        "200": {
+          content: {
+            "application/json": {
+              schema: successEnvelope("#/components/schemas/RoleGroup"),
+            },
+          },
+        },
+        "400": { $ref: "#/components/responses/ValidationError" },
+        "401": { $ref: "#/components/responses/Unauthorized" },
+        "403": { $ref: "#/components/responses/Forbidden" },
+        "404": { $ref: "#/components/responses/NotFound" },
+      },
+    },
+    delete: {
+      summary: "Delete role group",
+      description: "Only if no members use this group.",
+      tags: ["Business"],
+      security: [{ BearerAuth: [] }],
+      parameters: [
+        {
+          name: "roleGroupId",
+          in: "path" as const,
+          required: true,
+          schema: { type: "integer" as const },
+        },
+      ],
+      responses: {
+        "200": { description: "Deleted" },
+        "401": { $ref: "#/components/responses/Unauthorized" },
+        "403": { $ref: "#/components/responses/Forbidden" },
+        "404": { $ref: "#/components/responses/NotFound" },
+        "409": { description: "Group still assigned to users" },
       },
     },
   },

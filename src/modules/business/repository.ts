@@ -9,6 +9,7 @@ import { db } from "../../db/client.js";
 import {
   businesses,
   businessUsers,
+  roleGroups,
   users,
   invoices,
   creditNotes,
@@ -30,6 +31,8 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
       businessId: businessUsers.business_id,
       userId: businessUsers.user_id,
       role: businessUsers.role,
+      roleGroupId: businessUsers.role_group_id,
+      roleGroupName: roleGroups.name,
       email: users.email,
       firstName: users.first_name,
       lastName: users.last_name,
@@ -43,6 +46,7 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
       .select(this.businessUserSelectShape())
       .from(businessUsers)
       .innerJoin(users, eq(businessUsers.user_id, users.id))
+      .leftJoin(roleGroups, eq(businessUsers.role_group_id, roleGroups.id))
       .where(eq(businessUsers.business_id, businessId));
 
     return result;
@@ -53,7 +57,21 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
       .select(this.businessUserSelectShape())
       .from(businessUsers)
       .innerJoin(users, eq(businessUsers.user_id, users.id))
+      .leftJoin(roleGroups, eq(businessUsers.role_group_id, roleGroups.id))
       .where(and(eq(businessUsers.business_id, businessId), eq(businessUsers.id, membershipId)))
+      .limit(1);
+
+    return result[0] ?? null;
+  }
+
+  /** Current user's row in this business (e.g. `/auth/me` role group display). */
+  async getBusinessUserMembershipByUserId(businessId: number, userId: number) {
+    const result = await db
+      .select(this.businessUserSelectShape())
+      .from(businessUsers)
+      .innerJoin(users, eq(businessUsers.user_id, users.id))
+      .leftJoin(roleGroups, eq(businessUsers.role_group_id, roleGroups.id))
+      .where(and(eq(businessUsers.business_id, businessId), eq(businessUsers.user_id, userId)))
       .limit(1);
 
     return result[0] ?? null;
@@ -67,6 +85,17 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
     await db
       .update(businessUsers)
       .set({ is_active: isActive, updated_at: new Date() })
+      .where(and(eq(businessUsers.business_id, businessId), eq(businessUsers.id, membershipId)));
+  }
+
+  async setBusinessUserRoleGroup(
+    businessId: number,
+    membershipId: number,
+    roleGroupId: number | null
+  ) {
+    await db
+      .update(businessUsers)
+      .set({ role_group_id: roleGroupId, updated_at: new Date() })
       .where(and(eq(businessUsers.business_id, businessId), eq(businessUsers.id, membershipId)));
   }
 

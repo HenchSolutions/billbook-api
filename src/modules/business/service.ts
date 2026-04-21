@@ -20,6 +20,7 @@ import {
   type UpdateBusinessSettingsInput,
 } from "../../utils/validation/index.js";
 import { authRepository } from "../auth/repository.js";
+import { roleGroupRepository } from "../role-groups/repository.js";
 import { businessRepository } from "./repository.js";
 import { findBusinessSettings, upsertBusinessSettingsPatch } from "./settings.repository.js";
 import { businessTypeRepository, industryTypeRepository } from "./type.repository.js";
@@ -104,6 +105,12 @@ export class BusinessService {
     const password = input.password;
     const firstName = input.firstName?.trim() || null;
     const lastName = input.lastName?.trim() || null;
+    const roleGroupId = input.roleGroupId;
+
+    const rg = await roleGroupRepository.findByIdForBusiness(roleGroupId, businessId);
+    if (!rg?.is_active) {
+      throw new ApiError(400, "Invalid or inactive role group", { code: ErrorCode.BAD_REQUEST });
+    }
 
     const { membershipId, inviteMailPlan } = await db.transaction(async (tx) => {
       const [existingUser] = await tx.select().from(users).where(eq(users.email, email)).limit(1);
@@ -133,6 +140,7 @@ export class BusinessService {
             business_id: businessId,
             user_id: newUser.id,
             role: "STAFF",
+            role_group_id: roleGroupId,
             is_active: true,
           })
           .returning();
@@ -185,7 +193,11 @@ export class BusinessService {
 
         await tx
           .update(businessUsers)
-          .set({ is_active: true, updated_at: new Date() })
+          .set({
+            is_active: true,
+            role_group_id: roleGroupId,
+            updated_at: new Date(),
+          })
           .where(eq(businessUsers.id, existingBu.id));
 
         return {
@@ -200,6 +212,7 @@ export class BusinessService {
           business_id: businessId,
           user_id: existingUser.id,
           role: "STAFF",
+          role_group_id: roleGroupId,
           is_active: true,
         })
         .returning();
@@ -266,7 +279,7 @@ export class BusinessService {
   async updateStaffMembership(
     businessId: number,
     membershipId: number,
-    input: { isActive: boolean }
+    input: { isActive?: boolean; roleGroupId?: number }
   ): Promise<BusinessUserQueryResult> {
     const row = await businessRepository.getBusinessUserMembershipById(businessId, membershipId);
     if (!row) {
@@ -278,14 +291,28 @@ export class BusinessService {
       });
     }
 
-    await businessRepository.setBusinessUserMembershipActive(
-      businessId,
-      membershipId,
-      input.isActive
-    );
+    if (input.roleGroupId != null) {
+      const group = await roleGroupRepository.findByIdForBusiness(input.roleGroupId, businessId);
+      if (!group?.is_active) {
+        throw new ApiError(400, "Invalid or inactive role group", { code: ErrorCode.BAD_REQUEST });
+      }
+      await businessRepository.setBusinessUserRoleGroup(
+        businessId,
+        membershipId,
+        input.roleGroupId
+      );
+    }
 
-    if (!input.isActive) {
-      await authRepository.clearRefreshTokenHash(row.userId);
+    if (input.isActive !== undefined) {
+      await businessRepository.setBusinessUserMembershipActive(
+        businessId,
+        membershipId,
+        input.isActive
+      );
+
+      if (!input.isActive) {
+        await authRepository.clearRefreshTokenHash(row.userId);
+      }
     }
 
     const updated = await businessRepository.getBusinessUserMembershipById(
