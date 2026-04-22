@@ -1,4 +1,5 @@
 import { InferSelectModel } from "drizzle-orm";
+import type { StockEntrySource } from "../constants/enums.js";
 import { categories, items, stockEntries, stockLedger } from "../db/schema/index.js";
 
 type ItemRow = InferSelectModel<typeof items>;
@@ -53,7 +54,7 @@ export interface StockEntryResponseDto {
   businessId: number;
   itemId: number;
   /** ADD_STOCK = created via add-stock API; PURCHASE_INVOICE = batch from a finalized purchase bill. */
-  entrySource: "ADD_STOCK" | "PURCHASE_INVOICE";
+  entrySource: StockEntrySource;
   purchaseDate: string;
   quantity: string;
   sellingPrice: string | null;

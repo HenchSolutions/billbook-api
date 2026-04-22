@@ -1,4 +1,5 @@
 import { eq, and, sql, desc, inArray } from "drizzle-orm";
+import type { StockEntrySource } from "../../constants/enums.js";
 import { db } from "../../db/client.js";
 import { categories, items, parties, stockEntries, stockLedger } from "../../db/schema/index.js";
 import { BaseRepository, type DrizzleTx } from "../../utils/base-repository.js";
@@ -21,7 +22,7 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
       createdBy?: number | null;
       createdIp?: string | null;
       /** Default ADD_STOCK (manual); PURCHASE_INVOICE when created from finalizing a purchase bill. */
-      entrySource?: "ADD_STOCK" | "PURCHASE_INVOICE";
+      entrySource?: StockEntrySource;
     },
     tx?: DrizzleTx,
     options?: { skipLedger?: boolean }

@@ -23,10 +23,6 @@ export function getClientIp(req: Request): string {
   return ip.slice(0, 45);
 }
 
-export function getRequestContext(): RequestContext | undefined {
-  return asyncLocalStorage.getStore();
-}
-
 export function getClientIpFromContext(): string | null {
   const ctx = asyncLocalStorage.getStore();
   return ctx?.ip ?? null;

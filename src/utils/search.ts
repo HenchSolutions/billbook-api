@@ -2,7 +2,7 @@
  * Escape LIKE/ILIKE special characters (%, _, \) so user input is treated literally.
  * Use before building SQL LIKE patterns to avoid injection and accidental wildcard matches.
  */
-export function escapeLike(str: string): string {
+function escapeLike(str: string): string {
   return str.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_");
 }
 
