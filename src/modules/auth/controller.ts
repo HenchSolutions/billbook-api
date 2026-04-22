@@ -21,6 +21,7 @@ import {
   VerifyPasswordResetOtpSchema,
   ResetPasswordSchema,
 } from "../../utils/validation/index.js";
+import { businessRepository } from "../business/repository.js";
 import { authService } from "./service.js";
 
 export class AuthController {
@@ -237,14 +238,17 @@ export class AuthController {
 
   async getCurrentUser(req: Request, res: Response) {
     const payload = getUser(req);
-    const [userRow, business] = await Promise.all([
+    const [userRow, business, membership] = await Promise.all([
       authService.getUserById(payload.userId),
       authService.getBusinessById(payload.businessId),
+      businessRepository.getBusinessUserMembershipByUserId(payload.businessId, payload.userId),
     ]);
 
     if (!userRow || !business) {
       throw new ApiError(404, "User or business not found");
     }
+
+    const permissions = req.permissionKeys ? Array.from(req.permissionKeys).sort() : [];
 
     const response: CurrentUserResponseDto = {
       user: {
@@ -253,6 +257,9 @@ export class AuthController {
         firstName: userRow.first_name ?? null,
         lastName: userRow.last_name ?? null,
         role: payload.role,
+        roleGroupId: membership?.roleGroupId ?? null,
+        roleGroupName: membership?.roleGroupName ?? null,
+        permissions,
       },
       business: {
         id: business.id,

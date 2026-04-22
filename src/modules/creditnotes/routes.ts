@@ -1,5 +1,9 @@
 import { Router } from "express";
-import { authenticateUser, authorizeRole, enforceBusinessScope } from "../../middleware/auth.js";
+import {
+  authenticateUser,
+  enforceBusinessScope,
+  requirePermission,
+} from "../../middleware/auth.js";
 import { asyncHandler } from "../../middleware/error.js";
 import { creditNoteController } from "./controller.js";
 
@@ -9,27 +13,31 @@ router.use(authenticateUser, enforceBusinessScope);
 
 router.post(
   "/",
+  requirePermission("credit_note.create"),
   asyncHandler((req, res) => creditNoteController.createCreditNote(req, res))
 );
 
 router.get(
   "/",
+  requirePermission("credit_note.view"),
   asyncHandler((req, res) => creditNoteController.listCreditNotes(req, res))
 );
 
 router.put(
   "/:creditNoteId/allocations",
+  requirePermission("credit_note.update"),
   asyncHandler((req, res) => creditNoteController.setAllocations(req, res))
 );
 
 router.get(
   "/:creditNoteId",
+  requirePermission("credit_note.view"),
   asyncHandler((req, res) => creditNoteController.getCreditNote(req, res))
 );
 
 router.delete(
   "/:creditNoteId",
-  authorizeRole("OWNER"),
+  requirePermission("credit_note.delete"),
   asyncHandler((req, res) => creditNoteController.deleteCreditNote(req, res))
 );
 

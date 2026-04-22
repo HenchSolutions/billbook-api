@@ -186,14 +186,14 @@ export function getProfileCompletion(
   );
 
   const canCreateInvoice =
-    percentage >= MIN_PROFILE_COMPLETION_FOR_INVOICE &&
+    meetsInvoiceCompletionThreshold(percentage) &&
     (!ADDRESS_REQUIRED_FOR_INVOICE || addressComplete) &&
     bankDetailsComplete;
 
   return { percentage, breakdown, canCreateInvoice };
 }
 
-export function canCreateInvoice(percentage: number): boolean {
+function meetsInvoiceCompletionThreshold(percentage: number): boolean {
   return percentage >= MIN_PROFILE_COMPLETION_FOR_INVOICE;
 }
 
