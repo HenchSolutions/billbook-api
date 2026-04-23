@@ -5,7 +5,7 @@ export const swaggerPathsAlerts = {
     get: {
       summary: "List alerts for the business",
       description:
-        "Returns alerts (e.g. LOW_STOCK when quantity drops below minimum stock / minStockThreshold). Optional ?unreadOnly=true to filter unread only.",
+        "Requires `alerts.view`. Returns alerts (e.g. LOW_STOCK when quantity drops below minimum stock / minStockThreshold). Optional ?unreadOnly=true to filter unread only.",
       tags: ["Alerts"],
       security: [{ BearerAuth: [] }],
       parameters: [
@@ -32,6 +32,7 @@ export const swaggerPathsAlerts = {
   "/api/alerts/{alertId}/read": {
     patch: {
       summary: "Mark alert as read",
+      description: "Requires `alerts.manage`.",
       tags: ["Alerts"],
       security: [{ BearerAuth: [] }],
       parameters: [
