@@ -1,17 +1,17 @@
 import { and, eq } from "drizzle-orm";
+import { expandRoleGroupStoredKeysToCapabilities } from "../constants/permissions.js";
 import { db } from "../db/client.js";
 import { roleGroupPermissions, roleGroups } from "../db/schema/index.js";
 
 export type StaffPermissionLoadError = "not_found" | "inactive";
 
-/**
- * Loads STAFF permission keys in one round-trip (role group must belong to `businessId`).
- * Empty permission set is valid (no access until keys are granted).
- */
 export async function loadStaffPermissionKeysForBusiness(
   businessId: number,
   roleGroupId: number
-): Promise<{ ok: true; keys: Set<string> } | { ok: false; error: StaffPermissionLoadError }> {
+): Promise<
+  | { ok: true; keys: Set<string>; storedKeys: string[] }
+  | { ok: false; error: StaffPermissionLoadError }
+> {
   const rows = await db
     .select({
       isActive: roleGroups.is_active,
@@ -29,6 +29,7 @@ export async function loadStaffPermissionKeysForBusiness(
     return { ok: false, error: "inactive" };
   }
 
-  const keys = rows.map((r) => r.key).filter((k): k is string => k != null && k !== "");
-  return { ok: true, keys: new Set(keys) };
+  const storedKeys = rows.map((r) => r.key).filter((k): k is string => k != null && k !== "");
+  const keys = expandRoleGroupStoredKeysToCapabilities(storedKeys);
+  return { ok: true, keys, storedKeys };
 }

@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { NextFunction, Request, Response } from "express";
 import { ApiError, ErrorCode } from "../constants/index.js";
-import { FULL_PERMISSION_KEY_SET } from "../constants/permissions.js";
+import { ALL_PAGE_PERMISSION_KEYS, FULL_PERMISSION_KEY_SET } from "../constants/permissions.js";
 import type { PermissionKey } from "../constants/permissions.js";
 import { db } from "../db/client.js";
 import { businessUsers } from "../db/schema/index.js";
@@ -81,7 +81,6 @@ function checkPermissions(
   return true;
 }
 
-/** Requires every listed permission on the active membership (OWNER and ADMIN get all keys). */
 export const requirePermission = (...keys: PermissionKey[]) => {
   const middleware = (req: Request, _res: Response, next: NextFunction) => {
     const result = checkPermissions(req, "all", keys);
@@ -94,7 +93,6 @@ export const requirePermission = (...keys: PermissionKey[]) => {
   });
 };
 
-/** User must have at least one of the listed permissions. */
 export const requireAnyPermission = (...keys: PermissionKey[]) => {
   const middleware = (req: Request, _res: Response, next: NextFunction) => {
     const result = checkPermissions(req, "any", keys);
@@ -147,6 +145,7 @@ export const enforceBusinessScope = async (req: Request, _res: Response, next: N
 
     if (row.role === "OWNER" || row.role === "ADMIN") {
       req.permissionKeys = new Set(FULL_PERMISSION_KEY_SET);
+      req.roleGroupStoredKeys = [...ALL_PAGE_PERMISSION_KEYS];
     } else if (row.role === "STAFF") {
       if (row.roleGroupId == null) {
         return next(
@@ -166,8 +165,10 @@ export const enforceBusinessScope = async (req: Request, _res: Response, next: N
         return next(new ApiError(403, message, { code: ErrorCode.FORBIDDEN }));
       }
       req.permissionKeys = loaded.keys;
+      req.roleGroupStoredKeys = loaded.storedKeys;
     } else {
       req.permissionKeys = new Set();
+      req.roleGroupStoredKeys = [];
     }
 
     next();

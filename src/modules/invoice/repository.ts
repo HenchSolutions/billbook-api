@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gte, ilike, lte, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, ilike, inArray, lte, or, sql } from "drizzle-orm";
 import { INVOICE_STATUS_CANCELLED, INVOICE_STATUS_FINAL } from "../../constants/index.js";
 import { db } from "../../db/client.js";
 import { invoices, parties } from "../../db/schema/index.js";
@@ -45,6 +45,7 @@ export class InvoiceRepository extends BaseRepository<typeof invoices> {
     filters?: {
       status?: string;
       invoiceType?: string;
+      invoiceTypesIn?: readonly string[];
       partyId?: number;
       startDate?: Date;
       endDate?: Date;
@@ -63,6 +64,8 @@ export class InvoiceRepository extends BaseRepository<typeof invoices> {
     }
     if (filters?.invoiceType) {
       conditions.push(eq(invoices.invoice_type, filters.invoiceType));
+    } else if (filters?.invoiceTypesIn && filters.invoiceTypesIn.length > 0) {
+      conditions.push(inArray(invoices.invoice_type, [...filters.invoiceTypesIn]));
     }
     if (filters?.partyId != null) {
       conditions.push(eq(invoices.party_id, filters.partyId));

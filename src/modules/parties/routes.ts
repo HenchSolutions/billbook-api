@@ -2,6 +2,7 @@ import { Router } from "express";
 import {
   authenticateUser,
   enforceBusinessScope,
+  requireAnyPermission,
   requirePermission,
 } from "../../middleware/auth.js";
 import { asyncHandler } from "../../middleware/error.js";
@@ -62,13 +63,21 @@ router.put(
 
 router.get(
   "/:partyId/ledger",
-  requirePermission("party.ledger.view"),
+  requireAnyPermission(
+    "party.ledger.customer.view",
+    "party.ledger.vendor.view",
+    "party.ledger.view"
+  ),
   asyncHandler((req, res) => partyController.getPartyLedger(req, res))
 );
 
 router.get(
   "/:partyId/balance",
-  requirePermission("party.ledger.view"),
+  requireAnyPermission(
+    "party.ledger.customer.view",
+    "party.ledger.vendor.view",
+    "party.ledger.view"
+  ),
   asyncHandler((req, res) => partyController.getPartyBalance(req, res))
 );
 

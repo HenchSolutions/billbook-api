@@ -1,5 +1,9 @@
 import { Request, Response } from "express";
-import { PERMISSION_CATALOG } from "../../constants/permissions.js";
+import {
+  PAGE_IMPLIES_LEGACY_CAPABILITIES,
+  PAGE_IMPLIES_PAGE_KEYS,
+  PERMISSION_CATALOG,
+} from "../../constants/permissions.js";
 import { getBusinessId } from "../../utils/request.helpers.js";
 import { ResponseHelper } from "../../utils/response.helper.js";
 import { parsePathId } from "../../utils/route-params.js";
@@ -11,7 +15,12 @@ export class RoleGroupController {
     const flat = roleGroupService.getPermissionCatalog();
     return ResponseHelper.success(
       res,
-      { ...flat, catalog: PERMISSION_CATALOG },
+      {
+        ...flat,
+        catalog: PERMISSION_CATALOG,
+        pageImplies: PAGE_IMPLIES_PAGE_KEYS,
+        pageImpliesLegacyCapabilities: PAGE_IMPLIES_LEGACY_CAPABILITIES,
+      },
       "Permission catalog retrieved successfully"
     );
   }

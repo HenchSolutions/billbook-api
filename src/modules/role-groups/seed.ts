@@ -1,8 +1,8 @@
-import { DEFAULT_STAFF_ROLE_PERMISSIONS } from "../../constants/permissions.js";
+import { DEFAULT_STAFF_PAGE_KEYS } from "../../constants/permissions.js";
 import { roleGroupPermissions, roleGroups } from "../../db/schema/index.js";
 import type { BusinessSettingsTx } from "../../types/business-settings.types.js";
 
-/** Seeds the default team role group for new businesses (matches legacy STAFF access). */
+/** Seeds the default team role group for new businesses. */
 export async function seedDefaultRoleGroupForBusiness(
   tx: BusinessSettingsTx,
   businessId: number
@@ -12,7 +12,7 @@ export async function seedDefaultRoleGroupForBusiness(
     .values({
       business_id: businessId,
       name: "Default (team)",
-      description: "Full operational access (same as legacy staff).",
+      description: "Default operational page access for team members.",
       is_active: true,
     })
     .returning();
@@ -22,7 +22,7 @@ export async function seedDefaultRoleGroupForBusiness(
   }
 
   await tx.insert(roleGroupPermissions).values(
-    DEFAULT_STAFF_ROLE_PERMISSIONS.map((permission_key) => ({
+    DEFAULT_STAFF_PAGE_KEYS.map((permission_key) => ({
       role_group_id: rg.id,
       permission_key,
     }))

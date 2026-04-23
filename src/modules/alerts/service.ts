@@ -5,14 +5,6 @@ import { businessRepository } from "../business/repository.js";
 import { itemRepository } from "../inventory/repository.js";
 import { alertRepository, ALERT_TYPE_LOW_STOCK } from "./repository.js";
 
-/**
- * Check if item's current stock is below its min_stock_threshold and create an alert if so.
- * Only creates one unread LOW_STOCK alert per item (no duplicate spam).
- * Sends an email to the business owner when a new low stock alert is created.
- *
- * Callers that pass the same `itemId` multiple times in parallel (e.g. duplicate invoice lines)
- * must dedupe first — otherwise two checks can both pass `hasUnreadLowStockForItem` before either inserts.
- */
 export async function checkLowStockAlert(businessId: number, itemId: number): Promise<void> {
   const item = await itemRepository.getItemByIdAndBusiness(itemId, businessId);
   if (!item || item.type !== "STOCK") return;

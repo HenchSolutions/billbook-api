@@ -9,7 +9,12 @@ export interface CurrentUserResponseDto {
     /** Custom role group in this business; null for OWNER/ADMIN or if unassigned. */
     roleGroupId: number | null;
     roleGroupName: string | null;
-    /** Effective permission keys for this business (OWNER/ADMIN = full catalog). */
+    /**
+     * Canonical page access keys (`page.*`), same order as the role catalog.
+     * OWNER/ADMIN: full list; STAFF: from role group plus `PAGE_IMPLIES_PAGE_KEYS` (e.g. role groups manage → view).
+     */
+    pages: string[];
+    /** Same as `pages` (canonical keys everywhere for staff and owner). */
     permissions: string[];
   };
   business: {

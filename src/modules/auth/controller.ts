@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import { ApiError } from "../../constants/index.js";
+import { pagesForCurrentUser } from "../../constants/permissions.js";
 import {
   CurrentUserResponseDto,
   RequestOtpResponseDto,
@@ -248,7 +249,9 @@ export class AuthController {
       throw new ApiError(404, "User or business not found");
     }
 
-    const permissions = req.permissionKeys ? Array.from(req.permissionKeys).sort() : [];
+    const role = getUser(req).role;
+    const pages = pagesForCurrentUser(role, req.roleGroupStoredKeys);
+    const permissions = pages;
 
     const response: CurrentUserResponseDto = {
       user: {
@@ -259,6 +262,7 @@ export class AuthController {
         role: payload.role,
         roleGroupId: membership?.roleGroupId ?? null,
         roleGroupName: membership?.roleGroupName ?? null,
+        pages,
         permissions,
       },
       business: {

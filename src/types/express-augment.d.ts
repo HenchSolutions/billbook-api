@@ -10,6 +10,8 @@ declare global {
       businessId?: number;
       userId?: number;
       permissionKeys?: ReadonlySet<string>;
+      /** Canonical `page.*` keys from the role group row. */
+      roleGroupStoredKeys?: readonly string[];
     }
     interface Locals {
       requestId: string;

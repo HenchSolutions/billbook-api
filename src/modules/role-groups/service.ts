@@ -1,9 +1,15 @@
 import { ApiError, ErrorCode } from "../../constants/index.js";
-import { ALL_PERMISSION_KEYS, PERMISSION_CATALOG } from "../../constants/permissions.js";
+import {
+  ALL_PAGE_PERMISSION_KEYS,
+  PERMISSION_CATALOG,
+  assertEveryCapabilityIsCoveredBySomePage,
+} from "../../constants/permissions.js";
 import { roleGroupRepository } from "./repository.js";
 
 export class RoleGroupService {
   getPermissionCatalog() {
+    assertEveryCapabilityIsCoveredBySomePage();
+
     const listedKeys = new Set<string>();
     const walk = (nodes: typeof PERMISSION_CATALOG) => {
       for (const node of nodes) {
@@ -17,15 +23,15 @@ export class RoleGroupService {
     walk(PERMISSION_CATALOG);
 
     if (
-      listedKeys.size !== ALL_PERMISSION_KEYS.length ||
-      ALL_PERMISSION_KEYS.some((key) => !listedKeys.has(key))
+      listedKeys.size !== ALL_PAGE_PERMISSION_KEYS.length ||
+      ALL_PAGE_PERMISSION_KEYS.some((key) => !listedKeys.has(key))
     ) {
-      throw new ApiError(500, "Permission catalog is out of sync with permission keys", {
+      throw new ApiError(500, "Page permission catalog is out of sync with page keys", {
         code: ErrorCode.BAD_REQUEST,
       });
     }
 
-    return { keys: ALL_PERMISSION_KEYS };
+    return { keys: ALL_PAGE_PERMISSION_KEYS };
   }
 
   async listGroups(businessId: number) {
