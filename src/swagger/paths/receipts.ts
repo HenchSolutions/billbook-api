@@ -5,7 +5,7 @@ export const swaggerPathsReceipts = {
     post: {
       summary: "Create receipt (optional invoice allocations)",
       description:
-        "Money-in for a party. Optional `allocations` tag amounts to FINAL invoices of that party. Optional `openingBalanceSettlementAmount` tags part of the receipt against customer **debit** opening (sum of invoice allocations + opening tag ≤ total). Ledger credits receipt total once — opening tags are reporting/caps only.",
+        "Requires `receipt.create`. Money-in for a party. Optional `allocations` tag amounts to FINAL invoices of that party. Optional `openingBalanceSettlementAmount` tags part of the receipt against customer **debit** opening (sum of invoice allocations + opening tag ≤ total). Ledger credits receipt total once — opening tags are reporting/caps only.",
       tags: ["Receipts"],
       security: [{ BearerAuth: [] }],
       requestBody: {
@@ -132,7 +132,7 @@ export const swaggerPathsReceipts = {
     get: {
       summary: "Get receipt PDF (signed URL)",
       description:
-        "Generates/uploads PDF when needed. Returns signed `downloadUrl` when storage is configured.",
+        "Requires `receipt.pdf`. Generates/uploads PDF when needed. Returns signed `downloadUrl` when storage is configured.",
       tags: ["Receipts"],
       security: [{ BearerAuth: [] }],
       parameters: [

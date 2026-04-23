@@ -78,6 +78,13 @@
       "when": 1776800000000,
       "tag": "0010_role_groups_rbac",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1776933000000,
+      "tag": "0011_rbac_permission_backfill",
+      "breakpoints": true
     }
   ]
 }

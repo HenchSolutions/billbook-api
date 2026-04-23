@@ -1,9 +1,30 @@
 import { ApiError, ErrorCode } from "../../constants/index.js";
-import { ALL_PERMISSION_KEYS } from "../../constants/permissions.js";
+import { ALL_PERMISSION_KEYS, PERMISSION_CATALOG } from "../../constants/permissions.js";
 import { roleGroupRepository } from "./repository.js";
 
 export class RoleGroupService {
   getPermissionCatalog() {
+    const listedKeys = new Set<string>();
+    const walk = (nodes: typeof PERMISSION_CATALOG) => {
+      for (const node of nodes) {
+        if (node.type === "permission") {
+          listedKeys.add(node.key);
+          continue;
+        }
+        walk(node.children);
+      }
+    };
+    walk(PERMISSION_CATALOG);
+
+    if (
+      listedKeys.size !== ALL_PERMISSION_KEYS.length ||
+      ALL_PERMISSION_KEYS.some((key) => !listedKeys.has(key))
+    ) {
+      throw new ApiError(500, "Permission catalog is out of sync with permission keys", {
+        code: ErrorCode.BAD_REQUEST,
+      });
+    }
+
     return { keys: ALL_PERMISSION_KEYS };
   }
 
