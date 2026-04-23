@@ -538,6 +538,7 @@ export class InvoiceService {
     const result = await invoiceRepository.getInvoicesByBusiness(businessId, {
       status: filters.status,
       invoiceType: filters.invoiceType,
+      invoiceTypesIn: filters.invoiceTypesIn,
       partyId: filters.partyId,
       search: filters.search,
       startDate: filters.startDate ? new Date(filters.startDate) : undefined,

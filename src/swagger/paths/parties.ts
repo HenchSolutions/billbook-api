@@ -259,7 +259,8 @@ export const swaggerPathsParties = {
   "/api/parties/{partyId}/ledger": {
     get: {
       summary: "Get party ledger (append-only)",
-      description: "Requires `party.ledger.view`.",
+      description:
+        "Requires any of `party.ledger.customer.view`, `party.ledger.vendor.view`, or legacy `party.ledger.view`.",
       tags: ["Parties"],
       security: [{ BearerAuth: [] }],
       parameters: [

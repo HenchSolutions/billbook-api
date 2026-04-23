@@ -67,6 +67,8 @@ export interface IPersistedInvoiceLineDraft {
 export interface IInvoiceListFilters {
   status?: string;
   invoiceType?: string;
+  /** When set (e.g. STAFF with subset of invoice lanes), restrict list to these `invoice_type` values. */
+  invoiceTypesIn?: readonly string[];
   partyId?: number;
   search?: string;
   startDate?: string;

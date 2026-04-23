@@ -11,7 +11,7 @@ const swaggerDefinition = {
       "**BillBook** is a multi-tenant billing and invoicing backend for Indian businesses.",
       "",
       "**Highlights:**",
-      "- **Auth:** OTP-based signup/login; JWT + refresh tokens; RBAC with **role groups** and granular **permission keys** (see `/api/business/permissions/catalog` and `GET /api/auth/me` → `user.permissions`).",
+      "- **Auth:** OTP-based signup/login; JWT + refresh tokens; RBAC with **role groups** and **page keys** (`page.*`) in `/api/business/permissions/catalog`; `GET /api/auth/me` returns `user.pages` for navigation and `user.permissions` as expanded capabilities for route checks.",
       "- **Invoicing:** Draft → Final lifecycle; idempotent finalization (requires `Idempotency-Key`); party ledger; **receipts** (money-in + invoice tagging); **outbound payments** (refunds, party payouts, expenses); credit notes.",
       "- **Items & stock:** Items (STOCK/SERVICE), units, categories; append-only stock ledger; stock adjustments gated by `item.adjust_stock` permission.",
       "- **Tax & reports:** GST summary, itemized tax report, export; **reports:** receipt/invoice/payout registers, unified transaction register (`business_transactions`), debt register, dashboard (max 12-month range where applicable).",

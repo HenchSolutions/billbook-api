@@ -69,6 +69,10 @@ export class InventoryService {
       actorRole
     );
 
+    if (item.type === "STOCK" && item.min_stock_threshold != null) {
+      await checkLowStockAlert(businessId, item.id);
+    }
+
     return item;
   }
 
@@ -166,10 +170,13 @@ export class InventoryService {
 
     await auditService.logAction(businessId, userId, "UPDATE", "ITEM", itemId, updates, actorRole);
 
+    if (updated.type === "STOCK" && updated.min_stock_threshold != null) {
+      await checkLowStockAlert(businessId, itemId);
+    }
+
     return updated;
   }
 
-  /** Deactivate item (same as PUT with isActive: false). Inactive items stay in item list only. */
   async deleteItem(itemId: number, businessId: number, userId: number, actorRole?: string) {
     const item = await itemRepository.getItemByIdAndBusiness(itemId, businessId, {
       includeInactive: true,
@@ -503,7 +510,6 @@ export class InventoryService {
     });
   }
 
-  /** Stock-wise list: each row is a stock entry (batch) with item name, unit, category. Supports filters and pagination. */
   async listStockEntriesWithItemDetails(
     businessId: number,
     opts: { itemId?: number; categoryId?: number; search?: string; limit?: number; offset?: number }

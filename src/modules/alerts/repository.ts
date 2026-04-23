@@ -4,10 +4,6 @@ import { alerts } from "../../db/schema/index.js";
 
 const ALERT_TYPE_LOW_STOCK = "LOW_STOCK";
 
-/**
- * Collapses duplicate unread LOW_STOCK rows for the same (business, item) in list order
- * (newest first — keeps the first row per item). Hides legacy dupes in DB; new dupes are avoided by deduping itemIds before checkLowStockAlert (e.g. sale invoice finalize).
- */
 export function dedupeUnreadLowStockAlerts<
   T extends {
     id: number;

@@ -1,6 +1,11 @@
 import { Request, Response } from "express";
+import type { InvoiceType } from "../../constants/enums.js";
 import { ApiError, ErrorCode, INVOICE_TYPE_PURCHASE_INVOICE } from "../../constants/index.js";
 import { toInvoiceResponseDto, toInvoiceDetailResponseDto } from "../../dtos/index.js";
+import {
+  assertStaffInvoiceDocumentAccess,
+  staffAllowedInvoiceTypesOrNull,
+} from "../../utils/invoice-page-access.js";
 import { toMoneyString } from "../../utils/money.js";
 import { getBusinessId, getUserId, getUser } from "../../utils/request.helpers.js";
 import { ResponseHelper } from "../../utils/response.helper.js";
@@ -23,6 +28,7 @@ import { invoiceService } from "./service.js";
 export class InvoiceController {
   async createInvoice(req: Request, res: Response) {
     const validated = CreateInvoiceSchema.parse(req.body);
+    assertStaffInvoiceDocumentAccess(req, validated.invoiceType as InvoiceType);
 
     const invoice = await invoiceService.createInvoice(
       getBusinessId(req),
@@ -54,6 +60,10 @@ export class InvoiceController {
 
   async getNextInvoiceNumber(req: Request, res: Response) {
     const validated = NextInvoiceNumberQuerySchema.parse(req.query);
+    assertStaffInvoiceDocumentAccess(
+      req,
+      validated.invoiceType != null ? (validated.invoiceType as InvoiceType) : undefined
+    );
     const result = await invoiceService.previewNextInvoiceNumber(getBusinessId(req), {
       financialYear: validated.financialYear,
       invoiceDate: validated.invoiceDate,
@@ -75,6 +85,7 @@ export class InvoiceController {
     const id = parsePathId(invoiceId, "invoiceId");
     const businessId = getBusinessId(req);
     const invoice = await invoiceService.getInvoice(id, businessId);
+    assertStaffInvoiceDocumentAccess(req, invoice.invoice_type as InvoiceType);
     const receiptRows = await receiptService.listAllocationsForInvoice(id, businessId);
     const creditNoteAllocRows = await creditNoteService.listAllocationsForInvoice(id, businessId);
     const returnEligibility = await invoiceService.computeReturnEligibilityBySourceLine(invoice);
@@ -87,10 +98,21 @@ export class InvoiceController {
 
   async listInvoices(req: Request, res: Response) {
     const validated = ListInvoicesQuerySchema.parse(req.query);
+    assertStaffInvoiceDocumentAccess(
+      req,
+      validated.invoiceType != null ? (validated.invoiceType as InvoiceType) : undefined
+    );
+
+    const laneFilter = staffAllowedInvoiceTypesOrNull(req);
+    const invoiceTypesIn =
+      validated.invoiceType == null && laneFilter !== "all" && laneFilter != null
+        ? [...laneFilter]
+        : undefined;
 
     const result = await invoiceService.listInvoices(getBusinessId(req), {
       status: validated.status,
       invoiceType: validated.invoiceType,
+      invoiceTypesIn,
       partyId: validated.partyId,
       search: validated.search,
       startDate: validated.startDate,
@@ -114,9 +136,14 @@ export class InvoiceController {
   async updateInvoice(req: Request, res: Response) {
     const { invoiceId } = req.params;
     const validated = UpdateInvoiceSchema.parse(req.body);
+    const id = parsePathId(invoiceId, "invoiceId");
+    const businessId = getBusinessId(req);
+    const existing = await invoiceService.getInvoice(id, businessId);
+    const effectiveType = (validated.invoiceType ?? existing.invoice_type) as InvoiceType;
+    assertStaffInvoiceDocumentAccess(req, effectiveType);
     const updated = await invoiceService.updateInvoice(
-      parsePathId(invoiceId, "invoiceId"),
-      getBusinessId(req),
+      id,
+      businessId,
       validated,
       getUserId(req),
       getUser(req).role
@@ -130,9 +157,13 @@ export class InvoiceController {
 
   async finalizeInvoice(req: Request, res: Response) {
     const { invoiceId } = req.params;
+    const id = parsePathId(invoiceId, "invoiceId");
+    const businessId = getBusinessId(req);
+    const inv = await invoiceService.getInvoice(id, businessId);
+    assertStaffInvoiceDocumentAccess(req, inv.invoice_type as InvoiceType);
     const finalized = await invoiceService.finalizeInvoice(
-      parsePathId(invoiceId, "invoiceId"),
-      getBusinessId(req),
+      id,
+      businessId,
       getUserId(req),
       getUser(req).role
     );
@@ -150,6 +181,7 @@ export class InvoiceController {
     const id = parsePathId(invoiceId, "invoiceId");
     const businessId = getBusinessId(req);
     const inv = await invoiceService.getInvoice(id, businessId);
+    assertStaffInvoiceDocumentAccess(req, inv.invoice_type as InvoiceType);
     const result = await receiptService.recordPaymentForInvoice(
       businessId,
       id,
@@ -183,6 +215,7 @@ export class InvoiceController {
     const id = parsePathId(invoiceId, "invoiceId");
     const businessId = getBusinessId(req);
     const inv = await invoiceService.getInvoice(id, businessId);
+    assertStaffInvoiceDocumentAccess(req, inv.invoice_type as InvoiceType);
     if (inv.invoice_type !== INVOICE_TYPE_PURCHASE_INVOICE) {
       throw new ApiError(400, "Supplier payment only applies to PURCHASE_INVOICE documents", {
         code: ErrorCode.BAD_REQUEST,
@@ -235,10 +268,14 @@ export class InvoiceController {
   async markInvoiceSent(req: Request, res: Response) {
     const { invoiceId } = req.params;
     const validated = MarkInvoicePartyNotificationSchema.parse(req.body ?? {});
+    const id = parsePathId(invoiceId, "invoiceId");
+    const businessId = getBusinessId(req);
+    const inv = await invoiceService.getInvoice(id, businessId);
+    assertStaffInvoiceDocumentAccess(req, inv.invoice_type as InvoiceType);
 
     const result = await invoiceCommunicationsService.sendInvoiceSharedWhatsApp(
-      getBusinessId(req),
-      parsePathId(invoiceId, "invoiceId"),
+      businessId,
+      id,
       validated.metadata ?? null,
       getUserId(req),
       getUser(req).role
@@ -258,10 +295,14 @@ export class InvoiceController {
   async markInvoiceReminder(req: Request, res: Response) {
     const { invoiceId } = req.params;
     const validated = MarkInvoicePartyNotificationSchema.parse(req.body ?? {});
+    const id = parsePathId(invoiceId, "invoiceId");
+    const businessId = getBusinessId(req);
+    const inv = await invoiceService.getInvoice(id, businessId);
+    assertStaffInvoiceDocumentAccess(req, inv.invoice_type as InvoiceType);
 
     const result = await invoiceCommunicationsService.sendPaymentReminderEmail(
-      getBusinessId(req),
-      parsePathId(invoiceId, "invoiceId"),
+      businessId,
+      id,
       validated.metadata ?? null,
       getUserId(req),
       getUser(req).role
@@ -281,11 +322,12 @@ export class InvoiceController {
    */
   async getInvoiceCommunications(req: Request, res: Response) {
     const { invoiceId } = req.params;
+    const id = parsePathId(invoiceId, "invoiceId");
+    const businessId = getBusinessId(req);
+    const inv = await invoiceService.getInvoice(id, businessId);
+    assertStaffInvoiceDocumentAccess(req, inv.invoice_type as InvoiceType);
 
-    const status = await invoiceCommunicationsService.getStatus(
-      getBusinessId(req),
-      parsePathId(invoiceId, "invoiceId")
-    );
+    const status = await invoiceCommunicationsService.getStatus(businessId, id);
 
     return ResponseHelper.success(res, status, "Invoice communications retrieved successfully");
   }
@@ -293,9 +335,13 @@ export class InvoiceController {
   async cancelInvoice(req: Request, res: Response) {
     const { invoiceId } = req.params;
     const body = CancelInvoiceSchema.parse(req.body);
+    const id = parsePathId(invoiceId, "invoiceId");
+    const businessId = getBusinessId(req);
+    const inv = await invoiceService.getInvoice(id, businessId);
+    assertStaffInvoiceDocumentAccess(req, inv.invoice_type as InvoiceType);
     const cancelled = await invoiceService.cancelInvoice(
-      parsePathId(invoiceId, "invoiceId"),
-      getBusinessId(req),
+      id,
+      businessId,
       body.reason,
       getUserId(req),
       getUser(req).role
@@ -315,10 +361,11 @@ export class InvoiceController {
    */
   async getInvoicePDF(req: Request, res: Response) {
     const { invoiceId } = req.params;
-    const result = await invoiceService.getInvoicePdfMetadata(
-      parsePathId(invoiceId, "invoiceId"),
-      getBusinessId(req)
-    );
+    const id = parsePathId(invoiceId, "invoiceId");
+    const businessId = getBusinessId(req);
+    const inv = await invoiceService.getInvoice(id, businessId);
+    assertStaffInvoiceDocumentAccess(req, inv.invoice_type as InvoiceType);
+    const result = await invoiceService.getInvoicePdfMetadata(id, businessId);
 
     if (!result.downloadUrl) {
       return ResponseHelper.success(

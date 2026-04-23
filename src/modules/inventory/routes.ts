@@ -2,6 +2,7 @@ import { Router } from "express";
 import {
   authenticateUser,
   enforceBusinessScope,
+  requireAnyPermission,
   requirePermission,
 } from "../../middleware/auth.js";
 import { asyncHandler } from "../../middleware/error.js";
@@ -25,7 +26,7 @@ router.get(
 
 router.get(
   "/stock",
-  requirePermission("item.stock.view"),
+  requireAnyPermission("item.stock.summary.view", "item.stock.view"),
   asyncHandler((req, res) => inventoryController.getStockList(req, res))
 );
 
@@ -124,13 +125,13 @@ router.post(
 
 router.get(
   "/:itemId/ledger",
-  requirePermission("item.stock.view"),
+  requireAnyPermission("item.stock.ledger.view", "item.stock.view"),
   asyncHandler((req, res) => inventoryController.getStockLedger(req, res))
 );
 
 router.get(
   "/:itemId/stock-entries",
-  requirePermission("item.stock.view"),
+  requireAnyPermission("item.stock.ledger.view", "item.stock.view"),
   asyncHandler((req, res) => inventoryController.listStockEntriesByItem(req, res))
 );
 

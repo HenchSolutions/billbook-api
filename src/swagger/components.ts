@@ -292,11 +292,17 @@ export const swaggerComponents = {
               nullable: true,
               description: "Display name of the role group (e.g. “Sales”, “Accountant”).",
             },
+            pages: {
+              type: "array" as const,
+              items: { type: "string" as const, example: "page.invoices.sales" },
+              description:
+                "Canonical `page.*` keys. OWNER/ADMIN: full list; STAFF: role group plus implied keys (e.g. `page.role_groups_manage` → `page.role_groups`).",
+            },
             permissions: {
               type: "array" as const,
               items: { type: "string" as const },
               description:
-                "Effective permission keys for the current business (OWNER/ADMIN receive the full catalog).",
+                "Canonical `page.*` keys (same array as `pages`); OWNER/ADMIN receive the full catalog.",
             },
           },
         },
@@ -2528,7 +2534,11 @@ export const swaggerComponents = {
         name: { type: "string" as const },
         description: { type: "string" as const, nullable: true },
         isActive: { type: "boolean" as const },
-        permissionKeys: { type: "array" as const, items: { type: "string" as const } },
+        permissionKeys: {
+          type: "array" as const,
+          items: { type: "string" as const },
+          description: "Assigned canonical `page.*` keys from the catalog.",
+        },
         createdAt: { type: "string" as const, format: "date-time" },
         updatedAt: { type: "string" as const, format: "date-time" },
       },
@@ -2540,7 +2550,11 @@ export const swaggerComponents = {
         name: { type: "string" as const },
         description: { type: "string" as const, nullable: true },
         isActive: { type: "boolean" as const },
-        permissionKeys: { type: "array" as const, items: { type: "string" as const } },
+        permissionKeys: {
+          type: "array" as const,
+          items: { type: "string" as const },
+          description: "Page keys from the catalog (`page.*`).",
+        },
       },
     },
     UpdateRoleGroupRequest: {
@@ -2549,7 +2563,11 @@ export const swaggerComponents = {
         name: { type: "string" as const },
         description: { type: "string" as const, nullable: true },
         isActive: { type: "boolean" as const },
-        permissionKeys: { type: "array" as const, items: { type: "string" as const } },
+        permissionKeys: {
+          type: "array" as const,
+          items: { type: "string" as const },
+          description: "Replace stored keys with this list (typically `page.*` keys).",
+        },
       },
     },
     PermissionCatalogResponse: {
@@ -2558,13 +2576,31 @@ export const swaggerComponents = {
         keys: {
           type: "array" as const,
           items: { type: "string" as const },
-          description: "All valid permission keys for this API version.",
+          description: "All valid page keys (`page.*`) for this API version.",
         },
         catalog: {
           type: "array" as const,
           items: { type: "object" as const },
           description:
-            "Nested sidebar-aligned tree for checkbox UI (folders and permission leaves with label + description).",
+            "Nested tree for checkbox UI (folders and page leaves with label + description).",
+        },
+        pageImplies: {
+          type: "object" as const,
+          additionalProperties: {
+            type: "array" as const,
+            items: { type: "string" as const },
+          },
+          description:
+            "Extra page keys implied for navigation (e.g. `page.role_groups_manage` implies `page.role_groups`).",
+        },
+        pageImpliesLegacyCapabilities: {
+          type: "object" as const,
+          additionalProperties: {
+            type: "array" as const,
+            items: { type: "string" as const },
+          },
+          description:
+            "Optional fine-grained capability hints for broad pages (e.g. `page.stock` → summary/ledger caps). Server grants are defined by `PAGE_TO_CAPABILITIES`.",
         },
       },
     },
