@@ -1,4 +1,4 @@
-# BillBook API
+# BillBook
 
 Production-oriented **multi-tenant billing and invoicing** API: Express, TypeScript, PostgreSQL, and Drizzle ORM. Run locally with **Bun**.
 
