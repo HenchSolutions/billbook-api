@@ -259,6 +259,7 @@ export const swaggerPathsParties = {
   "/api/parties/{partyId}/ledger": {
     get: {
       summary: "Get party ledger (append-only)",
+      description: "Requires `party.ledger.view`.",
       tags: ["Parties"],
       security: [{ BearerAuth: [] }],
       parameters: [
@@ -348,7 +349,7 @@ export const swaggerPathsParties = {
     get: {
       summary: "Get party statement (JSON) or generate PDF",
       description:
-        "Query params: startDate/endDate as YYYY-MM-DD (optional). format=json|pdf. When format=pdf, response contains downloadUrl metadata.",
+        "Requires `party.statement.view`. Query params: startDate/endDate as YYYY-MM-DD (optional). format=json|pdf. When format=pdf, response contains downloadUrl metadata.",
       tags: ["Parties"],
       security: [{ BearerAuth: [] }],
       parameters: [

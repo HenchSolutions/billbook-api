@@ -202,7 +202,7 @@ export const swaggerPathsBusiness = {
     get: {
       summary: "Permission catalog (keys + UI tree)",
       description:
-        "Requires `business.role_groups.view` or `business.role_groups.manage`. Returns all valid permission keys and a nested tree for checkbox UI.",
+        "Requires `business.role_groups.view` or `business.role_groups.manage`. Returns all valid permission keys and a nested sidebar-aligned catalog (Overview, Invoicing, Money & credit, Catalog, Parties, Reports & tax, Organization) with human-readable labels/descriptions.",
       tags: ["Business"],
       security: [{ BearerAuth: [] }],
       responses: {

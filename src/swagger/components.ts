@@ -2563,7 +2563,8 @@ export const swaggerComponents = {
         catalog: {
           type: "array" as const,
           items: { type: "object" as const },
-          description: "Nested tree for checkbox UI (folders and permission leaves).",
+          description:
+            "Nested sidebar-aligned tree for checkbox UI (folders and permission leaves with label + description).",
         },
       },
     },

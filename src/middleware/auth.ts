@@ -83,20 +83,28 @@ function checkPermissions(
 
 /** Requires every listed permission on the active membership (OWNER and ADMIN get all keys). */
 export const requirePermission = (...keys: PermissionKey[]) => {
-  return (req: Request, _res: Response, next: NextFunction) => {
+  const middleware = (req: Request, _res: Response, next: NextFunction) => {
     const result = checkPermissions(req, "all", keys);
     if (result !== true) return next(result);
     next();
   };
+  return Object.assign(middleware, {
+    requiredPermissionMode: "all" as const,
+    requiredPermissionKeys: keys,
+  });
 };
 
 /** User must have at least one of the listed permissions. */
 export const requireAnyPermission = (...keys: PermissionKey[]) => {
-  return (req: Request, _res: Response, next: NextFunction) => {
+  const middleware = (req: Request, _res: Response, next: NextFunction) => {
     const result = checkPermissions(req, "any", keys);
     if (result !== true) return next(result);
     next();
   };
+  return Object.assign(middleware, {
+    requiredPermissionMode: "any" as const,
+    requiredPermissionKeys: keys,
+  });
 };
 
 /**

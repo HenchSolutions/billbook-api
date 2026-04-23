@@ -104,7 +104,7 @@ export const swaggerPathsItems = {
     post: {
       summary: "Create a custom unit (OWNER only)",
       description:
-        "Add a unit for this business. Value must be unique (not same as any predefined or existing custom unit).",
+        "Requires `item.unit.manage`. Add a unit for this business. Value must be unique (not same as any predefined or existing custom unit).",
       tags: ["Items"],
       security: [{ BearerAuth: [] }],
       requestBody: {
@@ -130,7 +130,8 @@ export const swaggerPathsItems = {
   "/api/items/units/{unitId}": {
     put: {
       summary: "Update a custom unit (OWNER only)",
-      description: "Update value, label, or type. Predefined units (shared) cannot be updated.",
+      description:
+        "Requires `item.unit.manage`. Update value, label, or type. Predefined units (shared) cannot be updated.",
       tags: ["Items"],
       security: [{ BearerAuth: [] }],
       parameters: [
@@ -157,7 +158,8 @@ export const swaggerPathsItems = {
     },
     delete: {
       summary: "Delete a custom unit (OWNER only)",
-      description: "Remove a custom unit. Predefined units cannot be deleted.",
+      description:
+        "Requires `item.unit.manage`. Remove a custom unit. Predefined units cannot be deleted.",
       tags: ["Items"],
       security: [{ BearerAuth: [] }],
       parameters: [
@@ -274,6 +276,7 @@ export const swaggerPathsItems = {
     },
     delete: {
       summary: "Delete category (OWNER only)",
+      description: "Requires `item.category.delete`.",
       tags: ["Items"],
       security: [{ BearerAuth: [] }],
       parameters: [
@@ -350,7 +353,7 @@ export const swaggerPathsItems = {
     delete: {
       summary: "Deactivate item",
       description:
-        "Requires OWNER role. Sets item inactive (same as PUT with isActive: false). Inactive items stay in item list only; use PUT with isActive: true to reactivate.",
+        "Requires `item.delete`. Sets item inactive (same as PUT with isActive: false). Inactive items stay in item list only; use PUT with isActive: true to reactivate.",
       tags: ["Items"],
       security: [{ BearerAuth: [] }],
       parameters: [
@@ -565,7 +568,7 @@ export const swaggerPathsItems = {
     post: {
       summary: "Adjust stock for an item (OWNER only)",
       description:
-        "Requires OWNER role. Quantity bounded to ±10,000. Reason and stockEntryId are mandatory (adjustment applies to that batch). Audit log records before/after stock quantities.",
+        "Requires `item.adjust_stock`. Quantity bounded to ±10,000. Reason and stockEntryId are mandatory (adjustment applies to that batch). Audit log records before/after stock quantities.",
       tags: ["Items"],
       security: [{ BearerAuth: [] }],
       parameters: [
