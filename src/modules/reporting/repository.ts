@@ -1,4 +1,5 @@
 import { and, desc, eq, gte, isNotNull, lte, sql } from "drizzle-orm";
+import type { InvoiceType } from "../../constants/enums.js";
 import { INVOICE_STATUS_FINAL } from "../../constants/invoice.js";
 import { db } from "../../db/client.js";
 import {
@@ -44,11 +45,13 @@ export class ReportingRepository {
         notes: receipts.notes,
         receivedAt: receipts.received_at,
         createdAt: receipts.created_at,
-        allocatedAmount: sql<string>`COALESCE((
+        openingBalanceSettlementAmount: receipts.opening_balance_settlement_amount,
+        /** Invoice rows only; composed with opening in `receiptTaggedDisplayAmounts` (see `receipt-totals.ts`). */
+        invoiceAllocatedAmount: sql<string>`COALESCE((
           SELECT SUM(CAST(${receiptAllocations.amount} AS numeric))
           FROM ${receiptAllocations}
           WHERE ${receiptAllocations.receipt_id} = ${receipts.id}
-        ), 0)`.as("allocated_amount"),
+        ), 0)::text`.as("invoice_allocated_amount"),
       })
       .from(receipts)
       .innerJoin(parties, eq(receipts.party_id, parties.id))
@@ -66,9 +69,22 @@ export class ReportingRepository {
   /**
    * Invoice register: all non-deleted invoices in `invoice_date` range.
    */
-  async getInvoiceRegister(businessId: number, startDate: Date, endDate: Date, limit: number) {
+  async getInvoiceRegister(
+    businessId: number,
+    startDate: Date,
+    endDate: Date,
+    limit: number,
+    invoiceType?: InvoiceType
+  ) {
     const start = startOfDay(startDate);
     const end = endOfDay(endDate);
+    const whereClauses = [
+      eq(invoices.business_id, businessId),
+      eq(invoices.is_deleted, false),
+      gte(invoices.invoice_date, start),
+      lte(invoices.invoice_date, end),
+      ...(invoiceType ? [eq(invoices.invoice_type, invoiceType)] : []),
+    ];
 
     return db
       .select({
@@ -84,9 +100,13 @@ export class ReportingRepository {
         dueDate: invoices.due_date,
         status: invoices.status,
         subTotal: invoices.sub_total,
+        cgstAmount: invoices.cgst_amount,
+        sgstAmount: invoices.sgst_amount,
+        igstAmount: invoices.igst_amount,
         totalTax: invoices.total_tax,
         totalAmount: invoices.total_amount,
         paidAmount: invoices.paid_amount,
+        originalBillNumber: invoices.original_bill_number,
         partyConsigneeId: invoices.party_consignee_id,
         consigneeName: invoices.consignee_name,
         consigneePhone: invoices.consignee_phone,
@@ -99,14 +119,7 @@ export class ReportingRepository {
       })
       .from(invoices)
       .innerJoin(parties, eq(invoices.party_id, parties.id))
-      .where(
-        and(
-          eq(invoices.business_id, businessId),
-          eq(invoices.is_deleted, false),
-          gte(invoices.invoice_date, start),
-          lte(invoices.invoice_date, end)
-        )
-      )
+      .where(and(...whereClauses))
       .orderBy(desc(invoices.invoice_date), desc(invoices.id))
       .limit(limit);
   }

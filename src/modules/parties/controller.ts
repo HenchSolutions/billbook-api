@@ -1,7 +1,10 @@
 import { Request, Response } from "express";
 import { toPartyConsigneeResponseDto, toPartyResponseDto } from "../../dtos/index.js";
-import { moneyAdd, moneySubtract, toMoneyString } from "../../utils/money.js";
 import { renderPartyStatementPdf } from "../../utils/party-statement-pdf.js";
+import {
+  receiptTaggedDisplayAmounts,
+  sumReceiptInvoiceAllocationAmounts,
+} from "../../utils/receipt-totals.js";
 import { getClientIp } from "../../utils/request-context.js";
 import { getBusinessId, getUserId, getUser } from "../../utils/request.helpers.js";
 import { ResponseHelper } from "../../utils/response.helper.js";
@@ -162,13 +165,13 @@ export class PartyController {
       getUser(req).role
     );
 
-    let allocSum = "0.00";
-    for (const a of receipt.allocations ?? []) {
-      allocSum = moneyAdd(allocSum, toMoneyString(a.amount));
-    }
-    const total = toMoneyString(receipt.total_amount);
-    const openingSettled = toMoneyString(receipt.opening_balance_settlement_amount ?? "0");
-    const taggedTotal = moneyAdd(allocSum, openingSettled);
+    const allocSum = sumReceiptInvoiceAllocationAmounts(receipt.allocations ?? []);
+    const { totalAmount, allocatedAmount, unallocatedAmount, openingBalanceSettlementAmount } =
+      receiptTaggedDisplayAmounts({
+        totalAmount: receipt.total_amount,
+        invoiceAllocationsSum: allocSum,
+        openingBalanceSettlementAmount: receipt.opening_balance_settlement_amount,
+      });
 
     return ResponseHelper.created(
       res,
@@ -176,10 +179,10 @@ export class PartyController {
         id: receipt.id,
         receiptNumber: receipt.receipt_number,
         partyId: receipt.party_id,
-        totalAmount: total,
-        allocatedAmount: taggedTotal,
-        unallocatedAmount: moneySubtract(total, taggedTotal),
-        openingBalanceSettlementAmount: openingSettled,
+        totalAmount,
+        allocatedAmount,
+        unallocatedAmount,
+        openingBalanceSettlementAmount,
         paymentMethod: receipt.payment_method,
         referenceNumber: receipt.reference_number,
         notes: receipt.notes,

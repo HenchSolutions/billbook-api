@@ -1,5 +1,9 @@
 import type { ReceiptWithRelations } from "../types/receipt.types.js";
-import { moneyAdd, moneySubtract, toMoneyString } from "../utils/money.js";
+import { toMoneyString } from "../utils/money.js";
+import {
+  receiptTaggedDisplayAmounts,
+  sumReceiptInvoiceAllocationAmounts,
+} from "../utils/receipt-totals.js";
 
 export type { ReceiptAllocationInput, ReceiptWithRelations } from "../types/receipt.types.js";
 
@@ -32,30 +36,30 @@ export interface ReceiptDetailDto {
 }
 
 export function toReceiptDetailDto(receipt: ReceiptWithRelations): ReceiptDetailDto {
-  let allocSum = "0.00";
-  const allocations: ReceiptAllocationDetailDto[] = (receipt.allocations ?? []).map((a) => {
-    allocSum = moneyAdd(allocSum, toMoneyString(a.amount));
-    return {
-      id: a.id,
-      invoiceId: a.invoice_id,
-      amount: toMoneyString(a.amount),
-      invoiceNumber: a.invoice?.invoice_number ?? null,
-      createdAt: a.created_at,
-    };
-  });
-  const total = toMoneyString(receipt.total_amount);
-  const openingSettled = toMoneyString(receipt.opening_balance_settlement_amount ?? "0");
-  const taggedTotal = moneyAdd(allocSum, openingSettled);
+  const allocations: ReceiptAllocationDetailDto[] = (receipt.allocations ?? []).map((a) => ({
+    id: a.id,
+    invoiceId: a.invoice_id,
+    amount: toMoneyString(a.amount),
+    invoiceNumber: a.invoice?.invoice_number ?? null,
+    createdAt: a.created_at,
+  }));
+  const allocSum = sumReceiptInvoiceAllocationAmounts(receipt.allocations ?? []);
+  const { totalAmount, openingBalanceSettlementAmount, allocatedAmount, unallocatedAmount } =
+    receiptTaggedDisplayAmounts({
+      totalAmount: receipt.total_amount,
+      invoiceAllocationsSum: allocSum,
+      openingBalanceSettlementAmount: receipt.opening_balance_settlement_amount,
+    });
   return {
     id: receipt.id,
     receiptNumber: receipt.receipt_number,
     financialYear: receipt.financial_year,
     partyId: receipt.party_id,
     partyName: receipt.party?.name ?? null,
-    totalAmount: total,
-    allocatedAmount: taggedTotal,
-    unallocatedAmount: moneySubtract(total, taggedTotal),
-    openingBalanceSettlementAmount: openingSettled,
+    totalAmount: totalAmount,
+    allocatedAmount,
+    unallocatedAmount,
+    openingBalanceSettlementAmount,
     paymentMethod: receipt.payment_method,
     referenceNumber: receipt.reference_number,
     notes: receipt.notes,

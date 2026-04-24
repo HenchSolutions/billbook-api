@@ -5,6 +5,7 @@ import { ResponseHelper } from "../../utils/response.helper.js";
 import {
   DashboardQuerySchema,
   DebtRegisterQuerySchema,
+  InvoiceRegisterQuerySchema,
   ReceivablesAgingQuerySchema,
   ReportRegisterQuerySchema,
 } from "../../utils/validation/reporting.js";
@@ -47,12 +48,13 @@ export class ReportingController {
   }
 
   async getInvoiceRegister(req: Request, res: Response) {
-    const q = ReportRegisterQuerySchema.parse(req.query);
+    const q = InvoiceRegisterQuerySchema.parse(req.query);
     const report = await reportingService.getInvoiceRegister(
       getBusinessId(req),
       q.startDate,
       q.endDate,
-      q.limit
+      q.limit,
+      q.invoiceType
     );
     if (q.format === "csv") {
       const { headers, rows } = invoiceRegisterToCsv(report);

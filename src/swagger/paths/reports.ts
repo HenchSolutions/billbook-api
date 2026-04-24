@@ -32,6 +32,18 @@ const dateRangeParams = [
   formatParam,
 ] as const;
 
+const invoiceTypeParam = {
+  name: "invoiceType",
+  in: "query" as const,
+  required: false,
+  schema: {
+    type: "string" as const,
+    enum: ["SALE_INVOICE", "SALE_RETURN", "PURCHASE_INVOICE", "PURCHASE_RETURN"] as const,
+  },
+  description:
+    "Optional invoice type filter. Applied server-side before limit (and for CSV exports).",
+} as const;
+
 export const swaggerPathsReports = {
   "/api/reports/receipt-register": {
     get: {
@@ -60,7 +72,7 @@ export const swaggerPathsReports = {
       description: `Lists non-deleted invoices in \`invoice_date\` range. Max ${MAX_REPORT_DATE_RANGE_MONTHS}-month range.`,
       tags: ["Reports"],
       security: [{ BearerAuth: [] }],
-      parameters: [...dateRangeParams],
+      parameters: [...dateRangeParams, invoiceTypeParam],
       responses: {
         "200": {
           description: "Invoice register rows (JSON) or CSV when format=csv",

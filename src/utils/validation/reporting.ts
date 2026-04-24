@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { INVOICE_TYPES } from "../../constants/enums.js";
 import { MAX_REPORT_DATE_RANGE_MONTHS, limitQuery } from "./common.js";
 
 const reportFormatSchema = z.enum(["json", "csv"]).optional().default("json");
@@ -10,6 +11,33 @@ export const ReportRegisterQuerySchema = z
     endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "endDate must be YYYY-MM-DD"),
     limit: limitQuery(2000, 5000),
     format: reportFormatSchema,
+  })
+  .refine(
+    (data) => {
+      const start = new Date(data.startDate);
+      const end = new Date(data.endDate);
+      const diffMs = end.getTime() - start.getTime();
+      const diffMonths = diffMs / (1000 * 60 * 60 * 24 * 30.44);
+      return diffMonths <= MAX_REPORT_DATE_RANGE_MONTHS;
+    },
+    {
+      message: `Date range must not exceed ${MAX_REPORT_DATE_RANGE_MONTHS} months`,
+      path: ["endDate"],
+    }
+  )
+  .refine((data) => new Date(data.startDate) <= new Date(data.endDate), {
+    message: "startDate must be before or equal to endDate",
+    path: ["startDate"],
+  });
+
+/** Invoice register supports optional invoiceType pre-filter (applied server-side before limit). */
+export const InvoiceRegisterQuerySchema = z
+  .object({
+    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "startDate must be YYYY-MM-DD"),
+    endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "endDate must be YYYY-MM-DD"),
+    limit: limitQuery(2000, 5000),
+    format: reportFormatSchema,
+    invoiceType: z.enum(INVOICE_TYPES).optional(),
   })
   .refine(
     (data) => {

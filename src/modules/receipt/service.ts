@@ -20,6 +20,10 @@ import {
   toMoneyString,
 } from "../../utils/money.js";
 import { renderReceiptPdf } from "../../utils/receipt-pdf.js";
+import {
+  receiptTaggedDisplayAmounts,
+  sumReceiptInvoiceAllocationAmounts,
+} from "../../utils/receipt-totals.js";
 import { getClientIpFromContext } from "../../utils/request-context.js";
 import { getSignedUrl, uploadFile } from "../../utils/storage.js";
 import { auditService } from "../audit/service.js";
@@ -652,22 +656,23 @@ export class ReceiptService {
     });
 
     const mapped = rows.map((r) => {
-      let allocSum = "0.00";
-      for (const a of r.allocations ?? []) {
-        allocSum = moneyAdd(allocSum, toMoneyString(a.amount));
-      }
-      const openingSettled = toMoneyString(r.opening_balance_settlement_amount ?? "0");
-      const taggedTotal = moneyAdd(allocSum, openingSettled);
+      const allocSum = sumReceiptInvoiceAllocationAmounts(r.allocations ?? []);
+      const { totalAmount, allocatedAmount, unallocatedAmount, openingBalanceSettlementAmount } =
+        receiptTaggedDisplayAmounts({
+          totalAmount: r.total_amount,
+          invoiceAllocationsSum: allocSum,
+          openingBalanceSettlementAmount: r.opening_balance_settlement_amount,
+        });
       return {
         id: r.id,
         receiptNumber: r.receipt_number,
         financialYear: r.financial_year,
         partyId: r.party_id,
         partyName: r.party?.name ?? null,
-        totalAmount: toMoneyString(r.total_amount),
-        allocatedAmount: taggedTotal,
-        unallocatedAmount: moneySubtract(toMoneyString(r.total_amount), taggedTotal),
-        openingBalanceSettlementAmount: openingSettled,
+        totalAmount,
+        allocatedAmount,
+        unallocatedAmount,
+        openingBalanceSettlementAmount,
         paymentMethod: r.payment_method,
         referenceNumber: r.reference_number,
         receivedAt: r.received_at,

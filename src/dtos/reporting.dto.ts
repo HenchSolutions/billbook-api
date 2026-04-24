@@ -6,8 +6,11 @@ export interface ReceiptRegisterRowDto {
   partyName: string;
   partyType: string;
   totalAmount: string;
+  /** Sum of invoice allocations plus {@link openingBalanceSettlementAmount} (matches receipt list API). */
   allocatedAmount: string;
   unallocatedAmount: string;
+  /** Portion tagged against customer debit opening (not allocated to an invoice). */
+  openingBalanceSettlementAmount: string;
   paymentMethod: string;
   referenceNumber: string | null;
   notes: string | null;
@@ -34,9 +37,15 @@ export interface InvoiceRegisterRowDto {
   dueDate: Date | null;
   status: string;
   subTotal: string;
+  taxableAmount?: string | null;
+  cgstAmount?: string | null;
+  sgstAmount?: string | null;
+  igstAmount?: string | null;
   totalTax: string | null;
   totalAmount: string;
-  paidAmount: string | null;
+  paidAmount: string;
+  dueAmount: string;
+  originalBillNumber?: string | null;
   partyConsigneeId: number | null;
   consigneeName: string | null;
   consigneePhone: string | null;
