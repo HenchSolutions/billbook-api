@@ -85,6 +85,20 @@
       "when": 1776933000000,
       "tag": "0011_rbac_permission_backfill",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1777000000000,
+      "tag": "0012_invoice_templates",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1777000100000,
+      "tag": "0013_reports_outstanding_payables_backfill",
+      "breakpoints": true
     }
   ]
 }

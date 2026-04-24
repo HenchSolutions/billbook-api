@@ -1,3 +1,4 @@
+import type { InvoiceType } from "../../constants/enums.js";
 import type {
   AgingBucketKey,
   CreditNoteRegisterResponseDto,
@@ -17,6 +18,7 @@ import {
   moneySum,
   toMoneyString,
 } from "../../utils/money.js";
+import { receiptTaggedDisplayAmounts } from "../../utils/receipt-totals.js";
 import { partyLedgerService } from "../parties/ledger.service.js";
 import { reportingRepository } from "./repository.js";
 
@@ -67,8 +69,13 @@ export class ReportingService {
     const rows = await reportingRepository.getReceiptRegister(businessId, start, end, limit);
 
     const receipts = rows.map((r) => {
-      const total = toMoneyString(r.totalAmount);
-      const allocated = toMoneyString(r.allocatedAmount as unknown as string);
+      const invoiceAlloc = toMoneyString(r.invoiceAllocatedAmount as unknown as string);
+      const { totalAmount, openingBalanceSettlementAmount, allocatedAmount, unallocatedAmount } =
+        receiptTaggedDisplayAmounts({
+          totalAmount: r.totalAmount,
+          invoiceAllocationsSum: invoiceAlloc,
+          openingBalanceSettlementAmount: r.openingBalanceSettlementAmount,
+        });
       return {
         id: r.id,
         receiptNumber: r.receiptNumber,
@@ -76,9 +83,10 @@ export class ReportingService {
         partyId: r.partyId,
         partyName: r.partyName,
         partyType: r.partyType,
-        totalAmount: total,
-        allocatedAmount: allocated,
-        unallocatedAmount: moneySubtract(total, allocated),
+        totalAmount,
+        allocatedAmount,
+        unallocatedAmount,
+        openingBalanceSettlementAmount,
         paymentMethod: r.paymentMethod,
         referenceNumber: r.referenceNumber,
         notes: r.notes,
@@ -94,38 +102,55 @@ export class ReportingService {
     businessId: number,
     startDate: string,
     endDate: string,
-    limit: number
+    limit: number,
+    invoiceType?: InvoiceType
   ): Promise<InvoiceRegisterResponseDto> {
     const start = new Date(startDate);
     const end = new Date(endDate);
-    const rows = await reportingRepository.getInvoiceRegister(businessId, start, end, limit);
+    const rows = await reportingRepository.getInvoiceRegister(
+      businessId,
+      start,
+      end,
+      limit,
+      invoiceType
+    );
 
-    const invoices = rows.map((r) => ({
-      id: r.id,
-      invoiceNumber: r.invoiceNumber,
-      financialYear: r.financialYear,
-      invoiceType: r.invoiceType,
-      partyId: r.partyId,
-      partyCode: r.partyCode,
-      partyName: r.partyName,
-      partyType: r.partyType,
-      invoiceDate: r.invoiceDate,
-      dueDate: r.dueDate,
-      status: r.status,
-      subTotal: toMoneyString(r.subTotal),
-      totalTax: r.totalTax != null ? toMoneyString(r.totalTax) : null,
-      totalAmount: toMoneyString(r.totalAmount),
-      paidAmount: r.paidAmount != null ? toMoneyString(r.paidAmount) : null,
-      partyConsigneeId: r.partyConsigneeId,
-      consigneeName: r.consigneeName,
-      consigneePhone: r.consigneePhone,
-      consigneeEmail: r.consigneeEmail,
-      consigneeAddress: r.consigneeAddress,
-      consigneeCity: r.consigneeCity,
-      consigneeState: r.consigneeState,
-      consigneePostalCode: r.consigneePostalCode,
-      createdAt: r.createdAt,
-    }));
+    const invoices = rows.map((r) => {
+      const totalAmount = toMoneyString(r.totalAmount);
+      const paidAmount = toMoneyString(r.paidAmount ?? "0");
+      return {
+        id: r.id,
+        invoiceNumber: r.invoiceNumber,
+        financialYear: r.financialYear,
+        invoiceType: r.invoiceType,
+        partyId: r.partyId,
+        partyCode: r.partyCode,
+        partyName: r.partyName,
+        partyType: r.partyType,
+        invoiceDate: r.invoiceDate,
+        dueDate: r.dueDate,
+        status: r.status,
+        subTotal: toMoneyString(r.subTotal),
+        taxableAmount: toMoneyString(r.subTotal),
+        cgstAmount: r.cgstAmount != null ? toMoneyString(r.cgstAmount) : null,
+        sgstAmount: r.sgstAmount != null ? toMoneyString(r.sgstAmount) : null,
+        igstAmount: r.igstAmount != null ? toMoneyString(r.igstAmount) : null,
+        totalTax: r.totalTax != null ? toMoneyString(r.totalTax) : null,
+        totalAmount,
+        paidAmount,
+        dueAmount: moneySubtract(totalAmount, paidAmount),
+        originalBillNumber: r.originalBillNumber,
+        partyConsigneeId: r.partyConsigneeId,
+        consigneeName: r.consigneeName,
+        consigneePhone: r.consigneePhone,
+        consigneeEmail: r.consigneeEmail,
+        consigneeAddress: r.consigneeAddress,
+        consigneeCity: r.consigneeCity,
+        consigneeState: r.consigneeState,
+        consigneePostalCode: r.consigneePostalCode,
+        createdAt: r.createdAt,
+      };
+    });
 
     return { period: { startDate, endDate }, limit, invoices };
   }

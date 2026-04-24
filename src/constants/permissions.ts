@@ -1,5 +1,11 @@
 /**
  * **Pages (UI + DB):** `PAGE_PERMISSION_KEYS` — what the frontend assigns; stored on `role_group_permissions`.
+ * Order matches the app client’s `ALL_PAGE_ACCESS_KEYS` (see `page-access.ts` on the frontend).
+ * Report route → page key rules (see `route-permissions.ts` on the client): each register route uses one
+ * `page.reports.*` key (e.g. debt register → `page.reports.debt_register`). Generic `/reports` and unmatched
+ * report paths use `page.reports`. Payables register uses **`page.reports.payables_register`** only (DB rows
+ * are migrated from the obsolete `page.reports.outstanding_payables` string). **Invoices:** deprecated
+ * unified **`page.invoices`** may still be stored and expands to all four `page.invoices.*` lanes.
  *
  * **Capabilities (API):** `PERMISSION_KEYS` — what `requirePermission()` / `requireAnyPermission()` checks.
  *
@@ -109,7 +115,7 @@ export const FULL_PERMISSION_KEY_SET = new Set<string>(ALL_PERMISSION_KEYS);
 
 // --- Page keys (stored on role groups; must match frontend route ids) ---
 
-/** Canonical page access keys (aligned with frontend `ALL_PAGE_PERMISSION_KEYS` / catalog order). */
+/** Canonical page access keys (aligned with frontend `ALL_PAGE_ACCESS_KEYS` / role catalog order). */
 export const PAGE_PERMISSION_KEYS = [
   "page.dashboard",
   "page.items",
@@ -131,7 +137,9 @@ export const PAGE_PERMISSION_KEYS = [
   "page.reports.sales_register",
   "page.reports.purchase_register",
   "page.reports.receipt_register",
+  "page.reports.debt_register",
   "page.reports.item_register",
+  "page.reports.payables_register",
   "page.profile",
   "page.settings",
   "page.team",
@@ -149,6 +157,28 @@ export function isPagePermissionKey(key: string): key is PagePermissionKey {
   return (PAGE_PERMISSION_KEYS as readonly string[]).includes(key);
 }
 
+/** Deprecated unified invoice hub key; expands to all four invoice lanes (matches app `page-access.ts`). */
+export const LEGACY_UNIFIED_INVOICE_PAGE_KEY = "page.invoices";
+
+export const PAGE_INVOICES_LEGACY_EXPANSION: readonly PagePermissionKey[] = [
+  "page.invoices.sales",
+  "page.invoices.purchases",
+  "page.invoices.sales_return",
+  "page.invoices.purchase_return",
+];
+
+function collectRoleGroupStoredPageKeys(raw: readonly string[], target: Set<string>): void {
+  for (const k of raw) {
+    if (k === LEGACY_UNIFIED_INVOICE_PAGE_KEY) {
+      for (const p of PAGE_INVOICES_LEGACY_EXPANSION) {
+        target.add(p);
+      }
+      continue;
+    }
+    if (isPagePermissionKey(k)) target.add(k);
+  }
+}
+
 /**
  * Implied page keys for clients (e.g. manage implies view for navigation).
  * Staff `user.pages` includes these after stored keys are merged. Capability expansion applies the same
@@ -159,6 +189,8 @@ export const PAGE_IMPLIES_PAGE_KEYS: Partial<
 > = {
   "page.role_groups_manage": ["page.role_groups"],
   "page.stock": ["page.stock.overview", "page.stock.ledger"],
+  /** Matches app `PAGE_IMPLIES_PAGE_KEYS`: item register screen expects stock overview in nav. */
+  "page.reports.item_register": ["page.stock.overview"],
 };
 
 /**
@@ -171,9 +203,9 @@ export const PAGE_IMPLIES_LEGACY_CAPABILITIES: Partial<
   "page.stock": ["item.stock.summary.view", "item.stock.ledger.view"],
 };
 
-/** Role group rows may only store canonical `page.*` keys from `PAGE_PERMISSION_KEYS`. */
+/** Role group rows store canonical `page.*` keys plus deprecated `page.invoices` until data is migrated. */
 export function isValidRoleGroupStoredKey(key: string): boolean {
-  return isPagePermissionKey(key);
+  return isPagePermissionKey(key) || key === LEGACY_UNIFIED_INVOICE_PAGE_KEY;
 }
 
 function applyImpliedPageKeysToSet(base: Set<string>): void {
@@ -203,9 +235,7 @@ export function buildEffectivePageKeys(
   const raw = storedKeys ?? [];
   const base = new Set<string>();
 
-  for (const k of raw) {
-    if (isPagePermissionKey(k)) base.add(k);
-  }
+  collectRoleGroupStoredPageKeys(raw, base);
 
   applyImpliedPageKeysToSet(base);
 
@@ -356,7 +386,8 @@ const PAYMENTS_OUTBOUND_PAGE_EMBEDDED: readonly PermissionKey[] = [
 
 /**
  * Maps each frontend page to capabilities while that page is enabled.
- * Report leaves each grant `reports.view` until routes add finer scopes (`page.reports.item_register` included).
+ * Each `page.reports.*` register row expands to `[reports.view]` only (same as `P.reports.view` → `reports.view`).
+ * Route middleware still uses `reports.view` for report APIs; page keys gate the UI (`route-permissions.ts`).
  */
 export const PAGE_TO_CAPABILITIES: { readonly [K in PagePermissionKey]: readonly PermissionKey[] } =
   {
@@ -397,7 +428,9 @@ export const PAGE_TO_CAPABILITIES: { readonly [K in PagePermissionKey]: readonly
     "page.reports.sales_register": [...REPORTS_VIEW],
     "page.reports.purchase_register": [...REPORTS_VIEW],
     "page.reports.receipt_register": [...REPORTS_VIEW],
+    "page.reports.debt_register": [...REPORTS_VIEW],
     "page.reports.item_register": [...REPORTS_VIEW],
+    "page.reports.payables_register": [...REPORTS_VIEW],
     "page.profile": ["business.profile.view", "business.profile.update"],
     "page.settings": [
       "business.settings.view",
@@ -417,9 +450,7 @@ export const PAGE_TO_CAPABILITIES: { readonly [K in PagePermissionKey]: readonly
 /** Expand role-group rows (canonical `page.*` only) into capabilities for `req.permissionKeys`. */
 export function expandRoleGroupStoredKeysToCapabilities(rawKeys: readonly string[]): Set<string> {
   const pages = new Set<string>();
-  for (const k of rawKeys) {
-    if (isPagePermissionKey(k)) pages.add(k);
-  }
+  collectRoleGroupStoredPageKeys(rawKeys, pages);
   applyImpliedPageKeysToSet(pages);
 
   const out = new Set<string>();
@@ -528,13 +559,13 @@ export const PERMISSION_CATALOG: PermissionCatalogNode[] = [
           {
             type: "permission",
             key: "page.stock.overview",
-            label: "Stock overview",
+            label: "Stock overview (summary cards)",
             description: "Summary cards and stock list (`item.stock.summary.view` + stock read).",
           },
           {
             type: "permission",
             key: "page.stock.ledger",
-            label: "Stock ledger",
+            label: "Stock ledger (per-item movements)",
             description: "Per-item movements and stock-entry reads for one item.",
           },
         ],
@@ -549,7 +580,7 @@ export const PERMISSION_CATALOG: PermissionCatalogNode[] = [
       {
         type: "permission",
         key: "page.parties",
-        label: "Parties",
+        label: "Customers",
         description: "Customer party master (create/update, statements, advances).",
       },
       {
@@ -580,26 +611,26 @@ export const PERMISSION_CATALOG: PermissionCatalogNode[] = [
       {
         type: "permission",
         key: "page.invoices.sales",
-        label: "Invoices — sales",
+        label: "Sales invoice",
         description:
           "Sale invoices (`/invoices/sales`). Same supporting APIs as other invoice lanes.",
       },
       {
         type: "permission",
         key: "page.invoices.purchases",
-        label: "Invoices — purchases",
+        label: "Purchase invoice",
         description: "Purchase invoices (`/invoices/purchases`).",
       },
       {
         type: "permission",
         key: "page.invoices.sales_return",
-        label: "Invoices — sales return",
+        label: "Sales return",
         description: "Sales returns (`/invoices/sales-return`).",
       },
       {
         type: "permission",
         key: "page.invoices.purchase_return",
-        label: "Invoices — purchase return",
+        label: "Purchase return",
         description: "Purchase returns (`/invoices/purchase-return`).",
       },
       {
@@ -619,7 +650,7 @@ export const PERMISSION_CATALOG: PermissionCatalogNode[] = [
       {
         type: "permission",
         key: "page.payments_outbound",
-        label: "Outbound payments",
+        label: "Payments",
         description: "Outbound payments plus party and invoice link context used on that screen.",
       },
     ],
@@ -632,37 +663,52 @@ export const PERMISSION_CATALOG: PermissionCatalogNode[] = [
       {
         type: "permission",
         key: "page.reports",
-        label: "Reports (general)",
-        description: "Report hub and shared report access.",
+        label: "Reports dashboard",
+        description:
+          "Report hub; with `reports.view` covers generic `/reports` routes (payout, credit-note, aging, etc.).",
       },
       {
         type: "permission",
         key: "page.reports.sales_register",
         label: "Sales register",
-        description: "Sales register views (uses general report access today).",
+        description:
+          "Sales register (`/reports/invoice-register` with sales types on the client). Grants `reports.view`.",
       },
       {
         type: "permission",
         key: "page.reports.purchase_register",
         label: "Purchase register",
-        description: "Purchase register views (uses general report access today).",
+        description: "Purchase register (`/reports/purchase-register`). Grants `reports.view`.",
       },
       {
         type: "permission",
         key: "page.reports.receipt_register",
         label: "Receipt register",
-        description: "Receipt register views (uses general report access today).",
+        description: "Receipt register (`/reports/receipt-register`). Grants `reports.view`.",
+      },
+      {
+        type: "permission",
+        key: "page.reports.debt_register",
+        label: "Debt register",
+        description: "Debt register (`/reports/debt-register`). Grants `reports.view`.",
       },
       {
         type: "permission",
         key: "page.reports.item_register",
         label: "Item register",
-        description: "Item register report (uses `reports.view` until a dedicated route exists).",
+        description:
+          "Item register (`/reports/item-register`). Implies `page.stock.overview` for nav (see `PAGE_IMPLIES_PAGE_KEYS`). Grants `reports.view`.",
+      },
+      {
+        type: "permission",
+        key: "page.reports.payables_register",
+        label: "Payables register",
+        description: "Payables register (`/reports/payables-register`). Grants `reports.view`.",
       },
       {
         type: "permission",
         key: "page.tax",
-        label: "Tax",
+        label: "Tax / GST",
         description: "GST and tax summaries.",
       },
     ],
@@ -675,19 +721,19 @@ export const PERMISSION_CATALOG: PermissionCatalogNode[] = [
       {
         type: "permission",
         key: "page.profile",
-        label: "Business profile",
+        label: "Profile",
         description: "Organization profile and branding fields.",
       },
       {
         type: "permission",
         key: "page.settings",
-        label: "Settings",
+        label: "Business settings",
         description: "Business settings, numbering, business types, and industry types.",
       },
       {
         type: "permission",
         key: "page.team",
-        label: "Team",
+        label: "Team members",
         description: "Invite and manage organization members.",
       },
       {
@@ -699,13 +745,13 @@ export const PERMISSION_CATALOG: PermissionCatalogNode[] = [
       {
         type: "permission",
         key: "page.role_groups_manage",
-        label: "Role groups (manage)",
+        label: "Role groups (create & edit)",
         description: "Create and edit role groups and permissions.",
       },
       {
         type: "permission",
         key: "page.audit_logs",
-        label: "Audit log",
+        label: "Audit logs",
         description: "View organization audit history.",
       },
     ],
