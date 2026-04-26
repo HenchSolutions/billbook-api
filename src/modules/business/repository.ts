@@ -1,9 +1,12 @@
-import { eq, and, sql, desc, gte, inArray } from "drizzle-orm";
+import { eq, and, sql, desc, gte, inArray, isNotNull } from "drizzle-orm";
 import {
   INVOICE_STATUS_FINAL,
   INVOICE_TYPE_SALE_INVOICE,
   INVOICE_TYPE_SALE_RETURN,
+  INVOICE_TYPE_PURCHASE_INVOICE,
+  INVOICE_TYPE_PURCHASE_RETURN,
   INVOICE_TYPES_SALES_DASHBOARD,
+  INVOICE_TYPES_PURCHASE_DASHBOARD,
 } from "../../constants/invoice.js";
 import { db } from "../../db/client.js";
 import {
@@ -17,8 +20,50 @@ import {
   parties,
   invoiceItems,
   partyLedgerEntries,
+  businessTransactions,
+  payments,
+  receipts,
 } from "../../db/schema/index.js";
 import { BaseRepository } from "../../utils/base-repository.js";
+
+const DASHBOARD_DEAD_STOCK_DAYS = 90;
+const DASHBOARD_FAST_MOVING_DAYS = 30;
+const DASHBOARD_FAST_MOVING_MIN_UNITS = 5;
+
+type DashboardTz = "UTC" | "Asia/Kolkata";
+
+function zonedMonthMatch(invoiceDateCol: typeof invoices.invoice_date, tz: DashboardTz) {
+  return tz === "UTC"
+    ? sql`to_char((${invoiceDateCol})::timestamp, 'YYYY-MM') = to_char((now() AT TIME ZONE 'UTC')::timestamp, 'YYYY-MM')`
+    : sql`to_char(timezone('Asia/Kolkata', ${invoiceDateCol}::timestamp), 'YYYY-MM') = to_char(timezone('Asia/Kolkata', now()), 'YYYY-MM')`;
+}
+
+function zonedDayMatch(invoiceDateCol: typeof invoices.invoice_date, tz: DashboardTz) {
+  return tz === "UTC"
+    ? sql`(${invoiceDateCol})::date = (now() AT TIME ZONE 'UTC')::date`
+    : sql`(timezone('Asia/Kolkata', ${invoiceDateCol}::timestamp))::date = (timezone('Asia/Kolkata', now()))::date`;
+}
+
+function zonedMonthMatchTs(
+  col: typeof creditNotes.updated_at | typeof payments.created_at,
+  tz: DashboardTz
+) {
+  return tz === "UTC"
+    ? sql`to_char((${col})::timestamp, 'YYYY-MM') = to_char((now() AT TIME ZONE 'UTC')::timestamp, 'YYYY-MM')`
+    : sql`to_char(timezone('Asia/Kolkata', ${col}::timestamp), 'YYYY-MM') = to_char(timezone('Asia/Kolkata', now()), 'YYYY-MM')`;
+}
+
+function zonedAnchorDate(tz: DashboardTz) {
+  return tz === "UTC"
+    ? sql`(now() AT TIME ZONE 'UTC')::date`
+    : sql`(timezone('Asia/Kolkata', now()))::date`;
+}
+
+function readExecuteRows<T>(result: unknown): T[] {
+  if (Array.isArray(result)) return result as T[];
+  const rows = (result as { rows?: T[] }).rows;
+  return Array.isArray(rows) ? rows : [];
+}
 
 export class BusinessRepository extends BaseRepository<typeof businesses> {
   constructor() {
@@ -155,12 +200,6 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
     };
   }
 
-  /**
-   * Ledger-derived party balance aggregates.
-   * - totalReceivables: sum of positive party balances
-   * - totalAdvanceBalance: sum of absolute value of negative party balances
-   * - netOutstanding: receivables - advances (equivalently sum of balances)
-   */
   async getLedgerBalanceAggregates(businessId: number) {
     const result = await db.execute(sql`
       WITH latest AS (
@@ -192,13 +231,7 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
     };
   }
 
-  /**
-   * Sum of PAYMENT ledger credits that are linked to invoices.
-   * Prevents double-counting and avoids relying on invoices.paid_amount.
-   */
-  /**
-   * Sum of all PAYMENT ledger credits (per-invoice payments, receipts, and party advance).
-   */
+  /** Sum of PAYMENT ledger credits (receipts, invoice payments, party advance). */
   async getTotalPaidFromLedger(businessId: number) {
     const result = await db
       .select({
@@ -215,10 +248,6 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
     return result[0]?.totalPaid ?? "0";
   }
 
-  /**
-   * Net revenue: FINAL sales (SALE_INVOICE minus SALE_RETURN) minus FINAL credit notes.
-   * SALE_RETURN reduces revenue (customer refund); other invoice types are excluded from revenue.
-   */
   async getNetRevenueTotals(businessId: number) {
     const [inv, cn] = await Promise.all([
       db
@@ -318,9 +347,6 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
     return revenue;
   }
 
-  /**
-   * Top items by net sales: SALE_INVOICE line totals minus SALE_RETURN (quantity and revenue).
-   */
   async getTopItems(businessId: number, limit: number = 5) {
     const topItems = await db
       .select({
@@ -369,9 +395,6 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
     return topItems;
   }
 
-  /**
-   * Top customers by net sales: SALE_INVOICE total minus SALE_RETURN per party.
-   */
   async getTopCustomers(businessId: number, limit: number = 5) {
     const topCustomers = await db
       .select({
@@ -486,6 +509,405 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
       .limit(limit);
 
     return recentInvoices;
+  }
+
+  async getTotalPayablesAmount(businessId: number): Promise<string> {
+    const result = await db.execute(sql`
+      WITH latest AS (
+        SELECT DISTINCT ON (party_id)
+          party_id,
+          running_balance
+        FROM party_ledger_entries
+        WHERE business_id = ${businessId}
+        ORDER BY party_id, created_at DESC, id DESC
+      )
+      SELECT COALESCE(SUM(CASE WHEN running_balance < 0 THEN -running_balance ELSE 0 END), 0)::text AS total
+      FROM latest
+    `);
+    type R = { total: unknown };
+    const row = readExecuteRows<R>(result)[0];
+    return row?.total?.toString?.() ?? "0";
+  }
+
+  async getTopVendorsByPayable(businessId: number, limit: number) {
+    const rows = await db.execute(sql`
+      WITH latest AS (
+        SELECT DISTINCT ON (party_id)
+          party_id,
+          running_balance
+        FROM party_ledger_entries
+        WHERE business_id = ${businessId}
+        ORDER BY party_id, created_at DESC, id DESC
+      )
+      SELECT
+        p.id AS party_id,
+        p.name AS party_name,
+        (-l.running_balance)::text AS total_payable
+      FROM latest l
+      INNER JOIN parties p ON p.id = l.party_id AND p.business_id = ${businessId}
+      WHERE p.type = 'SUPPLIER'
+        AND l.running_balance < 0
+      ORDER BY (-l.running_balance) DESC
+      LIMIT ${limit}
+    `);
+    type VRow = { party_id: unknown; party_name: unknown; total_payable: unknown };
+    const list = readExecuteRows<VRow>(rows);
+    const partyIds = list.map((r) => Number(r.party_id)).filter((id) => Number.isFinite(id));
+    let docCounts = new Map<number, number>();
+    if (partyIds.length > 0) {
+      const counts = await db
+        .select({
+          partyId: invoices.party_id,
+          cnt: sql<number>`COUNT(DISTINCT ${invoices.id})::int`,
+        })
+        .from(invoices)
+        .where(
+          and(
+            eq(invoices.business_id, businessId),
+            eq(invoices.is_deleted, false),
+            eq(invoices.status, INVOICE_STATUS_FINAL),
+            inArray(invoices.invoice_type, [...INVOICE_TYPES_PURCHASE_DASHBOARD]),
+            inArray(invoices.party_id, partyIds)
+          )
+        )
+        .groupBy(invoices.party_id);
+      docCounts = new Map(counts.map((c) => [c.partyId, c.cnt]));
+    }
+    return list.map((r) => ({
+      partyId: Number(r.party_id),
+      partyName: String(r.party_name ?? ""),
+      totalPayable: String(r.total_payable ?? "0"),
+      documentCount: docCounts.get(Number(r.party_id)),
+    }));
+  }
+
+  async getOverdueReceivablesAmount(businessId: number, tz: DashboardTz): Promise<string> {
+    const anchor = zonedAnchorDate(tz);
+    const rows = await db
+      .select({
+        sum: sql<string>`COALESCE(SUM(
+          CAST(${invoices.total_amount} AS numeric) - CAST(COALESCE(${invoices.paid_amount}, 0) AS numeric)
+        ), 0)::text`,
+      })
+      .from(invoices)
+      .where(
+        and(
+          eq(invoices.business_id, businessId),
+          eq(invoices.is_deleted, false),
+          eq(invoices.status, INVOICE_STATUS_FINAL),
+          eq(invoices.debit_credit_indicator, "D"),
+          inArray(invoices.invoice_type, [...INVOICE_TYPES_SALES_DASHBOARD]),
+          sql`(CAST(${invoices.total_amount} AS numeric) - CAST(COALESCE(${invoices.paid_amount}, 0) AS numeric)) > 0.005`,
+          tz === "UTC"
+            ? sql`LEAST(COALESCE((${invoices.due_date})::date, (${invoices.invoice_date})::date), (${invoices.invoice_date})::date) < ${anchor}`
+            : sql`LEAST(
+                COALESCE((timezone('Asia/Kolkata', ${invoices.due_date}::timestamp))::date, (timezone('Asia/Kolkata', ${invoices.invoice_date}::timestamp))::date),
+                (timezone('Asia/Kolkata', ${invoices.invoice_date}::timestamp))::date
+              ) < ${anchor}`
+        )
+      );
+    return rows[0]?.sum ?? "0";
+  }
+
+  async getOverduePayablesAmount(businessId: number, tz: DashboardTz): Promise<string> {
+    const anchor = zonedAnchorDate(tz);
+    const rows = await db
+      .select({
+        sum: sql<string>`COALESCE(SUM(
+          CAST(${invoices.total_amount} AS numeric) - CAST(COALESCE(${invoices.paid_amount}, 0) AS numeric)
+        ), 0)::text`,
+      })
+      .from(invoices)
+      .where(
+        and(
+          eq(invoices.business_id, businessId),
+          eq(invoices.is_deleted, false),
+          eq(invoices.status, INVOICE_STATUS_FINAL),
+          eq(invoices.debit_credit_indicator, "C"),
+          inArray(invoices.invoice_type, [...INVOICE_TYPES_PURCHASE_DASHBOARD]),
+          sql`(CAST(${invoices.total_amount} AS numeric) - CAST(COALESCE(${invoices.paid_amount}, 0) AS numeric)) > 0.005`,
+          tz === "UTC"
+            ? sql`LEAST(COALESCE((${invoices.due_date})::date, (${invoices.invoice_date})::date), (${invoices.invoice_date})::date) < ${anchor}`
+            : sql`LEAST(
+                COALESCE((timezone('Asia/Kolkata', ${invoices.due_date}::timestamp))::date, (timezone('Asia/Kolkata', ${invoices.invoice_date}::timestamp))::date),
+                (timezone('Asia/Kolkata', ${invoices.invoice_date}::timestamp))::date
+              ) < ${anchor}`
+        )
+      );
+    return rows[0]?.sum ?? "0";
+  }
+
+  async getSalesNetForZonedDay(businessId: number, tz: DashboardTz): Promise<string> {
+    const rows = await db
+      .select({
+        net: sql<string>`COALESCE(SUM(
+          CASE
+            WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_INVOICE} THEN CAST(${invoices.total_amount} AS numeric)
+            WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_RETURN} THEN -CAST(${invoices.total_amount} AS numeric)
+            ELSE 0
+          END
+        ), 0)::text`,
+      })
+      .from(invoices)
+      .where(
+        and(
+          eq(invoices.business_id, businessId),
+          eq(invoices.status, INVOICE_STATUS_FINAL),
+          eq(invoices.is_deleted, false),
+          inArray(invoices.invoice_type, [...INVOICE_TYPES_SALES_DASHBOARD]),
+          zonedDayMatch(invoices.invoice_date, tz)
+        )
+      );
+    return rows[0]?.net ?? "0";
+  }
+
+  async getSalesNetForZonedMonth(businessId: number, tz: DashboardTz): Promise<string> {
+    const rows = await db
+      .select({
+        net: sql<string>`COALESCE(SUM(
+          CASE
+            WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_INVOICE} THEN CAST(${invoices.total_amount} AS numeric)
+            WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_RETURN} THEN -CAST(${invoices.total_amount} AS numeric)
+            ELSE 0
+          END
+        ), 0)::text`,
+      })
+      .from(invoices)
+      .where(
+        and(
+          eq(invoices.business_id, businessId),
+          eq(invoices.status, INVOICE_STATUS_FINAL),
+          eq(invoices.is_deleted, false),
+          inArray(invoices.invoice_type, [...INVOICE_TYPES_SALES_DASHBOARD]),
+          zonedMonthMatch(invoices.invoice_date, tz)
+        )
+      );
+    return rows[0]?.net ?? "0";
+  }
+
+  async getCreditNotesTotalForZonedMonth(businessId: number, tz: DashboardTz): Promise<string> {
+    const rows = await db
+      .select({
+        sum: sql<string>`COALESCE(SUM(CAST(${creditNotes.amount} AS numeric)), 0)::text`,
+      })
+      .from(creditNotes)
+      .where(
+        and(
+          eq(creditNotes.business_id, businessId),
+          eq(creditNotes.status, INVOICE_STATUS_FINAL),
+          eq(creditNotes.is_deleted, false),
+          zonedMonthMatchTs(creditNotes.updated_at, tz)
+        )
+      );
+    return rows[0]?.sum ?? "0";
+  }
+
+  async getPurchaseNetForZonedMonth(businessId: number, tz: DashboardTz): Promise<string> {
+    const rows = await db
+      .select({
+        net: sql<string>`COALESCE(SUM(
+          CASE
+            WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_PURCHASE_INVOICE} THEN CAST(${invoices.total_amount} AS numeric)
+            WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_PURCHASE_RETURN} THEN -CAST(${invoices.total_amount} AS numeric)
+            ELSE 0
+          END
+        ), 0)::text`,
+      })
+      .from(invoices)
+      .where(
+        and(
+          eq(invoices.business_id, businessId),
+          eq(invoices.status, INVOICE_STATUS_FINAL),
+          eq(invoices.is_deleted, false),
+          inArray(invoices.invoice_type, [...INVOICE_TYPES_PURCHASE_DASHBOARD]),
+          zonedMonthMatch(invoices.invoice_date, tz)
+        )
+      );
+    return rows[0]?.net ?? "0";
+  }
+
+  async getExpenseOutboundTotalForZonedMonth(businessId: number, tz: DashboardTz): Promise<string> {
+    const rows = await db
+      .select({
+        sum: sql<string>`COALESCE(SUM(CAST(${payments.amount} AS numeric)), 0)::text`,
+      })
+      .from(payments)
+      .where(
+        and(
+          eq(payments.business_id, businessId),
+          eq(payments.payment_category, "EXPENSE"),
+          zonedMonthMatchTs(payments.created_at, tz)
+        )
+      );
+    return rows[0]?.sum ?? "0";
+  }
+
+  async getCashAndBankBalanceProxy(businessId: number): Promise<string> {
+    const [rec, pay] = await Promise.all([
+      db
+        .select({
+          t: sql<string>`COALESCE(SUM(CAST(${receipts.total_amount} AS numeric)), 0)::text`,
+        })
+        .from(receipts)
+        .where(eq(receipts.business_id, businessId)),
+      db
+        .select({
+          t: sql<string>`COALESCE(SUM(CAST(${payments.amount} AS numeric)), 0)::text`,
+        })
+        .from(payments)
+        .where(and(eq(payments.business_id, businessId), isNotNull(payments.payment_category))),
+    ]);
+    const a = Number(rec[0]?.t ?? 0);
+    const b = Number(pay[0]?.t ?? 0);
+    return String(a - b);
+  }
+
+  async getPurchaseByMonth(businessId: number, months: number = 12) {
+    const monthsAgo = new Date();
+    monthsAgo.setMonth(monthsAgo.getMonth() - months);
+
+    const purchase = await db
+      .select({
+        month: sql<string>`TO_CHAR(${invoices.invoice_date}, 'YYYY-MM')`,
+        purchase: sql<string>`SUM(
+          CASE
+            WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_PURCHASE_INVOICE} THEN CAST(${invoices.total_amount} AS numeric)
+            WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_PURCHASE_RETURN} THEN -CAST(${invoices.total_amount} AS numeric)
+            ELSE 0
+          END
+        )`,
+      })
+      .from(invoices)
+      .where(
+        and(
+          eq(invoices.business_id, businessId),
+          eq(invoices.status, INVOICE_STATUS_FINAL),
+          eq(invoices.is_deleted, false),
+          inArray(invoices.invoice_type, [...INVOICE_TYPES_PURCHASE_DASHBOARD]),
+          gte(invoices.invoice_date, monthsAgo)
+        )
+      )
+      .groupBy(sql`TO_CHAR(${invoices.invoice_date}, 'YYYY-MM')`)
+      .orderBy(sql`TO_CHAR(${invoices.invoice_date}, 'YYYY-MM')`);
+
+    return purchase;
+  }
+
+  async getLatestRunningBalancesForPartyIds(businessId: number, partyIds: number[]) {
+    if (partyIds.length === 0) return new Map<number, string>();
+    const rows = await db.execute(sql`
+      SELECT DISTINCT ON (party_id)
+        party_id,
+        running_balance::text AS running_balance
+      FROM party_ledger_entries
+      WHERE business_id = ${businessId}
+        AND party_id IN (${sql.join(
+          partyIds.map((id) => sql`${id}`),
+          sql`, `
+        )})
+      ORDER BY party_id, created_at DESC, id DESC
+    `);
+    type LR = { party_id: unknown; running_balance: unknown };
+    const list = readExecuteRows<LR>(rows);
+    const map = new Map<number, string>();
+    for (const r of list) {
+      map.set(Number(r.party_id), String(r.running_balance ?? "0"));
+    }
+    return map;
+  }
+
+  async getRecentLedgerActivityRows(businessId: number, limit: number, offset: number) {
+    return db
+      .select({
+        id: businessTransactions.id,
+        occurredAt: businessTransactions.created_at,
+        kind: businessTransactions.kind,
+        invoiceType: businessTransactions.invoice_type,
+        paymentCategory: businessTransactions.payment_category,
+        partyName: sql<string>`COALESCE(${parties.name}, ${businessTransactions.payee_name}, '')`,
+        amount: businessTransactions.amount,
+        paymentMethod: businessTransactions.payment_method,
+      })
+      .from(businessTransactions)
+      .leftJoin(parties, eq(businessTransactions.party_id, parties.id))
+      .where(eq(businessTransactions.business_id, businessId))
+      .orderBy(desc(businessTransactions.created_at), desc(businessTransactions.id))
+      .limit(limit)
+      .offset(offset);
+  }
+
+  async getDashboardStockPulse(businessId: number): Promise<{
+    lowStockCount: number;
+    outOfStockCount: number;
+    deadStockCount: number;
+    fastMovingCount: number;
+  }> {
+    const result = await db.execute(sql`
+      WITH item_qty AS (
+        SELECT item_id,
+          COALESCE(SUM(CAST(quantity AS numeric)), 0) AS on_hand
+        FROM stock_ledger
+        WHERE business_id = ${businessId}
+        GROUP BY item_id
+      ),
+      items_stock AS (
+        SELECT
+          i.id AS item_id,
+          i.min_stock_threshold,
+          COALESCE(q.on_hand, 0) AS on_hand
+        FROM items i
+        LEFT JOIN item_qty q ON q.item_id = i.id
+        WHERE i.business_id = ${businessId}
+          AND i.is_active = true
+          AND i.type = 'STOCK'
+      ),
+      last_sale AS (
+        SELECT sl.item_id, MAX(sl.created_at) AS last_sale_at
+        FROM stock_ledger sl
+        WHERE sl.business_id = ${businessId}
+          AND sl.movement_type = 'SALE'
+        GROUP BY sl.item_id
+      ),
+      sale_30 AS (
+        SELECT sl.item_id,
+          COALESCE(SUM(-CAST(sl.quantity AS numeric)), 0) AS sold_qty
+        FROM stock_ledger sl
+        WHERE sl.business_id = ${businessId}
+          AND sl.movement_type = 'SALE'
+          AND sl.created_at >= NOW() - (${DASHBOARD_FAST_MOVING_DAYS}::int * interval '1 day')
+        GROUP BY sl.item_id
+      )
+      SELECT
+        COUNT(*) FILTER (
+          WHERE s.on_hand > 0
+            AND s.min_stock_threshold IS NOT NULL
+            AND s.on_hand < CAST(s.min_stock_threshold AS numeric)
+        )::int AS low_stock_count,
+        COUNT(*) FILTER (WHERE s.on_hand <= 0)::int AS out_of_stock_count,
+        COUNT(*) FILTER (
+          WHERE s.on_hand > 0
+            AND (ls.last_sale_at IS NULL OR ls.last_sale_at < NOW() - (${DASHBOARD_DEAD_STOCK_DAYS}::int * interval '1 day'))
+        )::int AS dead_stock_count,
+        COUNT(*) FILTER (
+          WHERE COALESCE(s30.sold_qty, 0) >= ${DASHBOARD_FAST_MOVING_MIN_UNITS}
+        )::int AS fast_moving_count
+      FROM items_stock s
+      LEFT JOIN last_sale ls ON ls.item_id = s.item_id
+      LEFT JOIN sale_30 s30 ON s30.item_id = s.item_id
+    `);
+    type S = {
+      low_stock_count: unknown;
+      out_of_stock_count: unknown;
+      dead_stock_count: unknown;
+      fast_moving_count: unknown;
+    };
+    const row = readExecuteRows<S>(result)[0];
+    return {
+      lowStockCount: Number(row?.low_stock_count ?? 0),
+      outOfStockCount: Number(row?.out_of_stock_count ?? 0),
+      deadStockCount: Number(row?.dead_stock_count ?? 0),
+      fastMovingCount: Number(row?.fast_moving_count ?? 0),
+    };
   }
 }
 

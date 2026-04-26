@@ -11,6 +11,11 @@ import type {
   BusinessSettingsPatch,
   BusinessSettingsRow,
 } from "../../types/business-settings.types.js";
+import {
+  formatChartMonthLabel,
+  formatIsoDateInTimeZone,
+  inferIanaTimeZoneFromCountry,
+} from "../../utils/business-timezone.js";
 import { emailService } from "../../utils/email.js";
 import { hashPassword } from "../../utils/hash.js";
 import { toMoneyString } from "../../utils/money.js";
@@ -29,6 +34,60 @@ function normalizeSettingsPrefix(v: string | null | undefined): string | null {
   if (v == null) return null;
   const t = v.trim();
   return t === "" ? null : t.slice(0, 20);
+}
+
+type DashboardTz = "UTC" | "Asia/Kolkata";
+
+function toDashboardTz(country: string | null | undefined): DashboardTz {
+  return inferIanaTimeZoneFromCountry(country) === "Asia/Kolkata" ? "Asia/Kolkata" : "UTC";
+}
+
+function mapDashboardLedgerEntryType(row: {
+  kind: string;
+  paymentCategory: string | null;
+}): string {
+  switch (row.kind) {
+    case "SALE_INVOICE":
+      return "SALE_INVOICE";
+    case "PURCHASE_INVOICE":
+      return "PURCHASE_INVOICE";
+    case "SALE_RETURN":
+      return "SALE_RETURN";
+    case "PURCHASE_RETURN":
+      return "PURCHASE_RETURN";
+    case "RECEIPT":
+      return "PARTY_RECEIPT";
+    case "CREDIT_NOTE":
+      return "CREDIT_NOTE";
+    case "EXPENSE":
+      return "EXPENSE";
+    case "OUTBOUND_PAYMENT":
+      if (row.paymentCategory === "PARTY_PAYMENT") return "PARTY_PAYMENT";
+      if (row.paymentCategory === "SALE_RETURN_REFUND") return "SALE_RETURN_REFUND";
+      return "OUTBOUND_PAYMENT";
+    case "OPENING_BALANCE":
+      return "OPENING_BALANCE";
+    case "OPENING_BALANCE_ADJUSTMENT":
+      return "OPENING_BALANCE_ADJUSTMENT";
+    default:
+      return row.kind;
+  }
+}
+
+const DASHBOARD_HOME_TOP_LIMIT = 6;
+const DASHBOARD_RECENT_LEDGER_ACTIVITY_LIMIT = 80;
+
+function mapDashboardPaymentMode(method: string | null | undefined): string | null {
+  if (method == null || method === "") return null;
+  if (method === "OPENING_BALANCE") return null;
+  const labels: Record<string, string> = {
+    CASH: "Cash",
+    CHEQUE: "Cheque",
+    UPI: "UPI",
+    BANK_TRANSFER: "Bank",
+    CARD: "Card",
+  };
+  return labels[method] ?? method.replace(/_/g, " ");
 }
 
 export class BusinessService {
@@ -447,6 +506,8 @@ export class BusinessService {
 
   async getBusinessDashboard(businessId: number) {
     const business = await this.getBusinessProfile(businessId);
+    const tz = toDashboardTz(business.country ?? null);
+    const snapshotDate = formatIsoDateInTimeZone(new Date(), tz);
 
     const [
       metrics,
@@ -460,19 +521,54 @@ export class BusinessService {
       ledgerAgg,
       totalPaidFromLedger,
       netRevenueTotals,
+      totalPayablesStr,
+      overdueReceivablesStr,
+      overduePayablesStr,
+      topVendorsRows,
+      todaySalesStr,
+      monthSalesInvoicesStr,
+      creditNotesMonthStr,
+      monthPurchaseStr,
+      expenseMonthStr,
+      cashBankProxyStr,
+      purchaseByMonthRows,
+      ledgerActivityRows,
+      stockPulse,
     ] = await Promise.all([
       businessRepository.getBusinessMetrics(businessId),
       businessRepository.getRevenueByMonth(businessId, 12),
       businessRepository.getCreditNotesByMonth(businessId, 12),
       businessRepository.getTopItems(businessId, 5),
-      businessRepository.getTopCustomers(businessId, 5),
+      businessRepository.getTopCustomers(businessId, DASHBOARD_HOME_TOP_LIMIT),
       businessRepository.getInvoiceStatusBreakdown(businessId),
       businessRepository.getPaymentStatusBreakdown(businessId),
-      businessRepository.getRecentInvoices(businessId, 10),
+      businessRepository.getRecentInvoices(businessId, 12),
       businessRepository.getLedgerBalanceAggregates(businessId),
       businessRepository.getTotalPaidFromLedger(businessId),
       businessRepository.getNetRevenueTotals(businessId),
+      businessRepository.getTotalPayablesAmount(businessId),
+      businessRepository.getOverdueReceivablesAmount(businessId, tz),
+      businessRepository.getOverduePayablesAmount(businessId, tz),
+      businessRepository.getTopVendorsByPayable(businessId, DASHBOARD_HOME_TOP_LIMIT),
+      businessRepository.getSalesNetForZonedDay(businessId, tz),
+      businessRepository.getSalesNetForZonedMonth(businessId, tz),
+      businessRepository.getCreditNotesTotalForZonedMonth(businessId, tz),
+      businessRepository.getPurchaseNetForZonedMonth(businessId, tz),
+      businessRepository.getExpenseOutboundTotalForZonedMonth(businessId, tz),
+      businessRepository.getCashAndBankBalanceProxy(businessId),
+      businessRepository.getPurchaseByMonth(businessId, 12),
+      businessRepository.getRecentLedgerActivityRows(
+        businessId,
+        DASHBOARD_RECENT_LEDGER_ACTIVITY_LIMIT,
+        0
+      ),
+      businessRepository.getDashboardStockPulse(businessId),
     ]);
+
+    const customerBalanceMap = await businessRepository.getLatestRunningBalancesForPartyIds(
+      businessId,
+      topCustomers.map((c) => c.partyId)
+    );
 
     const byMonth = new Map<string, { month: string; revenue: number; invoiceCount: number }>();
     for (const r of revenueByMonthInvoices) {
@@ -502,6 +598,37 @@ export class BusinessService {
     const totalCredited = Number(netRevenueTotals.totalCredited || 0);
     const totalPaidFromInvoiceField = Number(metrics.invoices?.totalPaid || 0);
 
+    const monthSalesNet = Number(monthSalesInvoicesStr || 0) - Number(creditNotesMonthStr || 0);
+    const monthPurchaseNet = Number(monthPurchaseStr || 0);
+    const expenseMonthNum = Number(expenseMonthStr || 0);
+    const monthProfit = monthSalesNet - monthPurchaseNet - expenseMonthNum;
+    const marginNumerator = monthSalesNet - monthPurchaseNet;
+    const grossMarginPercent =
+      monthSalesNet !== 0 ? Math.round((10000 * marginNumerator) / monthSalesNet) / 100 : 0;
+
+    const purchaseAmountByYm = new Map(
+      purchaseByMonthRows.map((r) => [r.month, Number(r.purchase || 0)])
+    );
+    const allYmKeys = new Set([
+      ...revenueByMonth.map((r) => r.month),
+      ...purchaseByMonthRows.map((r) => r.month),
+    ]);
+    const salesVsPurchaseByMonth = Array.from(allYmKeys)
+      .sort()
+      .map((ym) => {
+        const sales = revenueByMonth.find((r) => r.month === ym)?.revenue ?? 0;
+        const purchase = purchaseAmountByYm.get(ym) ?? 0;
+        return {
+          month: formatChartMonthLabel(ym),
+          sales,
+          purchase,
+          sale: sales,
+          purchases: purchase,
+        };
+      });
+
+    const totalItemsCount = Number(metrics.items?.totalItems || 0);
+
     return {
       business: {
         id: business.id,
@@ -521,7 +648,8 @@ export class BusinessService {
       totalReceivables,
       totalAdvanceBalance,
       netOutstanding,
-      totalItems: Number(metrics.items?.totalItems || 0),
+      totalItems: totalItemsCount,
+      totalProducts: totalItemsCount,
       totalParties: Number(metrics.parties?.totalParties || 0),
       revenueByMonth,
       topItems: topItems.map((row) => ({
@@ -535,6 +663,7 @@ export class BusinessService {
         partyName: item.partyName,
         totalRevenue: Number(item.totalRevenue || 0),
         invoiceCount: Number(item.invoiceCount || 0),
+        totalOutstanding: Number(customerBalanceMap.get(item.partyId) ?? 0),
       })),
       invoiceStatusBreakdown: statusBreakdown.map((item) => ({
         status: item.status,
@@ -556,6 +685,50 @@ export class BusinessService {
         paidAmount: Number(item.paidAmount || 0),
         status: item.status,
       })),
+      snapshotDate,
+      todaySales: Number(todaySalesStr || 0),
+      monthSales: monthSalesNet,
+      totalPayables: Number(totalPayablesStr || 0),
+      overdueReceivables: Number(overdueReceivablesStr || 0),
+      overduePayables: Number(overduePayablesStr || 0),
+      cashAndBankBalance: Number(cashBankProxyStr || 0),
+      monthProfit,
+      salesVsPurchaseByMonth,
+      topVendors: topVendorsRows.map((v) => {
+        const totalPayable = Number(v.totalPayable || 0);
+        const documentCount = v.documentCount ?? 0;
+        return {
+          partyId: v.partyId,
+          partyName: v.partyName,
+          totalPayable,
+          totalAmount: totalPayable,
+          payable: totalPayable,
+          documentCount,
+          invoiceCount: documentCount,
+        };
+      }),
+      stockPulse,
+      recentLedgerActivity: ledgerActivityRows.map((row) => {
+        const entryType = mapDashboardLedgerEntryType({
+          kind: row.kind,
+          paymentCategory: row.paymentCategory,
+        });
+        const amount = Number(row.amount || 0);
+        return {
+          id: row.id,
+          occurredAt: row.occurredAt,
+          entryType,
+          type: entryType,
+          partyName: row.partyName || "",
+          amount,
+          totalAmount: amount,
+          mode: mapDashboardPaymentMode(row.paymentMethod),
+        };
+      }),
+      summaryRevenue: monthSalesNet,
+      summaryPurchase: monthPurchaseNet,
+      summaryProfit: monthProfit,
+      grossMarginPercent,
     };
   }
 

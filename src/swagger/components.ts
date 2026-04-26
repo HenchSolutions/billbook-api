@@ -604,7 +604,7 @@ export const swaggerComponents = {
     DashboardMetrics: {
       type: "object" as const,
       description:
-        "Returned in `data` from GET /api/business/dashboard. Sales dashboard: invoice KPIs, breakdowns, top lists, and recent invoices include SALE_INVOICE and SALE_RETURN only (purchase bills excluded).",
+        "GET /api/business/dashboard `data`. Sale widgets use SALE_INVOICE / SALE_RETURN only. India → Asia/Kolkata else UTC for day/month KPIs. `cashAndBankBalance` = receipts minus outbound payments (proxy). `monthProfit` = month sales − purchases − expense payouts; `grossMarginPercent` pre-expense. `stockPulse`: dead stock 90d without SALE; fast-moving ≥5 units in 30d.",
       required: [
         "business",
         "totalInvoices",
@@ -708,6 +708,7 @@ export const swaggerComponents = {
           example: 45,
           description: "Active items in catalog for this business",
         },
+        totalProducts: { type: "integer" as const },
         totalParties: {
           type: "integer" as const,
           example: 30,
@@ -743,8 +744,6 @@ export const swaggerComponents = {
         },
         topCustomers: {
           type: "array" as const,
-          description:
-            "Parties ranked by net FINAL sale invoice totals; parties with no sale-side invoices are not listed",
           items: {
             type: "object" as const,
             required: ["partyId", "partyName", "totalRevenue", "invoiceCount"],
@@ -753,6 +752,7 @@ export const swaggerComponents = {
               partyName: { type: "string" as const, example: "ABC Industries" },
               totalRevenue: { type: "number" as const, example: 75000.0 },
               invoiceCount: { type: "integer" as const, example: 25 },
+              totalOutstanding: { type: "number" as const },
             },
           },
         },
@@ -813,6 +813,75 @@ export const swaggerComponents = {
             },
           },
         },
+        snapshotDate: { type: "string" as const, format: "date" },
+        todaySales: { type: "number" as const },
+        monthSales: { type: "number" as const },
+        totalPayables: { type: "number" as const },
+        overdueReceivables: { type: "number" as const },
+        overduePayables: { type: "number" as const },
+        cashAndBankBalance: { type: "number" as const },
+        monthProfit: { type: "number" as const },
+        salesVsPurchaseByMonth: {
+          type: "array" as const,
+          items: {
+            type: "object" as const,
+            required: ["month", "sales", "purchase"],
+            properties: {
+              month: { type: "string" as const, example: "Apr 2026" },
+              sales: { type: "number" as const },
+              purchase: { type: "number" as const },
+              sale: { type: "number" as const },
+              purchases: { type: "number" as const },
+            },
+          },
+        },
+        topVendors: {
+          type: "array" as const,
+          items: {
+            type: "object" as const,
+            required: ["partyId", "partyName", "totalPayable"],
+            properties: {
+              partyId: { type: "integer" as const },
+              partyName: { type: "string" as const },
+              totalPayable: { type: "number" as const },
+              totalAmount: { type: "number" as const },
+              payable: { type: "number" as const },
+              documentCount: { type: "integer" as const },
+              invoiceCount: { type: "integer" as const },
+            },
+          },
+        },
+        stockPulse: {
+          type: "object" as const,
+          required: ["lowStockCount", "outOfStockCount", "deadStockCount", "fastMovingCount"],
+          properties: {
+            lowStockCount: { type: "integer" as const },
+            outOfStockCount: { type: "integer" as const },
+            deadStockCount: { type: "integer" as const },
+            fastMovingCount: { type: "integer" as const },
+          },
+        },
+        recentLedgerActivity: {
+          type: "array" as const,
+          items: {
+            type: "object" as const,
+            required: ["id", "occurredAt", "entryType", "partyName", "amount"],
+            properties: {
+              id: { type: "integer" as const },
+              occurredAt: { type: "string" as const, format: "date-time" },
+              entryType: { type: "string" as const, example: "SALE_INVOICE" },
+              type: { type: "string" as const },
+              partyName: { type: "string" as const },
+              amount: { type: "number" as const },
+              totalAmount: { type: "number" as const },
+              mode: { type: "string" as const, nullable: true },
+            },
+          },
+        },
+        summaryRevenue: { type: "number" as const },
+        summaryPurchase: { type: "number" as const },
+        summaryProfit: { type: "number" as const },
+        grossMarginPercent: { type: "number" as const },
       },
     },
     CreateItem: {

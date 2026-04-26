@@ -98,7 +98,7 @@ export interface BusinessSettingsResponseDto {
   defaultSellingPriceMarginPercent: string | null;
 }
 
-/** GET /business/dashboard — sales-side KPIs (SALE_INVOICE / SALE_RETURN only; purchase bills excluded). */
+/** GET /business/dashboard response (sale-side legacy sections: SALE_INVOICE / SALE_RETURN). */
 export interface BusinessDashboardResponseDto {
   business: {
     id: number;
@@ -119,6 +119,7 @@ export interface BusinessDashboardResponseDto {
   totalAdvanceBalance: number;
   netOutstanding: number;
   totalItems: number;
+  totalProducts?: number;
   totalParties: number;
   revenueByMonth: Array<{
     month: string;
@@ -136,6 +137,7 @@ export interface BusinessDashboardResponseDto {
     partyName: string;
     totalRevenue: number;
     invoiceCount: number;
+    totalOutstanding?: number;
   }>;
   invoiceStatusBreakdown: Array<{
     status: string | null;
@@ -157,6 +159,50 @@ export interface BusinessDashboardResponseDto {
     paidAmount: number;
     status: string | null;
   }>;
+  snapshotDate?: string;
+  todaySales?: number;
+  monthSales?: number;
+  totalPayables?: number;
+  overdueReceivables?: number;
+  overduePayables?: number;
+  cashAndBankBalance?: number;
+  monthProfit?: number;
+  salesVsPurchaseByMonth?: Array<{
+    month: string;
+    sales: number;
+    purchase: number;
+    sale?: number;
+    purchases?: number;
+  }>;
+  topVendors?: Array<{
+    partyId: number;
+    partyName: string;
+    totalPayable: number;
+    totalAmount?: number;
+    payable?: number;
+    documentCount?: number;
+    invoiceCount?: number;
+  }>;
+  stockPulse?: {
+    lowStockCount: number;
+    outOfStockCount: number;
+    deadStockCount: number;
+    fastMovingCount: number;
+  };
+  recentLedgerActivity?: Array<{
+    id: number;
+    occurredAt: Date | string;
+    entryType: string;
+    partyName: string;
+    amount: number;
+    mode: string | null;
+    type?: string;
+    totalAmount?: number;
+  }>;
+  summaryRevenue?: number;
+  summaryPurchase?: number;
+  summaryProfit?: number;
+  grossMarginPercent?: number;
 }
 
 export function toBusinessProfileResponseDto(business: BusinessRow): BusinessProfileResponseDto {
