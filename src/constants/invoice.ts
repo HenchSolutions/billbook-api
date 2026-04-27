@@ -11,6 +11,11 @@ export const INVOICE_TYPES_SALES_DASHBOARD: readonly InvoiceType[] = [
   INVOICE_TYPE_SALE_RETURN,
 ];
 
+export const INVOICE_TYPES_PURCHASE_DASHBOARD: readonly InvoiceType[] = [
+  INVOICE_TYPE_PURCHASE_INVOICE,
+  INVOICE_TYPE_PURCHASE_RETURN,
+];
+
 /** Purchase documents: vendor bill copy — lines may omit catalog item / stock entry. */
 export function isPurchaseDocumentInvoiceType(t: string): boolean {
   return t === INVOICE_TYPE_PURCHASE_INVOICE || t === INVOICE_TYPE_PURCHASE_RETURN;

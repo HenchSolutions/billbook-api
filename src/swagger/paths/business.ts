@@ -180,7 +180,7 @@ export const swaggerPathsBusiness = {
     get: {
       summary: "Get business dashboard metrics",
       description:
-        "Sales-focused dashboard: revenue, receivables, and invoice widgets use SALE_INVOICE / SALE_RETURN only. Purchase bills are not included in those sections.",
+        "Authenticated business dashboard snapshot (no query params). See `DashboardMetrics`.",
       tags: ["Business"],
       security: [{ BearerAuth: [] }],
       responses: {
