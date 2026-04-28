@@ -510,17 +510,9 @@ export class BusinessService {
     const snapshotDate = formatIsoDateInTimeZone(new Date(), tz);
 
     const [
-      metrics,
       revenueByMonthInvoices,
       revenueByMonthCredits,
-      topItems,
-      topCustomersByRevenue,
-      statusBreakdown,
-      paymentStatus,
-      recentInvoices,
-      ledgerAgg,
-      totalPaidFromLedger,
-      netRevenueTotals,
+      topCustomersRows,
       totalReceivablesCustomerStr,
       totalPayablesStr,
       overdueReceivablesStr,
@@ -536,17 +528,9 @@ export class BusinessService {
       ledgerActivityRows,
       stockPulse,
     ] = await Promise.all([
-      businessRepository.getBusinessMetrics(businessId),
       businessRepository.getRevenueByMonth(businessId, 12),
       businessRepository.getCreditNotesByMonth(businessId, 12),
-      businessRepository.getTopItems(businessId, 5),
       businessRepository.getTopCustomers(businessId, DASHBOARD_HOME_TOP_LIMIT),
-      businessRepository.getInvoiceStatusBreakdown(businessId),
-      businessRepository.getPaymentStatusBreakdown(businessId),
-      businessRepository.getRecentInvoices(businessId, 12),
-      businessRepository.getLedgerBalanceAggregates(businessId),
-      businessRepository.getTotalPaidFromLedger(businessId),
-      businessRepository.getNetRevenueTotals(businessId),
       businessRepository.getTotalCustomerReceivablesAmount(businessId),
       businessRepository.getTotalPayablesAmount(businessId),
       businessRepository.getOverdueReceivablesAmount(businessId, tz),
@@ -585,14 +569,7 @@ export class BusinessService {
     );
 
     const totalReceivables = Number(totalReceivablesCustomerStr || 0);
-    const totalAdvanceBalance = Number(ledgerAgg.totalAdvanceBalance || 0);
-    const netOutstanding = Number(ledgerAgg.netOutstanding || 0);
-
-    const totalRevenueNet =
-      Number(netRevenueTotals.totalInvoiced || 0) - Number(netRevenueTotals.totalCredited || 0);
-    const totalPaid = Number(totalPaidFromLedger || 0);
-    const totalInvoicedGross = Number(netRevenueTotals.totalInvoiced || 0);
-    const totalCredited = Number(netRevenueTotals.totalCredited || 0);
+    const totalRevenueNet = revenueByMonth.reduce((acc, row) => acc + row.revenue, 0);
 
     const monthSalesNet = Number(monthSalesInvoicesStr || 0) - Number(creditNotesMonthStr || 0);
     const monthPurchaseNet = Number(monthPurchaseStr || 0);
@@ -621,14 +598,6 @@ export class BusinessService {
         };
       });
 
-    const totalItemsCount = Number(metrics.items?.totalItems || 0);
-    const topCustomers = topCustomersByRevenue.map((item) => ({
-      partyId: item.partyId,
-      partyName: item.partyName,
-      totalRevenue: Number(item.totalRevenue || 0),
-      invoiceCount: Number(item.invoiceCount || 0),
-    }));
-
     const totalPayables = Number(totalPayablesStr || 0);
     const overdueReceivables = Math.min(Number(overdueReceivablesStr || 0), totalReceivables);
     const overduePayables = Math.min(Number(overduePayablesStr || 0), totalPayables);
@@ -640,45 +609,13 @@ export class BusinessService {
         gstin: business.gstin,
         taxType: business.tax_type,
       },
-      totalInvoices: Number(metrics.invoices?.totalInvoices || 0),
       totalRevenue: totalRevenueNet,
-      totalInvoicedGross,
-      totalCredited,
       totalRevenueNet: totalRevenueNet,
-      totalPaid,
-      totalOutstanding: netOutstanding,
       totalReceivables,
-      totalAdvanceBalance,
-      netOutstanding,
-      totalItems: totalItemsCount,
-      totalParties: Number(metrics.parties?.totalParties || 0),
-      revenueByMonth,
-      topItems: topItems.map((row) => ({
-        itemId: row.itemId,
-        itemName: row.itemName,
-        totalRevenue: Number(row.totalRevenue || 0),
-        totalQuantity: Number(row.totalQuantity || 0),
-      })),
-      topCustomers,
-      invoiceStatusBreakdown: statusBreakdown.map((item) => ({
-        status: item.status,
-        count: Number(item.count || 0),
-        totalAmount: Number(item.totalAmount || 0),
-      })),
-      paymentStatusBreakdown: paymentStatus.map((item) => ({
-        status: item.status,
-        count: Number(item.count || 0),
-        totalAmount: Number(item.totalAmount || 0),
-        totalPaid: Number(item.totalPaid || 0),
-      })),
-      recentInvoices: recentInvoices.map((item) => ({
-        id: item.id,
-        invoiceNumber: item.invoiceNumber,
-        invoiceDate: item.invoiceDate,
+      topCustomersByReceivable: topCustomersRows.map((item) => ({
+        partyId: item.partyId,
         partyName: item.partyName,
-        totalAmount: Number(item.totalAmount || 0),
-        paidAmount: Number(item.paidAmount || 0),
-        status: item.status,
+        totalReceivable: Number(item.totalRevenue || 0),
       })),
       snapshotDate,
       todaySales: Number(todaySalesStr || 0),
@@ -716,7 +653,6 @@ export class BusinessService {
         };
       }),
       summaryPurchase: monthPurchaseNet,
-      summaryProfit: monthProfit,
       grossMarginPercent,
     };
   }
