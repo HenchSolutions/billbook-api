@@ -112,14 +112,11 @@ export interface BusinessDashboardResponseDto {
   totalCredited: number;
   totalRevenueNet: number;
   totalPaid: number;
-  totalPaidFromLedger: number;
-  totalPaidFromInvoiceField: number;
   totalOutstanding: number;
   totalReceivables: number;
   totalAdvanceBalance: number;
   netOutstanding: number;
   totalItems: number;
-  totalProducts?: number;
   totalParties: number;
   revenueByMonth: Array<{
     month: string;
@@ -136,7 +133,7 @@ export interface BusinessDashboardResponseDto {
     partyId: number;
     partyName: string;
     totalRevenue: number;
-    invoiceCount: number;
+    invoiceCount?: number;
     totalOutstanding?: number;
   }>;
   invoiceStatusBreakdown: Array<{
@@ -171,17 +168,12 @@ export interface BusinessDashboardResponseDto {
     month: string;
     sales: number;
     purchase: number;
-    sale?: number;
-    purchases?: number;
   }>;
   topVendors?: Array<{
     partyId: number;
     partyName: string;
     totalPayable: number;
-    totalAmount?: number;
-    payable?: number;
     documentCount?: number;
-    invoiceCount?: number;
   }>;
   stockPulse?: {
     lowStockCount: number;
@@ -196,10 +188,7 @@ export interface BusinessDashboardResponseDto {
     partyName: string;
     amount: number;
     mode: string | null;
-    type?: string;
-    totalAmount?: number;
   }>;
-  summaryRevenue?: number;
   summaryPurchase?: number;
   summaryProfit?: number;
   grossMarginPercent?: number;
