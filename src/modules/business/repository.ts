@@ -34,14 +34,14 @@ type DashboardTz = "UTC" | "Asia/Kolkata";
 
 function zonedMonthMatch(invoiceDateCol: typeof invoices.invoice_date, tz: DashboardTz) {
   return tz === "UTC"
-    ? sql`to_char((${invoiceDateCol})::timestamp, 'YYYY-MM') = to_char((now() AT TIME ZONE 'UTC')::timestamp, 'YYYY-MM')`
-    : sql`to_char(timezone('Asia/Kolkata', ${invoiceDateCol}::timestamp), 'YYYY-MM') = to_char(timezone('Asia/Kolkata', now()), 'YYYY-MM')`;
+    ? sql`to_char((${invoiceDateCol})::date, 'YYYY-MM') = to_char((now() AT TIME ZONE 'UTC')::date, 'YYYY-MM')`
+    : sql`to_char((${invoiceDateCol})::date, 'YYYY-MM') = to_char((timezone('Asia/Kolkata', now()))::date, 'YYYY-MM')`;
 }
 
 function zonedDayMatchInvoiceDate(col: typeof invoices.invoice_date, tz: DashboardTz) {
   return tz === "UTC"
     ? sql`(${col})::date = (now() AT TIME ZONE 'UTC')::date`
-    : sql`(timezone('Asia/Kolkata', ${col}::timestamp))::date = (timezone('Asia/Kolkata', now()))::date`;
+    : sql`(${col})::date = (timezone('Asia/Kolkata', now()))::date`;
 }
 
 function zonedMonthMatchTs(
@@ -632,8 +632,8 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
           tz === "UTC"
             ? sql`COALESCE((${invoices.due_date})::date, (${invoices.invoice_date})::date) < ${anchor}`
             : sql`COALESCE(
-                (timezone('Asia/Kolkata', ${invoices.due_date}::timestamp))::date,
-                (timezone('Asia/Kolkata', ${invoices.invoice_date}::timestamp))::date
+                (${invoices.due_date})::date,
+                (${invoices.invoice_date})::date
               ) < ${anchor}`
         )
       );
@@ -660,8 +660,8 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
           tz === "UTC"
             ? sql`COALESCE((${invoices.due_date})::date, (${invoices.invoice_date})::date) < ${anchor}`
             : sql`COALESCE(
-                (timezone('Asia/Kolkata', ${invoices.due_date}::timestamp))::date,
-                (timezone('Asia/Kolkata', ${invoices.invoice_date}::timestamp))::date
+                (${invoices.due_date})::date,
+                (${invoices.invoice_date})::date
               ) < ${anchor}`
         )
       );
