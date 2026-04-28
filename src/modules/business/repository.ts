@@ -38,14 +38,14 @@ function zonedMonthMatch(invoiceDateCol: typeof invoices.invoice_date, tz: Dashb
     : sql`to_char(timezone('Asia/Kolkata', ${invoiceDateCol}::timestamp), 'YYYY-MM') = to_char(timezone('Asia/Kolkata', now()), 'YYYY-MM')`;
 }
 
-function zonedDayMatch(invoiceDateCol: typeof invoices.invoice_date, tz: DashboardTz) {
+function zonedDayMatchInvoiceDate(col: typeof invoices.invoice_date, tz: DashboardTz) {
   return tz === "UTC"
-    ? sql`(${invoiceDateCol})::date = (now() AT TIME ZONE 'UTC')::date`
-    : sql`(timezone('Asia/Kolkata', ${invoiceDateCol}::timestamp))::date = (timezone('Asia/Kolkata', now()))::date`;
+    ? sql`(${col})::date = (now() AT TIME ZONE 'UTC')::date`
+    : sql`(timezone('Asia/Kolkata', ${col}::timestamp))::date = (timezone('Asia/Kolkata', now()))::date`;
 }
 
 function zonedMonthMatchTs(
-  col: typeof creditNotes.updated_at | typeof payments.created_at,
+  col: typeof creditNotes.updated_at | typeof payments.created_at | typeof invoices.created_at,
   tz: DashboardTz
 ) {
   return tz === "UTC"
@@ -167,7 +167,13 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
       .select({
         totalInvoices: sql<number>`COUNT(DISTINCT ${invoices.id})`,
         totalAmount: sql<string>`SUM(CAST(${invoices.total_amount} AS numeric))`,
-        totalPaid: sql<string>`SUM(CAST(${invoices.paid_amount} AS numeric))`,
+        totalPaid: sql<string>`SUM(
+          CASE
+            WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_INVOICE} THEN CAST(${invoices.paid_amount} AS numeric)
+            WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_RETURN} THEN -CAST(${invoices.paid_amount} AS numeric)
+            ELSE 0
+          END
+        )`,
       })
       .from(invoices)
       .where(
@@ -521,12 +527,37 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
         WHERE business_id = ${businessId}
         ORDER BY party_id, created_at DESC, id DESC
       )
-      SELECT COALESCE(SUM(CASE WHEN running_balance < 0 THEN -running_balance ELSE 0 END), 0)::text AS total
-      FROM latest
+      SELECT COALESCE(SUM(CASE WHEN l.running_balance < 0 THEN -l.running_balance ELSE 0 END), 0)::text AS total
+      FROM latest l
+      INNER JOIN parties p
+        ON p.id = l.party_id
+       AND p.business_id = ${businessId}
+      WHERE p.type = 'SUPPLIER'
     `);
     type R = { total: unknown };
     const row = readExecuteRows<R>(result)[0];
     return row?.total?.toString?.() ?? "0";
+  }
+
+  async getTotalCustomerReceivablesAmount(businessId: number): Promise<string> {
+    const rows = await db
+      .select({
+        sum: sql<string>`COALESCE(SUM(
+          CAST(${invoices.total_amount} AS numeric) - CAST(COALESCE(${invoices.paid_amount}, 0) AS numeric)
+        ), 0)::text`,
+      })
+      .from(invoices)
+      .where(
+        and(
+          eq(invoices.business_id, businessId),
+          eq(invoices.is_deleted, false),
+          eq(invoices.status, INVOICE_STATUS_FINAL),
+          eq(invoices.debit_credit_indicator, "D"),
+          eq(invoices.invoice_type, INVOICE_TYPE_SALE_INVOICE),
+          sql`(CAST(${invoices.total_amount} AS numeric) - CAST(COALESCE(${invoices.paid_amount}, 0) AS numeric)) > 0.005`
+        )
+      );
+    return rows[0]?.sum ?? "0";
   }
 
   async getTopVendorsByPayable(businessId: number, limit: number) {
@@ -596,12 +627,12 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
           eq(invoices.is_deleted, false),
           eq(invoices.status, INVOICE_STATUS_FINAL),
           eq(invoices.debit_credit_indicator, "D"),
-          inArray(invoices.invoice_type, [...INVOICE_TYPES_SALES_DASHBOARD]),
+          eq(invoices.invoice_type, INVOICE_TYPE_SALE_INVOICE),
           sql`(CAST(${invoices.total_amount} AS numeric) - CAST(COALESCE(${invoices.paid_amount}, 0) AS numeric)) > 0.005`,
           tz === "UTC"
-            ? sql`LEAST(COALESCE((${invoices.due_date})::date, (${invoices.invoice_date})::date), (${invoices.invoice_date})::date) < ${anchor}`
-            : sql`LEAST(
-                COALESCE((timezone('Asia/Kolkata', ${invoices.due_date}::timestamp))::date, (timezone('Asia/Kolkata', ${invoices.invoice_date}::timestamp))::date),
+            ? sql`COALESCE((${invoices.due_date})::date, (${invoices.invoice_date})::date) < ${anchor}`
+            : sql`COALESCE(
+                (timezone('Asia/Kolkata', ${invoices.due_date}::timestamp))::date,
                 (timezone('Asia/Kolkata', ${invoices.invoice_date}::timestamp))::date
               ) < ${anchor}`
         )
@@ -624,12 +655,12 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
           eq(invoices.is_deleted, false),
           eq(invoices.status, INVOICE_STATUS_FINAL),
           eq(invoices.debit_credit_indicator, "C"),
-          inArray(invoices.invoice_type, [...INVOICE_TYPES_PURCHASE_DASHBOARD]),
+          eq(invoices.invoice_type, INVOICE_TYPE_PURCHASE_INVOICE),
           sql`(CAST(${invoices.total_amount} AS numeric) - CAST(COALESCE(${invoices.paid_amount}, 0) AS numeric)) > 0.005`,
           tz === "UTC"
-            ? sql`LEAST(COALESCE((${invoices.due_date})::date, (${invoices.invoice_date})::date), (${invoices.invoice_date})::date) < ${anchor}`
-            : sql`LEAST(
-                COALESCE((timezone('Asia/Kolkata', ${invoices.due_date}::timestamp))::date, (timezone('Asia/Kolkata', ${invoices.invoice_date}::timestamp))::date),
+            ? sql`COALESCE((${invoices.due_date})::date, (${invoices.invoice_date})::date) < ${anchor}`
+            : sql`COALESCE(
+                (timezone('Asia/Kolkata', ${invoices.due_date}::timestamp))::date,
                 (timezone('Asia/Kolkata', ${invoices.invoice_date}::timestamp))::date
               ) < ${anchor}`
         )
@@ -655,7 +686,7 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
           eq(invoices.status, INVOICE_STATUS_FINAL),
           eq(invoices.is_deleted, false),
           inArray(invoices.invoice_type, [...INVOICE_TYPES_SALES_DASHBOARD]),
-          zonedDayMatch(invoices.invoice_date, tz)
+          zonedDayMatchInvoiceDate(invoices.invoice_date, tz)
         )
       );
     return rows[0]?.net ?? "0";
@@ -791,29 +822,6 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
       .orderBy(sql`TO_CHAR(${invoices.invoice_date}, 'YYYY-MM')`);
 
     return purchase;
-  }
-
-  async getLatestRunningBalancesForPartyIds(businessId: number, partyIds: number[]) {
-    if (partyIds.length === 0) return new Map<number, string>();
-    const rows = await db.execute(sql`
-      SELECT DISTINCT ON (party_id)
-        party_id,
-        running_balance::text AS running_balance
-      FROM party_ledger_entries
-      WHERE business_id = ${businessId}
-        AND party_id IN (${sql.join(
-          partyIds.map((id) => sql`${id}`),
-          sql`, `
-        )})
-      ORDER BY party_id, created_at DESC, id DESC
-    `);
-    type LR = { party_id: unknown; running_balance: unknown };
-    const list = readExecuteRows<LR>(rows);
-    const map = new Map<number, string>();
-    for (const r of list) {
-      map.set(Number(r.party_id), String(r.running_balance ?? "0"));
-    }
-    return map;
   }
 
   async getRecentLedgerActivityRows(businessId: number, limit: number, offset: number) {

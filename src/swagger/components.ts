@@ -613,8 +613,6 @@ export const swaggerComponents = {
         "totalCredited",
         "totalRevenueNet",
         "totalPaid",
-        "totalPaidFromLedger",
-        "totalPaidFromInvoiceField",
         "totalOutstanding",
         "totalReceivables",
         "totalAdvanceBalance",
@@ -671,17 +669,6 @@ export const swaggerComponents = {
           example: 200000.0,
           description: "Sum of all PAYMENT credits on the party ledger for this business",
         },
-        totalPaidFromLedger: {
-          type: "number" as const,
-          example: 200000.0,
-          description: "Alias of totalPaid (ledger PAYMENT credits)",
-        },
-        totalPaidFromInvoiceField: {
-          type: "number" as const,
-          example: 210000.0,
-          description:
-            "Sum of invoices.paid_amount for FINAL sale invoices and sale returns only (may differ from ledger totals)",
-        },
         totalOutstanding: {
           type: "number" as const,
           example: 50000.5,
@@ -691,7 +678,8 @@ export const swaggerComponents = {
         totalReceivables: {
           type: "number" as const,
           example: 80000.0,
-          description: "Sum of positive party balances",
+          description:
+            "Outstanding on FINAL SALE_INVOICE documents only (sum of invoice total - paid amount for customer dues)",
         },
         totalAdvanceBalance: {
           type: "number" as const,
@@ -708,7 +696,6 @@ export const swaggerComponents = {
           example: 45,
           description: "Active items in catalog for this business",
         },
-        totalProducts: { type: "integer" as const },
         totalParties: {
           type: "integer" as const,
           example: 30,
@@ -746,7 +733,7 @@ export const swaggerComponents = {
           type: "array" as const,
           items: {
             type: "object" as const,
-            required: ["partyId", "partyName", "totalRevenue", "invoiceCount"],
+            required: ["partyId", "partyName", "totalRevenue"],
             properties: {
               partyId: { type: "integer" as const },
               partyName: { type: "string" as const, example: "ABC Industries" },
@@ -817,9 +804,21 @@ export const swaggerComponents = {
         todaySales: { type: "number" as const },
         monthSales: { type: "number" as const },
         totalPayables: { type: "number" as const },
-        overdueReceivables: { type: "number" as const },
-        overduePayables: { type: "number" as const },
-        cashAndBankBalance: { type: "number" as const },
+        overdueReceivables: {
+          type: "number" as const,
+          description:
+            "Overdue outstanding from FINAL SALE_INVOICE documents only (past due date, positive unpaid residual)",
+        },
+        overduePayables: {
+          type: "number" as const,
+          description:
+            "Overdue outstanding on FINAL PURCHASE_INVOICE documents only (past due date, positive unpaid residual)",
+        },
+        cashAndBankBalance: {
+          type: "number" as const,
+          description:
+            "Net cashflow proxy (total receipts - outbound payments), not ledger closing cash/bank",
+        },
         monthProfit: { type: "number" as const },
         salesVsPurchaseByMonth: {
           type: "array" as const,
@@ -830,8 +829,6 @@ export const swaggerComponents = {
               month: { type: "string" as const, example: "Apr 2026" },
               sales: { type: "number" as const },
               purchase: { type: "number" as const },
-              sale: { type: "number" as const },
-              purchases: { type: "number" as const },
             },
           },
         },
@@ -844,10 +841,7 @@ export const swaggerComponents = {
               partyId: { type: "integer" as const },
               partyName: { type: "string" as const },
               totalPayable: { type: "number" as const },
-              totalAmount: { type: "number" as const },
-              payable: { type: "number" as const },
               documentCount: { type: "integer" as const },
-              invoiceCount: { type: "integer" as const },
             },
           },
         },
@@ -870,15 +864,12 @@ export const swaggerComponents = {
               id: { type: "integer" as const },
               occurredAt: { type: "string" as const, format: "date-time" },
               entryType: { type: "string" as const, example: "SALE_INVOICE" },
-              type: { type: "string" as const },
               partyName: { type: "string" as const },
               amount: { type: "number" as const },
-              totalAmount: { type: "number" as const },
               mode: { type: "string" as const, nullable: true },
             },
           },
         },
-        summaryRevenue: { type: "number" as const },
         summaryPurchase: { type: "number" as const },
         summaryProfit: { type: "number" as const },
         grossMarginPercent: { type: "number" as const },
