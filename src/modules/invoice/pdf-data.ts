@@ -3,7 +3,16 @@ import { ApiError, ErrorCode } from "../../constants/index.js";
 import { db } from "../../db/client.js";
 import { items } from "../../db/schema/index.js";
 import type { InvoiceItemRow } from "../../types/invoice-processing.types.js";
-import { moneyAdd, moneyIsZero, moneySubtract, toMoneyString } from "../../utils/money.js";
+import { extractWebsiteFromExtraDetails } from "../../utils/extract-business-website.js";
+import {
+  moneyAdd,
+  moneyIsZero,
+  moneyPercent,
+  moneySubtract,
+  moneySum,
+  toMoneyString,
+} from "../../utils/money.js";
+import { resolveAssetUrlForHtml } from "../../utils/storage.js";
 import { businessRepository } from "../business/repository.js";
 import { partyRepository } from "../parties/repository.js";
 import { invoiceRepository } from "./repository.js";
@@ -61,8 +70,9 @@ export async function buildInvoicePdfData(invoice: InvoiceWithItems, businessId:
     const sgst = toMoneyString(row.sgst_amount);
     const igst = toMoneyString(row.igst_amount);
     const taxAmount = moneyAdd(moneyAdd(cgst, sgst), igst);
-    const lineTotal = toMoneyString(row.line_total);
-    const taxableAmount = moneySubtract(lineTotal, taxAmount);
+    /** Stored `line_total` is pre-GST taxable base (after line discount). */
+    const taxableBase = toMoneyString(row.line_total);
+    const lineAmountInclTax = moneyAdd(taxableBase, taxAmount);
     const master = row.item_id != null ? itemMap.get(row.item_id) : undefined;
     const discountPercent = row.discount_percent ?? "0";
     const discountAmount = toMoneyString(row.discount_amount ?? "0");
@@ -77,11 +87,17 @@ export async function buildInvoicePdfData(invoice: InvoiceWithItems, businessId:
       unitPrice: row.unit_price,
       discountPercent,
       discountAmount,
-      taxableAmount,
+      taxableAmount: taxableBase,
       taxAmount,
-      lineTotal,
+      lineTotal: lineAmountInclTax,
     };
   });
+
+  const lineItemsTaxableSum = moneySum(itemRows.map((r) => toMoneyString(r.line_total)));
+  const invDiscPct = toMoneyString(invoice.discount_percent ?? "0");
+  const invDiscAmt = toMoneyString(invoice.discount_amount ?? "0");
+  const invoiceDiscountPercentAmount = moneyPercent(lineItemsTaxableSum, invDiscPct);
+  const hasInvoiceLevelDiscount = !moneyIsZero(invDiscPct) || !moneyIsZero(invDiscAmt);
 
   const balanceDue = moneySubtract(
     toMoneyString(invoice.total_amount),
@@ -103,6 +119,11 @@ export async function buildInvoicePdfData(invoice: InvoiceWithItems, businessId:
     (invoice.consignee_state?.trim() ?? "") !== "" ||
     (invoice.consignee_postal_code?.trim() ?? "") !== "";
 
+  const [logoUrl, signatureUrl] = await Promise.all([
+    resolveAssetUrlForHtml(business.logo_url),
+    resolveAssetUrlForHtml(business.signature_url),
+  ]);
+
   return {
     invoiceNumber: invoice.invoice_number,
     invoiceDate: invoice.invoice_date,
@@ -114,6 +135,7 @@ export async function buildInvoicePdfData(invoice: InvoiceWithItems, businessId:
     roundOffAmount: invoice.round_off_amount ?? undefined,
     business: {
       name: business.name,
+      website: extractWebsiteFromExtraDetails(business.extra_details),
       gstin: business.gstin,
       email: business.email,
       phone: business.phone,
@@ -123,8 +145,8 @@ export async function buildInvoicePdfData(invoice: InvoiceWithItems, businessId:
       state: business.state,
       pincode: business.pincode,
       country: business.country,
-      signatureUrl: business.signature_url,
-      logoUrl: business.logo_url,
+      signatureUrl,
+      logoUrl,
     },
     party: {
       name: party.name,
@@ -150,6 +172,9 @@ export async function buildInvoicePdfData(invoice: InvoiceWithItems, businessId:
       : null,
     partyCardTitle: isSale ? "Customer (Ship To)" : "Vendor (Purchase From)",
     items: itemsForPdf,
+    lineItemsTaxableSum,
+    invoiceDiscountPercentAmount,
+    hasInvoiceLevelDiscount,
     subTotal: invoice.sub_total,
     discountAmount: invoice.discount_amount,
     discountPercent: invoice.discount_percent,

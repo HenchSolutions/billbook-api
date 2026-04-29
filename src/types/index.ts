@@ -4,5 +4,6 @@ export * from "./business-settings.types.js";
 export * from "./credit-note.types.js";
 export * from "./invoice.types.js";
 export * from "./invoice-processing.types.js";
+export * from "./invoice-pdf.types.js";
 export * from "./party-ledger.types.js";
 export * from "./receipt.types.js";

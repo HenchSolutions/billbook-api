@@ -1,6 +1,7 @@
 /**
  * Central place for Billbook transactional email HTML (and related plain-text where paired).
  * Transport lives in `utils/email.ts` (nodemailer).
+ * PDF documents (invoice HTML, react-pdf styles) live under `templates/pdf/`.
  */
 
 export { buildLowStockAlertEmail, type LowStockAlertEmailTemplateInput } from "./alerts.js";

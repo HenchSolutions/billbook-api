@@ -52,3 +52,36 @@ export async function getSignedUrl(
   if (error) throw new Error(`Signed URL generation failed: ${error.message}`);
   return data.signedUrl;
 }
+
+const ABSOLUTE_URL = /^https?:\/\//i;
+
+/**
+ * Value suitable for `img src` in generated HTML: absolute URLs are unchanged;
+ * storage bucket paths get a signed URL (long TTL for invoice/PDF embeds).
+ */
+export async function resolveAssetUrlForHtml(
+  stored: string | null | undefined,
+  expiresInSeconds: number = 60 * 60 * 24 * 7
+): Promise<string | null> {
+  const raw = (stored ?? "").trim();
+  if (!raw) return null;
+  if (ABSOLUTE_URL.test(raw) || raw.startsWith("data:")) return raw;
+  try {
+    const signed = await getSignedUrl(raw, expiresInSeconds);
+    return signed ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Download a text file from storage and return UTF-8 contents.
+ */
+export async function readTextFile(path: string): Promise<string | null> {
+  const client = getClient();
+  if (!client) return null;
+
+  const { data, error } = await client.storage.from(config.supabaseStorageBucket).download(path);
+  if (error) throw new Error(`Storage download failed: ${error.message}`);
+  return data.text();
+}

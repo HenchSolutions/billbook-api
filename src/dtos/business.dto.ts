@@ -96,9 +96,19 @@ export interface BusinessSettingsResponseDto {
   financialYearStartMonthSource: "business_settings" | "business_profile";
   businessProfileFinancialYearStart: number;
   defaultSellingPriceMarginPercent: string | null;
+  selectedInvoiceTemplateVersionId: number | null;
+  effectiveInvoiceTemplateVersionId: number | null;
+  platformDefaultInvoiceTemplateVersionId: number | null;
+  invoiceTemplateOptions: Array<{
+    templateId: number;
+    templateVersionId: number;
+    name: string;
+    slug: string;
+    previewUrl: string | null;
+  }>;
 }
 
-/** GET /business/dashboard response (sale-side legacy sections: SALE_INVOICE / SALE_RETURN). */
+/** GET /business/dashboard — matches `BusinessService.getBusinessDashboard`. */
 export interface BusinessDashboardResponseDto {
   business: {
     id: number;
@@ -106,82 +116,40 @@ export interface BusinessDashboardResponseDto {
     gstin: string | null;
     taxType: string;
   };
-  totalInvoices: number;
+  /** Trailing-12 net sale revenue (FINAL sale invoices − returns, credit notes by month). */
   totalRevenue: number;
-  totalInvoicedGross: number;
-  totalCredited: number;
-  totalRevenueNet: number;
-  totalPaid: number;
-  totalOutstanding: number;
   totalReceivables: number;
-  totalAdvanceBalance: number;
-  netOutstanding: number;
-  totalItems: number;
-  totalParties: number;
-  revenueByMonth: Array<{
-    month: string;
-    revenue: number;
-    invoiceCount: number;
-  }>;
-  topItems: Array<{
-    itemId: number;
-    itemName: string;
-    totalRevenue: number;
-    totalQuantity: number;
-  }>;
-  topCustomers: Array<{
+  topCustomersByReceivable: Array<{
     partyId: number;
     partyName: string;
-    totalRevenue: number;
-    invoiceCount?: number;
-    totalOutstanding?: number;
+    totalReceivable: number;
   }>;
-  invoiceStatusBreakdown: Array<{
-    status: string | null;
-    count: number;
-    totalAmount: number;
-  }>;
-  paymentStatusBreakdown: Array<{
-    status: string;
-    count: number;
-    totalAmount: number;
-    totalPaid: number;
-  }>;
-  recentInvoices: Array<{
-    id: number;
-    invoiceNumber: string;
-    invoiceDate: Date | string;
-    partyName: string;
-    totalAmount: number;
-    paidAmount: number;
-    status: string | null;
-  }>;
-  snapshotDate?: string;
-  todaySales?: number;
-  monthSales?: number;
-  totalPayables?: number;
-  overdueReceivables?: number;
-  overduePayables?: number;
-  cashAndBankBalance?: number;
-  monthProfit?: number;
-  salesVsPurchaseByMonth?: Array<{
+  snapshotDate: string;
+  todaySales: number;
+  monthSales: number;
+  totalPayables: number;
+  overdueReceivables: number;
+  overduePayables: number;
+  cashAndBankBalance: number;
+  monthProfit: number;
+  salesVsPurchaseByMonth: Array<{
     month: string;
     sales: number;
     purchase: number;
   }>;
-  topVendors?: Array<{
+  topVendors: Array<{
     partyId: number;
     partyName: string;
     totalPayable: number;
-    documentCount?: number;
+    documentCount: number;
   }>;
-  stockPulse?: {
+  stockPulse: {
     lowStockCount: number;
     outOfStockCount: number;
     deadStockCount: number;
     fastMovingCount: number;
   };
-  recentLedgerActivity?: Array<{
+  recentLedgerActivity: Array<{
     id: number;
     occurredAt: Date | string;
     entryType: string;
@@ -189,9 +157,8 @@ export interface BusinessDashboardResponseDto {
     amount: number;
     mode: string | null;
   }>;
-  summaryPurchase?: number;
-  summaryProfit?: number;
-  grossMarginPercent?: number;
+  summaryPurchase: number;
+  grossMarginPercent: number;
 }
 
 export function toBusinessProfileResponseDto(business: BusinessRow): BusinessProfileResponseDto {

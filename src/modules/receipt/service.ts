@@ -789,7 +789,7 @@ export class ReceiptService {
           };
         }
       } catch {
-        /* regenerate */
+        void 0;
       }
     }
 

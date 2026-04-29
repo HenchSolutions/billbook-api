@@ -78,7 +78,11 @@ export class BusinessController {
 
   async updateSettings(req: Request, res: Response) {
     const validated = UpdateBusinessSettingsSchema.parse(req.body);
-    const data = await businessService.updateBusinessSettings(getBusinessId(req), validated);
+    const data = await businessService.updateBusinessSettings(
+      getBusinessId(req),
+      validated,
+      getUserId(req)
+    );
     return ResponseHelper.success(res, data, "Business settings updated successfully");
   }
 

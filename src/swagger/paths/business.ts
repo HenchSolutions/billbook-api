@@ -48,7 +48,7 @@ export const swaggerPathsBusiness = {
     get: {
       summary: "Get business document settings (effective values)",
       description:
-        "Invoice/receipt/outbound prefixes & sequence baselines, optional default due days, FY month for numbering. Any authenticated business member.",
+        "Invoice/receipt/outbound prefixes & sequence baselines, optional default due days, FY month for numbering, and selectable published platform invoice templates (with preview URLs). Any authenticated business member.",
       tags: ["Business"],
       security: [{ BearerAuth: [] }],
       responses: {
@@ -66,7 +66,7 @@ export const swaggerPathsBusiness = {
     put: {
       summary: "Update business document settings (partial)",
       description:
-        "OWNER only. Send at least one field. Use `null` to clear an override (prefix → default INV/REC/PAY; sequence → 1; defaultDueDays → off; financialYearStartMonth → use business profile).",
+        "OWNER only. Send at least one field. Use `null` to clear an override (prefix → default INV/REC/PAY; sequence → 1; defaultDueDays → off; financialYearStartMonth → use business profile; invoiceTemplateVersionId → platform default).",
       tags: ["Business"],
       security: [{ BearerAuth: [] }],
       requestBody: {

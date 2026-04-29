@@ -37,6 +37,14 @@ export const config = {
   supabaseUrl: process.env.SUPABASE_URL || "",
   supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY || "",
   supabaseStorageBucket: process.env.SUPABASE_STORAGE_BUCKET || "invoices",
+  openAiApiKey: process.env.OPENAI_API_KEY || "",
+  /** AI model strategy: fast model first, escalate to powerful only when quality gate fails. */
+  openAiModel: "gpt-4.1-mini",
+  openAiTemplateModels: ["gpt-4.1-mini", "gpt-5.4"],
+  openAiTemplateRepairModel: "gpt-5.4",
+  invoiceTemplateMinQualityDraft: 55,
+  invoiceTemplateMinQualityPublish: 80,
+  invoiceTemplateDebugLogs: parseEnvBool(process.env.INVOICE_TEMPLATE_DEBUG_LOGS, isDev),
 
   trialRegistrationValidityDays: parseInt(process.env.TRIAL_REGISTRATION_VALIDITY_DAYS || "30", 10),
 

@@ -13,6 +13,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { INVOICE_STATUS_DRAFT, INVOICE_TYPE_SALE_INVOICE } from "../../constants/index.js";
 import { businesses } from "./business.schema.js";
+import { invoiceTemplateVersions } from "./invoice-templates.schema.js";
 import { items } from "./items.schema.js";
 import { parties, partyConsignees } from "./parties.schema.js";
 import { stockEntries } from "./stock.schema.js";
@@ -74,6 +75,10 @@ export const invoices = pgTable(
     /** Set when status becomes CANCELLED (draft cancellation). */
     cancellation_reason: text("cancellation_reason"),
     storage_path: varchar("storage_path", { length: 255 }),
+    invoice_template_version_id: integer("invoice_template_version_id").references(
+      () => invoiceTemplateVersions.id,
+      { onDelete: "set null" }
+    ),
     is_deleted: boolean("is_deleted").default(false).notNull(),
     deleted_at: timestamp("deleted_at"),
     created_by: integer("created_by").references(() => users.id),
@@ -126,6 +131,10 @@ export const invoicesRelations = relations(invoices, ({ many, one }) => ({
   createdBy: one(users, {
     fields: [invoices.created_by],
     references: [users.id],
+  }),
+  invoiceTemplateVersion: one(invoiceTemplateVersions, {
+    fields: [invoices.invoice_template_version_id],
+    references: [invoiceTemplateVersions.id],
   }),
 }));
 

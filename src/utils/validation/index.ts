@@ -12,9 +12,13 @@ export {
 
 export {
   AdminLoginSchema,
+  AssignInvoiceTemplateSchema,
   ExtendBusinessValiditySchema,
   ListAdminBusinessesQuerySchema,
   ListAdminTransactionsQuerySchema,
+  PublishInvoiceTemplateSchema,
+  ReoptimizeInvoiceTemplateSchema,
+  UploadInvoiceTemplateSchema,
 } from "./admin.js";
 
 export {

@@ -8,6 +8,7 @@ export * from "./business-settings.schema.js";
 export * from "./categories.schema.js";
 export * from "./idempotency.schema.js";
 export * from "./invoice-communications.schema.js";
+export * from "./invoice-templates.schema.js";
 export * from "./invoices.schema.js";
 export * from "./otp.schema.js";
 export * from "./parties.schema.js";

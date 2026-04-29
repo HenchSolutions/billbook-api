@@ -8,8 +8,8 @@ export function buildRateLabel(values: Array<string | null | undefined>): string
     const normalized = toMoneyString(v);
     if (normalized !== "0.00") rates.add(normalized);
   }
-  if (rates.size === 0) return "0%";
-  if (rates.size === 1) return `${Array.from(rates)[0]}%`;
+  if (rates.size === 0) return "0.00";
+  if (rates.size === 1) return Array.from(rates)[0];
   return "Varies";
 }
 
