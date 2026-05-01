@@ -67,7 +67,9 @@ export class BusinessController {
   }
 
   async getDashboard(req: Request, res: Response) {
-    const dashboard = await businessService.getBusinessDashboard(getBusinessId(req));
+    const rawFilter = req.query.filter;
+    const filter = rawFilter === "monthly" || rawFilter === "overall" ? rawFilter : undefined;
+    const dashboard = await businessService.getBusinessDashboard(getBusinessId(req), filter);
     return ResponseHelper.success(res, dashboard, "Dashboard data retrieved successfully");
   }
 

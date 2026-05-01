@@ -162,9 +162,18 @@ export class ReportingRepository {
       .limit(limit);
   }
 
-  async getDashboardReceiptTotals(businessId: number, startDate: Date, endDate: Date) {
-    const start = startOfDay(startDate);
-    const end = endOfDay(endDate);
+  async getDashboardReceiptTotals(
+    businessId: number,
+    startDate: Date | null,
+    endDate: Date | null
+  ) {
+    const dateFilter =
+      startDate && endDate
+        ? [
+            gte(receipts.received_at, startOfDay(startDate)),
+            lte(receipts.received_at, endOfDay(endDate)),
+          ]
+        : [];
 
     const rows = await db
       .select({
@@ -172,13 +181,7 @@ export class ReportingRepository {
         totalAmount: sql<string>`coalesce(sum(cast(${receipts.total_amount} as numeric)), 0)::text`,
       })
       .from(receipts)
-      .where(
-        and(
-          eq(receipts.business_id, businessId),
-          gte(receipts.received_at, start),
-          lte(receipts.received_at, end)
-        )
-      );
+      .where(and(eq(receipts.business_id, businessId), ...dateFilter));
 
     return {
       count: Number(rows[0]?.count ?? 0),
@@ -186,9 +189,18 @@ export class ReportingRepository {
     };
   }
 
-  async getDashboardInvoiceTotals(businessId: number, startDate: Date, endDate: Date) {
-    const start = startOfDay(startDate);
-    const end = endOfDay(endDate);
+  async getDashboardInvoiceTotals(
+    businessId: number,
+    startDate: Date | null,
+    endDate: Date | null
+  ) {
+    const dateFilter =
+      startDate && endDate
+        ? [
+            gte(invoices.invoice_date, startOfDay(startDate)),
+            lte(invoices.invoice_date, endOfDay(endDate)),
+          ]
+        : [];
 
     const rows = await db
       .select({
@@ -197,12 +209,7 @@ export class ReportingRepository {
       })
       .from(invoices)
       .where(
-        and(
-          eq(invoices.business_id, businessId),
-          eq(invoices.is_deleted, false),
-          gte(invoices.invoice_date, start),
-          lte(invoices.invoice_date, end)
-        )
+        and(eq(invoices.business_id, businessId), eq(invoices.is_deleted, false), ...dateFilter)
       );
 
     return {
@@ -281,9 +288,14 @@ export class ReportingRepository {
       .limit(limit);
   }
 
-  async getDashboardPayoutTotals(businessId: number, startDate: Date, endDate: Date) {
-    const start = startOfDay(startDate);
-    const end = endOfDay(endDate);
+  async getDashboardPayoutTotals(businessId: number, startDate: Date | null, endDate: Date | null) {
+    const dateFilter =
+      startDate && endDate
+        ? [
+            gte(payments.created_at, startOfDay(startDate)),
+            lte(payments.created_at, endOfDay(endDate)),
+          ]
+        : [];
 
     const rows = await db
       .select({
@@ -295,8 +307,7 @@ export class ReportingRepository {
         and(
           eq(payments.business_id, businessId),
           isNotNull(payments.payment_category),
-          gte(payments.created_at, start),
-          lte(payments.created_at, end)
+          ...dateFilter
         )
       );
 

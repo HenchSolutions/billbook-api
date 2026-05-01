@@ -180,9 +180,19 @@ export const swaggerPathsBusiness = {
     get: {
       summary: "Get business dashboard metrics",
       description:
-        "Authenticated business dashboard snapshot (no query params). See `DashboardMetrics`.",
+        "Business dashboard snapshot. Optional `filter` param controls the scope of period KPIs (`monthSales`, `monthProfit`, `summaryPurchase`, `grossMarginPercent`):\n- `filter=monthly` (default) — current calendar month\n- `filter=overall` — all-time totals\n\n`todaySales`, receivables/payables snapshots, charts, and stock pulse are always returned as-is.",
       tags: ["Business"],
       security: [{ BearerAuth: [] }],
+      parameters: [
+        {
+          name: "filter",
+          in: "query" as const,
+          required: false,
+          schema: { type: "string" as const, enum: ["monthly", "overall"] as const },
+          description:
+            "`monthly` = current calendar month KPIs (default); `overall` = all-time KPIs.",
+        },
+      ],
       responses: {
         "200": {
           description:

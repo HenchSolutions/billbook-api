@@ -1,4 +1,5 @@
 import type { InvoiceType } from "../../constants/enums.js";
+import { ApiError, ErrorCode } from "../../constants/index.js";
 import type {
   AgingBucketKey,
   CreditNoteRegisterResponseDto,
@@ -356,11 +357,37 @@ export class ReportingService {
 
   async getDashboard(
     businessId: number,
-    startDate: string,
-    endDate: string
+    filter?: "monthly" | "overall",
+    startDate?: string,
+    endDate?: string
   ): Promise<DashboardResponseDto> {
-    const start = new Date(startDate);
-    const end = new Date(endDate);
+    let start: Date | null;
+    let end: Date | null;
+    let periodStartDate: string | null;
+    let periodEndDate: string | null;
+
+    if (filter === "monthly") {
+      const now = new Date();
+      start = new Date(now.getFullYear(), now.getMonth(), 1);
+      end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+      periodStartDate = isoDateOnly(start);
+      periodEndDate = isoDateOnly(end);
+    } else if (filter === "overall") {
+      start = null;
+      end = null;
+      periodStartDate = null;
+      periodEndDate = null;
+    } else {
+      if (startDate === undefined || endDate === undefined) {
+        throw new ApiError(400, "startDate and endDate are required when filter is not provided", {
+          code: ErrorCode.BAD_REQUEST,
+        });
+      }
+      start = new Date(startDate);
+      end = new Date(endDate);
+      periodStartDate = startDate;
+      periodEndDate = endDate;
+    }
 
     const [receiptTotals, invoiceTotals, payoutTotals, summaries] = await Promise.all([
       reportingRepository.getDashboardReceiptTotals(businessId, start, end),
@@ -384,7 +411,8 @@ export class ReportingService {
     }
 
     return {
-      period: { startDate, endDate },
+      filter: filter ?? null,
+      period: { startDate: periodStartDate, endDate: periodEndDate },
       receipts: {
         count: receiptTotals.count,
         totalAmount: toMoneyString(receiptTotals.totalAmount),

@@ -183,7 +183,10 @@ export interface CreditNoteRegisterResponseDto {
 }
 
 export interface DashboardResponseDto {
-  period: { startDate: string; endDate: string };
+  /** "monthly" = current calendar month, "overall" = all-time, null = explicit date range. */
+  filter: "monthly" | "overall" | null;
+  /** null for both dates when filter=overall. */
+  period: { startDate: string | null; endDate: string | null };
   receipts: { count: number; totalAmount: string };
   invoices: { count: number; totalAmount: string };
   payouts: { count: number; totalAmount: string };

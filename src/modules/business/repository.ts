@@ -23,6 +23,7 @@ import {
   businessTransactions,
   payments,
   receipts,
+  stockEntries,
 } from "../../db/schema/index.js";
 import { BaseRepository } from "../../utils/base-repository.js";
 
@@ -51,6 +52,13 @@ function zonedMonthMatchTs(
   return tz === "UTC"
     ? sql`to_char((${col})::timestamp, 'YYYY-MM') = to_char((now() AT TIME ZONE 'UTC')::timestamp, 'YYYY-MM')`
     : sql`to_char(timezone('Asia/Kolkata', ${col}::timestamp), 'YYYY-MM') = to_char(timezone('Asia/Kolkata', now()), 'YYYY-MM')`;
+}
+
+// For PostgreSQL `date` columns (no time component) — compare month against the business timezone anchor.
+function zonedMonthMatchDateCol(col: typeof stockEntries.purchase_date, tz: DashboardTz) {
+  return tz === "UTC"
+    ? sql`to_char(${col}, 'YYYY-MM') = to_char((now() AT TIME ZONE 'UTC')::date, 'YYYY-MM')`
+    : sql`to_char(${col}, 'YYYY-MM') = to_char((timezone('Asia/Kolkata', now()))::date, 'YYYY-MM')`;
 }
 
 function zonedAnchorDate(tz: DashboardTz) {
@@ -916,6 +924,121 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
       deadStockCount: Number(row?.dead_stock_count ?? 0),
       fastMovingCount: Number(row?.fast_moving_count ?? 0),
     };
+  }
+
+  /** Cost of manually added stock (ADD_STOCK entries, not from purchase invoices) for the current month. */
+  async getStockEntryCostForZonedMonth(businessId: number, tz: DashboardTz): Promise<string> {
+    const rows = await db
+      .select({
+        sum: sql<string>`COALESCE(SUM(
+          COALESCE(CAST(${stockEntries.purchase_price} AS numeric), 0) * CAST(${stockEntries.quantity} AS numeric)
+        ), 0)::text`,
+      })
+      .from(stockEntries)
+      .where(
+        and(
+          eq(stockEntries.business_id, businessId),
+          eq(stockEntries.is_active, true),
+          eq(stockEntries.entry_source, "ADD_STOCK"),
+          zonedMonthMatchDateCol(stockEntries.purchase_date, tz)
+        )
+      );
+    return rows[0]?.sum ?? "0";
+  }
+
+  /** Cost of manually added stock (ADD_STOCK entries) — all time. */
+  async getStockEntryCostAllTime(businessId: number): Promise<string> {
+    const rows = await db
+      .select({
+        sum: sql<string>`COALESCE(SUM(
+          COALESCE(CAST(${stockEntries.purchase_price} AS numeric), 0) * CAST(${stockEntries.quantity} AS numeric)
+        ), 0)::text`,
+      })
+      .from(stockEntries)
+      .where(
+        and(
+          eq(stockEntries.business_id, businessId),
+          eq(stockEntries.is_active, true),
+          eq(stockEntries.entry_source, "ADD_STOCK")
+        )
+      );
+    return rows[0]?.sum ?? "0";
+  }
+
+  /** All-time net purchase from invoices (PURCHASE_INVOICE − PURCHASE_RETURN), FINAL only. */
+  async getPurchaseNetAllTime(businessId: number): Promise<string> {
+    const rows = await db
+      .select({
+        net: sql<string>`COALESCE(SUM(
+          CASE
+            WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_PURCHASE_INVOICE} THEN CAST(${invoices.total_amount} AS numeric)
+            WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_PURCHASE_RETURN} THEN -CAST(${invoices.total_amount} AS numeric)
+            ELSE 0
+          END
+        ), 0)::text`,
+      })
+      .from(invoices)
+      .where(
+        and(
+          eq(invoices.business_id, businessId),
+          eq(invoices.status, INVOICE_STATUS_FINAL),
+          eq(invoices.is_deleted, false),
+          inArray(invoices.invoice_type, [...INVOICE_TYPES_PURCHASE_DASHBOARD])
+        )
+      );
+    return rows[0]?.net ?? "0";
+  }
+
+  /** All-time net sales from invoices (SALE_INVOICE − SALE_RETURN), FINAL only. */
+  async getSalesNetAllTime(businessId: number): Promise<string> {
+    const rows = await db
+      .select({
+        net: sql<string>`COALESCE(SUM(
+          CASE
+            WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_INVOICE} THEN CAST(${invoices.total_amount} AS numeric)
+            WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_RETURN} THEN -CAST(${invoices.total_amount} AS numeric)
+            ELSE 0
+          END
+        ), 0)::text`,
+      })
+      .from(invoices)
+      .where(
+        and(
+          eq(invoices.business_id, businessId),
+          eq(invoices.status, INVOICE_STATUS_FINAL),
+          eq(invoices.is_deleted, false),
+          inArray(invoices.invoice_type, [...INVOICE_TYPES_SALES_DASHBOARD])
+        )
+      );
+    return rows[0]?.net ?? "0";
+  }
+
+  /** All-time sum of FINAL credit notes. */
+  async getCreditNotesAllTime(businessId: number): Promise<string> {
+    const rows = await db
+      .select({
+        sum: sql<string>`COALESCE(SUM(CAST(${creditNotes.amount} AS numeric)), 0)::text`,
+      })
+      .from(creditNotes)
+      .where(
+        and(
+          eq(creditNotes.business_id, businessId),
+          eq(creditNotes.status, INVOICE_STATUS_FINAL),
+          eq(creditNotes.is_deleted, false)
+        )
+      );
+    return rows[0]?.sum ?? "0";
+  }
+
+  /** All-time sum of EXPENSE outbound payments. */
+  async getExpenseOutboundAllTime(businessId: number): Promise<string> {
+    const rows = await db
+      .select({
+        sum: sql<string>`COALESCE(SUM(CAST(${payments.amount} AS numeric)), 0)::text`,
+      })
+      .from(payments)
+      .where(and(eq(payments.business_id, businessId), eq(payments.payment_category, "EXPENSE")));
+    return rows[0]?.sum ?? "0";
   }
 }
 
