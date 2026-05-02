@@ -125,7 +125,12 @@ export class ReportingController {
 
   async getDashboard(req: Request, res: Response) {
     const q = DashboardQuerySchema.parse(req.query);
-    const report = await reportingService.getDashboard(getBusinessId(req), q.startDate, q.endDate);
+    const report = await reportingService.getDashboard(
+      getBusinessId(req),
+      q.filter,
+      q.startDate,
+      q.endDate
+    );
     return ResponseHelper.success(res, report, "Dashboard retrieved successfully");
   }
 }

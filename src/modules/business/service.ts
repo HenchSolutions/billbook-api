@@ -504,10 +504,12 @@ export class BusinessService {
     return deleted;
   }
 
-  async getBusinessDashboard(businessId: number) {
+  async getBusinessDashboard(businessId: number, filter?: "monthly" | "overall") {
     const business = await this.getBusinessProfile(businessId);
     const tz = toDashboardTz(business.country ?? null);
     const snapshotDate = formatIsoDateInTimeZone(new Date(), tz);
+
+    const isOverall = filter === "overall";
 
     const [
       revenueByMonthInvoices,
@@ -519,14 +521,15 @@ export class BusinessService {
       overduePayablesStr,
       topVendorsRows,
       todaySalesStr,
-      monthSalesInvoicesStr,
-      creditNotesMonthStr,
-      monthPurchaseStr,
-      expenseMonthStr,
+      salesInvoicesStr,
+      creditNotesStr,
+      purchaseInvoicesStr,
+      expenseStr,
       cashBankProxyStr,
       purchaseByMonthRows,
       ledgerActivityRows,
       stockPulse,
+      stockEntryCostStr,
     ] = await Promise.all([
       businessRepository.getRevenueByMonth(businessId, 12),
       businessRepository.getCreditNotesByMonth(businessId, 12),
@@ -537,10 +540,18 @@ export class BusinessService {
       businessRepository.getOverduePayablesAmount(businessId, tz),
       businessRepository.getTopVendorsByPayable(businessId, DASHBOARD_HOME_TOP_LIMIT),
       businessRepository.getSalesNetForZonedDay(businessId, tz),
-      businessRepository.getSalesNetForZonedMonth(businessId, tz),
-      businessRepository.getCreditNotesTotalForZonedMonth(businessId, tz),
-      businessRepository.getPurchaseNetForZonedMonth(businessId, tz),
-      businessRepository.getExpenseOutboundTotalForZonedMonth(businessId, tz),
+      isOverall
+        ? businessRepository.getSalesNetAllTime(businessId)
+        : businessRepository.getSalesNetForZonedMonth(businessId, tz),
+      isOverall
+        ? businessRepository.getCreditNotesAllTime(businessId)
+        : businessRepository.getCreditNotesTotalForZonedMonth(businessId, tz),
+      isOverall
+        ? businessRepository.getPurchaseNetAllTime(businessId)
+        : businessRepository.getPurchaseNetForZonedMonth(businessId, tz),
+      isOverall
+        ? businessRepository.getExpenseOutboundAllTime(businessId)
+        : businessRepository.getExpenseOutboundTotalForZonedMonth(businessId, tz),
       businessRepository.getCashAndBankBalanceProxy(businessId),
       businessRepository.getPurchaseByMonth(businessId, 12),
       businessRepository.getRecentLedgerActivityRows(
@@ -549,6 +560,9 @@ export class BusinessService {
         0
       ),
       businessRepository.getDashboardStockPulse(businessId),
+      isOverall
+        ? businessRepository.getStockEntryCostAllTime(businessId)
+        : businessRepository.getStockEntryCostForZonedMonth(businessId, tz),
     ]);
 
     const byMonth = new Map<string, { month: string; revenue: number; invoiceCount: number }>();
@@ -569,15 +583,21 @@ export class BusinessService {
     );
 
     const totalReceivables = Number(totalReceivablesCustomerStr || 0);
-    const totalRevenueNet = revenueByMonth.reduce((acc, row) => acc + row.revenue, 0);
 
-    const monthSalesNet = Number(monthSalesInvoicesStr || 0) - Number(creditNotesMonthStr || 0);
-    const monthPurchaseNet = Number(monthPurchaseStr || 0);
-    const expenseMonthNum = Number(expenseMonthStr || 0);
-    const monthProfit = monthSalesNet - monthPurchaseNet - expenseMonthNum;
-    const marginNumerator = monthSalesNet - monthPurchaseNet;
+    const salesNet = Number(salesInvoicesStr || 0) - Number(creditNotesStr || 0);
+
+    // For overall: use the all-time net sales already fetched.
+    // For monthly: sum the 12-month chart data (trailing revenue rolling figure).
+    const totalRevenueNet = isOverall
+      ? salesNet
+      : revenueByMonth.reduce((acc, row) => acc + row.revenue, 0);
+    // purchaseNet includes invoiced purchases + cost of manually added stock entries
+    const purchaseNet = Number(purchaseInvoicesStr || 0) + Number(stockEntryCostStr || 0);
+    const expenseNum = Number(expenseStr || 0);
+    const periodProfit = salesNet - purchaseNet - expenseNum;
+    const marginNumerator = salesNet - purchaseNet;
     const grossMarginPercent =
-      monthSalesNet !== 0 ? Math.round((10000 * marginNumerator) / monthSalesNet) / 100 : 0;
+      salesNet !== 0 ? Math.round((10000 * marginNumerator) / salesNet) / 100 : 0;
 
     const purchaseAmountByYm = new Map(
       purchaseByMonthRows.map((r) => [r.month, Number(r.purchase || 0)])
@@ -603,6 +623,7 @@ export class BusinessService {
     const overduePayables = Math.min(Number(overduePayablesStr || 0), totalPayables);
 
     return {
+      filter: filter ?? null,
       business: {
         id: business.id,
         name: business.name,
@@ -610,7 +631,6 @@ export class BusinessService {
         taxType: business.tax_type,
       },
       totalRevenue: totalRevenueNet,
-      totalRevenueNet: totalRevenueNet,
       totalReceivables,
       topCustomersByReceivable: topCustomersRows.map((item) => ({
         partyId: item.partyId,
@@ -619,12 +639,12 @@ export class BusinessService {
       })),
       snapshotDate,
       todaySales: Number(todaySalesStr || 0),
-      monthSales: monthSalesNet,
+      monthSales: salesNet,
       totalPayables,
       overdueReceivables,
       overduePayables,
       cashAndBankBalance: Number(cashBankProxyStr || 0),
-      monthProfit,
+      monthProfit: periodProfit,
       salesVsPurchaseByMonth,
       topVendors: topVendorsRows.map((v) => {
         const totalPayable = Number(v.totalPayable || 0);
@@ -652,7 +672,7 @@ export class BusinessService {
           mode: mapDashboardPaymentMode(row.paymentMethod),
         };
       }),
-      summaryPurchase: monthPurchaseNet,
+      summaryPurchase: purchaseNet,
       grossMarginPercent,
     };
   }

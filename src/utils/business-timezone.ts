@@ -1,7 +1,8 @@
 export function inferIanaTimeZoneFromCountry(country: string | null | undefined): string {
   const c = (country ?? "").trim().toLowerCase();
-  if (c === "india" || c === "in") return "Asia/Kolkata";
-  return "UTC";
+  // Explicit non-India country → UTC. Unset or India → IST (product default).
+  if (c !== "" && c !== "india" && c !== "in") return "UTC";
+  return "Asia/Kolkata";
 }
 
 export function formatIsoDateInTimeZone(d: Date, iana: string): string {
