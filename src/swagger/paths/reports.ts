@@ -226,27 +226,37 @@ export const swaggerPathsReports = {
   "/api/reports/dashboard": {
     get: {
       summary: "Dashboard",
-      description: `Period totals from receipts, invoices, payouts; plus receivables and payables snapshots from party ledger (debtors / creditors). Max ${MAX_REPORT_DATE_RANGE_MONTHS}-month range.`,
+      description: `Period totals from receipts, invoices, payouts; plus point-in-time receivables and payables from party ledger.\n\n**Filter modes** (mutually exclusive with startDate/endDate):\n- \`filter=monthly\` — current calendar month (dates auto-computed, no startDate/endDate needed)\n- \`filter=overall\` — all-time totals (no date filter applied to period metrics)\n- No filter — explicit \`startDate\` + \`endDate\` required (max ${MAX_REPORT_DATE_RANGE_MONTHS}-month range)`,
       tags: ["Reports"],
       security: [{ BearerAuth: [] }],
       parameters: [
         {
+          name: "filter",
+          in: "query" as const,
+          required: false,
+          schema: { type: "string" as const, enum: ["monthly", "overall"] as const },
+          description:
+            "Shorthand filter mode. When set, startDate/endDate are ignored. `monthly` = current calendar month; `overall` = all-time.",
+        },
+        {
           name: "startDate",
           in: "query" as const,
-          required: true,
-          schema: { type: "string" as const, format: "date" },
+          required: false,
+          schema: { type: "string" as const, format: "date", example: "2026-01-01" },
+          description: "Required when filter is not provided.",
         },
         {
           name: "endDate",
           in: "query" as const,
-          required: true,
-          schema: { type: "string" as const, format: "date" },
+          required: false,
+          schema: { type: "string" as const, format: "date", example: "2026-01-31" },
+          description: "Required when filter is not provided.",
         },
       ],
       responses: {
         "200": {
           description:
-            "Standard success envelope; `data` is ReportsDashboard (monetary fields as decimal strings).",
+            "Standard success envelope; `data` is ReportsDashboard (monetary fields as decimal strings). `period.startDate` and `period.endDate` are null when filter=overall.",
           content: {
             "application/json": {
               schema: successEnvelope("#/components/schemas/ReportsDashboard"),

@@ -110,6 +110,7 @@ export interface BusinessSettingsResponseDto {
 
 /** GET /business/dashboard — matches `BusinessService.getBusinessDashboard`. */
 export interface BusinessDashboardResponseDto {
+  filter: "monthly" | "overall" | null;
   business: {
     id: number;
     name: string;

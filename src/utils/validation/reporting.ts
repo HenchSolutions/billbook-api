@@ -73,14 +73,37 @@ export const ReceivablesAgingQuerySchema = z.object({
     .optional(),
 });
 
-/** Dashboard KPIs for a period (same 12‑month max range). */
+/**
+ * Dashboard KPIs. Supports two modes:
+ *  - filter=monthly : auto-computes current calendar month; startDate/endDate ignored.
+ *  - filter=overall : all-time totals; no date filter applied to period metrics.
+ *  - No filter      : explicit startDate + endDate required (same 12-month max range as before).
+ */
 export const DashboardQuerySchema = z
   .object({
-    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "startDate must be YYYY-MM-DD"),
-    endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "endDate must be YYYY-MM-DD"),
+    filter: z.enum(["monthly", "overall"]).optional(),
+    startDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "startDate must be YYYY-MM-DD")
+      .optional(),
+    endDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "endDate must be YYYY-MM-DD")
+      .optional(),
   })
   .refine(
     (data) => {
+      if (data.filter) return true;
+      return !!data.startDate && !!data.endDate;
+    },
+    {
+      message: "startDate and endDate are required when filter is not provided",
+      path: ["startDate"],
+    }
+  )
+  .refine(
+    (data) => {
+      if (data.filter || !data.startDate || !data.endDate) return true;
       const start = new Date(data.startDate);
       const end = new Date(data.endDate);
       const diffMs = end.getTime() - start.getTime();
@@ -92,7 +115,10 @@ export const DashboardQuerySchema = z
       path: ["endDate"],
     }
   )
-  .refine((data) => new Date(data.startDate) <= new Date(data.endDate), {
-    message: "startDate must be before or equal to endDate",
-    path: ["startDate"],
-  });
+  .refine(
+    (data) => {
+      if (data.filter || !data.startDate || !data.endDate) return true;
+      return new Date(data.startDate) <= new Date(data.endDate);
+    },
+    { message: "startDate must be before or equal to endDate", path: ["startDate"] }
+  );
