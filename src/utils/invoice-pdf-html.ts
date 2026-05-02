@@ -11,6 +11,13 @@ const DEFAULT_CURRENCY_SYMBOL = "\u20B9";
 
 Handlebars.registerHelper("inc", (value: unknown) => Number(value) + 1);
 
+/** Subexpression helper: `{{#each (splitLines notes)}}` — one line per note row. */
+Handlebars.registerHelper("splitLines", (value: unknown) => {
+  const s = String(value ?? "");
+  if (!s.trim()) return [];
+  return s.replace(/\r\n/g, "\n").split("\n");
+});
+
 export interface InvoiceHtmlTemplateDefinition {
   html: string;
   css: string;

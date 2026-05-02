@@ -70,6 +70,8 @@ interface ModelAttempt {
 
 const ALLOWED_BLOCK_HELPERS = new Set(["if", "each", "unless"]);
 const ALLOWED_SPECIAL_EXPRESSIONS = new Set(["else"]);
+/** Mustache helpers allowed as `{{helperName some.path}}` / `(helperName some.path)` subexpressions. */
+const ALLOWED_MUSTACHE_HELPERS = new Set(["splitLines"]);
 
 function templateDebugLog(message: string, data?: Record<string, unknown>) {
   if (!config.invoiceTemplateDebugLogs) return;
@@ -196,6 +198,13 @@ function validateTemplate(html: string): {
     if (!simplePath.test(first)) {
       disallowedExpressions.push(expr);
     } else if (exprParts.length > 1) {
+      if (
+        exprParts.length === 2 &&
+        ALLOWED_MUSTACHE_HELPERS.has(first) &&
+        simplePath.test(exprParts[1] ?? "")
+      ) {
+        continue;
+      }
       // Multiple tokens with a plain word first = helper call with arguments (e.g. {{inc @index}})
       disallowedExpressions.push(expr);
     }
