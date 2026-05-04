@@ -1,5 +1,6 @@
-import { Document, Page, Text, View, StyleSheet, pdf, Image } from "@react-pdf/renderer";
+import { Document, Page, Text, View, pdf, Image } from "@react-pdf/renderer";
 import React from "react";
+import { receiptPdfStyles as styles } from "../templates/pdf/receipt/styles.js";
 import { registerNotoSansForPdf } from "./pdf-fonts.js";
 
 export interface ReceiptPdfData {
@@ -75,134 +76,6 @@ function humanizePaymentMethod(m: string): string {
     .join(" ");
 }
 
-const styles = StyleSheet.create({
-  page: {
-    paddingTop: 32,
-    paddingBottom: 40,
-    paddingHorizontal: 36,
-    fontSize: 10,
-    color: "#111827",
-    fontFamily: "NotoSans",
-  },
-  headerBar: {
-    backgroundColor: "#111827",
-    padding: 18,
-    borderRadius: 8,
-    marginBottom: 20,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-  },
-  headerLeft: { flexGrow: 1, paddingRight: 12 },
-  logoContainer: {
-    width: 52,
-    height: 52,
-    marginRight: 14,
-    borderRadius: 8,
-    overflow: "hidden",
-    backgroundColor: "#374151",
-  },
-  logoImage: { width: 52, height: 52, objectFit: "contain" },
-  logoInitialsBox: {
-    width: 52,
-    height: 52,
-    borderRadius: 8,
-    backgroundColor: "#4B5563",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  logoInitialsText: { fontSize: 18, fontWeight: 700, color: "#FFFFFF" },
-  headerBusinessName: { fontSize: 17, color: "#FFFFFF", fontWeight: 700 },
-  headerMeta: { marginTop: 6, color: "#D1D5DB", fontSize: 9, lineHeight: 1.4 },
-  headerRight: { alignItems: "flex-end", justifyContent: "flex-start" },
-  headerTitle: { fontSize: 20, color: "#FFFFFF", fontWeight: 700, letterSpacing: 0.3 },
-  headerSubtitle: { marginTop: 4, color: "#9CA3AF", fontSize: 8 },
-  headerDocNo: { marginTop: 8, color: "#E5E7EB", fontSize: 11, fontWeight: 700 },
-  acknowledgment: {
-    fontSize: 10,
-    color: "#4B5563",
-    textAlign: "center",
-    marginBottom: 20,
-    lineHeight: 1.5,
-    paddingHorizontal: 24,
-  },
-  amountBand: {
-    border: "2px solid #E5E7EB",
-    borderRadius: 10,
-    paddingVertical: 22,
-    paddingHorizontal: 20,
-    marginBottom: 20,
-    backgroundColor: "#FAFAFA",
-    alignItems: "center",
-  },
-  amountLabel: {
-    fontSize: 9,
-    color: "#6B7280",
-    textTransform: "uppercase",
-    letterSpacing: 1.2,
-    marginBottom: 8,
-  },
-  amountBig: { fontSize: 28, fontWeight: 700, color: "#111827", letterSpacing: 0.5 },
-  twoCol: { flexDirection: "row", gap: 14, marginBottom: 18 },
-  card: {
-    flexGrow: 1,
-    flexBasis: 0,
-    border: "1px solid #E5E7EB",
-    backgroundColor: "#FFFFFF",
-    padding: 14,
-    borderRadius: 8,
-  },
-  cardTitle: {
-    fontSize: 8,
-    color: "#6B7280",
-    textTransform: "uppercase",
-    letterSpacing: 0.8,
-    marginBottom: 10,
-    fontWeight: 700,
-  },
-  cardName: { fontSize: 12, fontWeight: 700, color: "#111827", marginBottom: 6 },
-  muted: { fontSize: 9, color: "#4B5563", marginBottom: 4, lineHeight: 1.45 },
-  detailRow: {
-    flexDirection: "row",
-    paddingVertical: 6,
-    borderBottom: "1px solid #F3F4F6",
-  },
-  detailLabel: { width: "38%", fontSize: 9, color: "#6B7280" },
-  detailValue: { width: "62%", fontSize: 9, color: "#111827", fontWeight: 700 },
-  issuerCard: {
-    border: "1px solid #E5E7EB",
-    backgroundColor: "#F9FAFB",
-    padding: 14,
-    borderRadius: 8,
-    marginBottom: 16,
-  },
-  issuerTitle: {
-    fontSize: 8,
-    color: "#6B7280",
-    textTransform: "uppercase",
-    letterSpacing: 0.8,
-    marginBottom: 8,
-    fontWeight: 700,
-  },
-  issuerName: { fontSize: 11, fontWeight: 700, marginBottom: 4 },
-  notesTitle: { fontSize: 9, fontWeight: 700, color: "#374151", marginBottom: 6 },
-  notesText: { fontSize: 9, color: "#4B5563", lineHeight: 1.45 },
-  footer: {
-    position: "absolute",
-    left: 36,
-    right: 36,
-    bottom: 18,
-    borderTop: "1px solid #E5E7EB",
-    paddingTop: 10,
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-  },
-  footerLeft: { flexGrow: 1, maxWidth: "72%" },
-  footerText: { fontSize: 7, color: "#9CA3AF", lineHeight: 1.4 },
-  footerPage: { fontSize: 7, color: "#9CA3AF" },
-});
-
 /** Returns the PDF document root (required by `pdf()` typings). */
 function buildReceiptPdfDocument(data: ReceiptPdfData) {
   const h = React.createElement;
@@ -249,7 +122,7 @@ function buildReceiptPdfDocument(data: ReceiptPdfData) {
         { style: styles.headerRight },
         h(Text, { style: styles.headerTitle }, "Receipt"),
         h(Text, { style: styles.headerSubtitle }, "Payment acknowledgement"),
-        h(Text, { style: styles.headerDocNo }, data.receiptNumber)
+        h(Text, { style: styles.headerDocNo }, `#${data.receiptNumber}`)
       )
     );
 
@@ -318,7 +191,7 @@ function buildReceiptPdfDocument(data: ReceiptPdfData) {
       data.notes
         ? h(
             View,
-            { style: { marginBottom: 12 } },
+            { style: styles.notesBox },
             h(Text, { style: styles.notesTitle }, "Remarks"),
             h(Text, { style: styles.notesText }, data.notes)
           )

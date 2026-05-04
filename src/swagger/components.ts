@@ -9,7 +9,6 @@ import {
   ITEM_TYPES,
   OUTBOUND_PAYMENT_CATEGORIES,
   PARTY_LEDGER_ENTRY_TYPES,
-  PARTY_OUTSTANDING_STATUSES,
   PARTY_TYPES,
   PAYMENT_METHODS,
   PDF_ONLY_FORMAT,
@@ -538,6 +537,37 @@ export const swaggerComponents = {
           maximum: 12,
           description: "FY start on business profile (used when settings override is null)",
         },
+        selectedInvoiceTemplateVersionId: {
+          type: "integer" as const,
+          nullable: true,
+          description:
+            "Business-selected invoice template version. Null means use platform default.",
+        },
+        effectiveInvoiceTemplateVersionId: {
+          type: "integer" as const,
+          nullable: true,
+          description:
+            "Template version currently used for new invoices (business selection if present, else platform default).",
+        },
+        platformDefaultInvoiceTemplateVersionId: {
+          type: "integer" as const,
+          nullable: true,
+          description: "Current platform default invoice template version id.",
+        },
+        invoiceTemplateOptions: {
+          type: "array" as const,
+          description: "Selectable published platform templates for business settings UI.",
+          items: {
+            type: "object" as const,
+            properties: {
+              templateId: { type: "integer" as const },
+              templateVersionId: { type: "integer" as const },
+              name: { type: "string" as const },
+              slug: { type: "string" as const },
+              previewUrl: { type: "string" as const, nullable: true },
+            },
+          },
+        },
       },
     },
     UpdateBusinessSettings: {
@@ -599,6 +629,13 @@ export const swaggerComponents = {
           maximum: 12,
           nullable: true,
         },
+        invoiceTemplateVersionId: {
+          type: "integer" as const,
+          minimum: 1,
+          nullable: true,
+          description:
+            "Select a published PLATFORM template version. Pass null to clear business override and fallback to platform default.",
+        },
       },
     },
     DashboardMetrics: {
@@ -607,24 +644,24 @@ export const swaggerComponents = {
         "GET /api/business/dashboard `data`. Supports optional `filter` query param: `monthly` (default — current calendar month) or `overall` (all-time). Sale widgets use SALE_INVOICE / SALE_RETURN only. India → Asia/Kolkata else UTC for day/month KPIs. `cashAndBankBalance` = receipts minus outbound payments (proxy). `monthProfit` = period sales − purchases − expense payouts; `grossMarginPercent` pre-expense. `summaryPurchase` includes purchase invoices plus manually added stock (ADD_STOCK) cost. `stockPulse`: dead stock 90d without SALE; fast-moving ≥5 units in 30d.",
       required: [
         "business",
-        "totalInvoices",
+        "filter",
         "totalRevenue",
-        "totalInvoicedGross",
-        "totalCredited",
-        "totalRevenueNet",
-        "totalPaid",
-        "totalOutstanding",
         "totalReceivables",
-        "totalAdvanceBalance",
-        "netOutstanding",
-        "totalItems",
-        "totalParties",
-        "revenueByMonth",
-        "topItems",
-        "topCustomers",
-        "invoiceStatusBreakdown",
-        "paymentStatusBreakdown",
-        "recentInvoices",
+        "topCustomersByReceivable",
+        "snapshotDate",
+        "todaySales",
+        "monthSales",
+        "totalPayables",
+        "overdueReceivables",
+        "overduePayables",
+        "cashAndBankBalance",
+        "monthProfit",
+        "salesVsPurchaseByMonth",
+        "topVendors",
+        "stockPulse",
+        "recentLedgerActivity",
+        "summaryPurchase",
+        "grossMarginPercent",
       ],
       properties: {
         business: {
@@ -637,166 +674,25 @@ export const swaggerComponents = {
             taxType: { type: "string" as const, enum: BUSINESS_TAX_TYPES },
           },
         },
-        totalInvoices: {
-          type: "integer" as const,
-          example: 150,
-          description: "Count of FINAL sale invoices and sale returns (excludes purchase bills)",
-        },
         totalRevenue: {
           type: "number" as const,
           example: 250000.5,
-          description:
-            "FINAL sale-side invoice net (SALE_INVOICE minus SALE_RETURN) reduced by FINAL credit notes",
-        },
-        totalInvoicedGross: {
-          type: "number" as const,
-          example: 270000.5,
-          description:
-            "Gross FINAL sale-side net (SALE_INVOICE minus SALE_RETURN) before credit notes",
-        },
-        totalCredited: {
-          type: "number" as const,
-          example: 20000.0,
-          description: "Total FINAL credit notes amount",
-        },
-        totalRevenueNet: {
-          type: "number" as const,
-          example: 250000.5,
-          description: "Net revenue (totalInvoicedGross - totalCredited). Alias of totalRevenue.",
-        },
-        totalPaid: {
-          type: "number" as const,
-          example: 200000.0,
-          description: "Sum of all PAYMENT credits on the party ledger for this business",
-        },
-        totalOutstanding: {
-          type: "number" as const,
-          example: 50000.5,
-          description:
-            "Ledger-driven net outstanding (receivables - advances). Kept for backward compatibility.",
+          description: "Trailing 12 months net sale revenue (credit notes applied per month)",
         },
         totalReceivables: {
           type: "number" as const,
           example: 80000.0,
-          description:
-            "Outstanding on FINAL SALE_INVOICE documents only (sum of invoice total - paid amount for customer dues)",
+          description: "Outstanding on FINAL SALE_INVOICE (customer dues)",
         },
-        totalAdvanceBalance: {
-          type: "number" as const,
-          example: 30000.0,
-          description: "Sum of absolute value of negative party balances",
-        },
-        netOutstanding: {
-          type: "number" as const,
-          example: 50000.0,
-          description: "Receivables - advances (equivalently sum of all party balances)",
-        },
-        totalItems: {
-          type: "integer" as const,
-          example: 45,
-          description: "Active items in catalog for this business",
-        },
-        totalParties: {
-          type: "integer" as const,
-          example: 30,
-          description: "Active parties for this business",
-        },
-        revenueByMonth: {
-          type: "array" as const,
-          description:
-            "Trailing 12 months: net sale revenue per month after subtracting credit notes posted in that month; invoiceCount = distinct FINAL sale-side invoices in the month.",
-          items: {
-            type: "object" as const,
-            required: ["month", "revenue", "invoiceCount"],
-            properties: {
-              month: { type: "string" as const, example: "2026-01" },
-              revenue: { type: "number" as const, example: 25000.0 },
-              invoiceCount: { type: "integer" as const, example: 15 },
-            },
-          },
-        },
-        topItems: {
-          type: "array" as const,
-          description: "Top items by net sale line totals (FINAL sale invoices and returns)",
-          items: {
-            type: "object" as const,
-            required: ["itemId", "itemName", "totalRevenue", "totalQuantity"],
-            properties: {
-              itemId: { type: "integer" as const },
-              itemName: { type: "string" as const, example: "Widget Pro" },
-              totalRevenue: { type: "number" as const, example: 50000.0 },
-              totalQuantity: { type: "number" as const, example: 120 },
-            },
-          },
-        },
-        topCustomers: {
+        topCustomersByReceivable: {
           type: "array" as const,
           items: {
             type: "object" as const,
-            required: ["partyId", "partyName", "totalRevenue"],
+            required: ["partyId", "partyName", "totalReceivable"],
             properties: {
               partyId: { type: "integer" as const },
-              partyName: { type: "string" as const, example: "ABC Industries" },
-              totalRevenue: { type: "number" as const, example: 75000.0 },
-              invoiceCount: { type: "integer" as const, example: 25 },
-              totalOutstanding: { type: "number" as const },
-            },
-          },
-        },
-        invoiceStatusBreakdown: {
-          type: "array" as const,
-          description: "Sale-side documents only (SALE_INVOICE, SALE_RETURN)",
-          items: {
-            type: "object" as const,
-            required: ["status", "count", "totalAmount"],
-            properties: {
-              status: { type: "string" as const, enum: INVOICE_STATUSES, example: "FINAL" },
-              count: { type: "integer" as const, example: 120 },
-              totalAmount: { type: "number" as const, example: 180000.0 },
-            },
-          },
-        },
-        paymentStatusBreakdown: {
-          type: "array" as const,
-          items: {
-            type: "object" as const,
-            required: ["status", "count", "totalAmount", "totalPaid"],
-            properties: {
-              status: {
-                type: "string" as const,
-                enum: PARTY_OUTSTANDING_STATUSES,
-                example: "PAID",
-              },
-              count: { type: "integer" as const, example: 80 },
-              totalAmount: { type: "number" as const, example: 120000.0 },
-              totalPaid: { type: "number" as const, example: 120000.0 },
-            },
-          },
-          description:
-            "FINAL sale-side invoices only: paid_amount vs total_amount (not ledger-derived)",
-        },
-        recentInvoices: {
-          type: "array" as const,
-          description: "Latest sale invoices and sale returns (purchase bills excluded)",
-          items: {
-            type: "object" as const,
-            required: [
-              "id",
-              "invoiceNumber",
-              "invoiceDate",
-              "partyName",
-              "totalAmount",
-              "paidAmount",
-              "status",
-            ],
-            properties: {
-              id: { type: "integer" as const },
-              invoiceNumber: { type: "string" as const, example: "INV-2026-001" },
-              invoiceDate: { type: "string" as const, format: "date-time" },
-              partyName: { type: "string" as const, example: "XYZ Corp" },
-              totalAmount: { type: "number" as const, example: 5000.0 },
-              paidAmount: { type: "number" as const, example: 2500.0 },
-              status: { type: "string" as const, enum: INVOICE_STATUSES, example: "FINAL" },
+              partyName: { type: "string" as const },
+              totalReceivable: { type: "number" as const },
             },
           },
         },
@@ -821,17 +717,16 @@ export const swaggerComponents = {
         overdueReceivables: {
           type: "number" as const,
           description:
-            "Overdue outstanding from FINAL SALE_INVOICE documents only (past due date, positive unpaid residual)",
+            "Overdue on FINAL SALE_INVOICE (past due date, positive unpaid residual), capped by total receivables",
         },
         overduePayables: {
           type: "number" as const,
           description:
-            "Overdue outstanding on FINAL PURCHASE_INVOICE documents only (past due date, positive unpaid residual)",
+            "Overdue on FINAL PURCHASE_INVOICE (past due date), capped by total payables",
         },
         cashAndBankBalance: {
           type: "number" as const,
-          description:
-            "Net cashflow proxy (total receipts - outbound payments), not ledger closing cash/bank",
+          description: "Net cashflow proxy (receipts − outbound payments)",
         },
         monthProfit: {
           type: "number" as const,
@@ -854,7 +749,7 @@ export const swaggerComponents = {
           type: "array" as const,
           items: {
             type: "object" as const,
-            required: ["partyId", "partyName", "totalPayable"],
+            required: ["partyId", "partyName", "totalPayable", "documentCount"],
             properties: {
               partyId: { type: "integer" as const },
               partyName: { type: "string" as const },
@@ -893,7 +788,6 @@ export const swaggerComponents = {
           description:
             "Total purchase cost for the period: purchase invoices (net of returns) plus manually added stock (ADD_STOCK) entry costs. Scope follows `filter`.",
         },
-        summaryProfit: { type: "number" as const },
         grossMarginPercent: {
           type: "number" as const,
           description:
@@ -1971,8 +1865,8 @@ export const swaggerComponents = {
           nullable: true,
           description: "Signed URL when storage is configured.",
         },
-        format: { type: "string" as const, example: "pdf" },
-        filename: { type: "string" as const, example: "INV-000001.pdf" },
+        format: { type: "string" as const, example: "html" },
+        filename: { type: "string" as const, example: "INV-000001.html" },
         generatedAt: {
           type: "string" as const,
           format: "date-time",

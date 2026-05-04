@@ -1,9 +1,15 @@
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { ApiError, ErrorCode } from "../../constants/index.js";
 import { db } from "../../db/client.js";
-import { businessUsers, users } from "../../db/schema/index.js";
+import {
+  businessUsers,
+  invoiceTemplateAssignments,
+  invoiceTemplateVersions,
+  users,
+} from "../../db/schema/index.js";
 import type {
+  BusinessDashboardResponseDto,
   BusinessSettingsResponseDto,
   BusinessUserQueryResult,
 } from "../../dtos/business.dto.js";
@@ -19,6 +25,7 @@ import {
 import { emailService } from "../../utils/email.js";
 import { hashPassword } from "../../utils/hash.js";
 import { toMoneyString } from "../../utils/money.js";
+import { getSignedUrl } from "../../utils/storage.js";
 import {
   BusinessProfileSchema,
   CreateStaffSchema,
@@ -37,6 +44,19 @@ function normalizeSettingsPrefix(v: string | null | undefined): string | null {
 }
 
 type DashboardTz = "UTC" | "Asia/Kolkata";
+
+type BusinessTemplateSettings = {
+  selectedInvoiceTemplateVersionId: number | null;
+  effectiveInvoiceTemplateVersionId: number | null;
+  platformDefaultInvoiceTemplateVersionId: number | null;
+  invoiceTemplateOptions: Array<{
+    templateId: number;
+    templateVersionId: number;
+    name: string;
+    slug: string;
+    previewUrl: string | null;
+  }>;
+};
 
 function toDashboardTz(country: string | null | undefined): DashboardTz {
   return inferIanaTimeZoneFromCountry(country) === "Asia/Kolkata" ? "Asia/Kolkata" : "UTC";
@@ -504,7 +524,10 @@ export class BusinessService {
     return deleted;
   }
 
-  async getBusinessDashboard(businessId: number, filter?: "monthly" | "overall") {
+  async getBusinessDashboard(
+    businessId: number,
+    filter?: "monthly" | "overall"
+  ): Promise<BusinessDashboardResponseDto> {
     const business = await this.getBusinessProfile(businessId);
     const tz = toDashboardTz(business.country ?? null);
     const snapshotDate = formatIsoDateInTimeZone(new Date(), tz);
@@ -679,7 +702,8 @@ export class BusinessService {
 
   private buildSettingsDto(
     business: { financial_year_start: number },
-    row: BusinessSettingsRow | null
+    row: BusinessSettingsRow | null,
+    templateSettings: BusinessTemplateSettings
   ): BusinessSettingsResponseDto {
     const fySetting = row?.financial_year_start_month ?? null;
     const fy = fySetting ?? business.financial_year_start;
@@ -704,20 +728,93 @@ export class BusinessService {
         row?.default_selling_price_margin_percent != null
           ? toMoneyString(row.default_selling_price_margin_percent)
           : null,
+      selectedInvoiceTemplateVersionId: templateSettings.selectedInvoiceTemplateVersionId,
+      effectiveInvoiceTemplateVersionId: templateSettings.effectiveInvoiceTemplateVersionId,
+      platformDefaultInvoiceTemplateVersionId:
+        templateSettings.platformDefaultInvoiceTemplateVersionId,
+      invoiceTemplateOptions: templateSettings.invoiceTemplateOptions,
+    };
+  }
+
+  private async getBusinessTemplateSettings(businessId: number): Promise<BusinessTemplateSettings> {
+    const [businessAssignment, platformDefaultAssignment, publishedVersions] = await Promise.all([
+      db.query.invoiceTemplateAssignments.findFirst({
+        where: eq(invoiceTemplateAssignments.business_id, businessId),
+      }),
+      db.query.invoiceTemplateAssignments.findFirst({
+        where: and(
+          eq(invoiceTemplateAssignments.is_platform_default, true),
+          isNull(invoiceTemplateAssignments.business_id)
+        ),
+      }),
+      db.query.invoiceTemplateVersions.findMany({
+        where: eq(invoiceTemplateVersions.status, "PUBLISHED"),
+        with: { template: true },
+        orderBy: [desc(invoiceTemplateVersions.version)],
+      }),
+    ]);
+
+    const latestPlatformVersionByTemplate = new Map<
+      number,
+      (typeof publishedVersions)[number] & {
+        template: NonNullable<(typeof publishedVersions)[number]["template"]>;
+      }
+    >();
+    for (const version of publishedVersions) {
+      if (!version.template) continue;
+      if (version.template.scope !== "PLATFORM") continue;
+      if (version.template.is_archived) continue;
+      if (latestPlatformVersionByTemplate.has(version.template_id)) continue;
+      latestPlatformVersionByTemplate.set(
+        version.template_id,
+        version as typeof version & { template: NonNullable<typeof version.template> }
+      );
+    }
+
+    const options = await Promise.all(
+      Array.from(latestPlatformVersionByTemplate.values()).map(async (version) => {
+        const previewPath =
+          version.preview_pdf_storage_path ?? version.transformed_html_storage_path;
+        const previewUrl = previewPath ? await getSignedUrl(previewPath) : null;
+        return {
+          templateId: version.template_id,
+          templateVersionId: version.id,
+          name: version.template.name,
+          slug: version.template.slug,
+          previewUrl,
+          updatedAt: version.template.updated_at?.getTime?.() ?? 0,
+        };
+      })
+    );
+
+    options.sort((a, b) => b.updatedAt - a.updatedAt);
+    return {
+      selectedInvoiceTemplateVersionId: businessAssignment?.template_version_id ?? null,
+      effectiveInvoiceTemplateVersionId:
+        businessAssignment?.template_version_id ??
+        platformDefaultAssignment?.template_version_id ??
+        null,
+      platformDefaultInvoiceTemplateVersionId:
+        platformDefaultAssignment?.template_version_id ?? null,
+      invoiceTemplateOptions: options.map(({ updatedAt: _updatedAt, ...rest }) => rest),
     };
   }
 
   /** Effective document numbering + optional default due days (any authenticated member). */
   async getBusinessSettings(businessId: number): Promise<BusinessSettingsResponseDto> {
     const business = await this.getBusinessProfile(businessId);
-    const row = await findBusinessSettings(businessId);
-    return this.buildSettingsDto(business, row);
+    const [row, templateSettings] = await Promise.all([
+      findBusinessSettings(businessId),
+      this.getBusinessTemplateSettings(businessId),
+    ]);
+    return this.buildSettingsDto(business, row, templateSettings);
   }
 
   /** Partial update; OWNER only (enforced on route). Null clears override. */
   async updateBusinessSettings(
     businessId: number,
-    input: UpdateBusinessSettingsInput
+    input: UpdateBusinessSettingsInput,
+    updatedBy?: number
   ): Promise<BusinessSettingsResponseDto> {
     await this.getBusinessProfile(businessId);
     const patch: BusinessSettingsPatch = {};
@@ -765,6 +862,51 @@ export class BusinessService {
     }
     if (input.financialYearStartMonth !== undefined) {
       patch.financial_year_start_month = input.financialYearStartMonth;
+    }
+    if (input.invoiceTemplateVersionId !== undefined) {
+      if (input.invoiceTemplateVersionId == null) {
+        await db
+          .delete(invoiceTemplateAssignments)
+          .where(eq(invoiceTemplateAssignments.business_id, businessId));
+      } else {
+        const version = await db.query.invoiceTemplateVersions.findFirst({
+          where: and(
+            eq(invoiceTemplateVersions.id, input.invoiceTemplateVersionId),
+            eq(invoiceTemplateVersions.status, "PUBLISHED")
+          ),
+          with: { template: true },
+        });
+        if (!version || !version.template || version.template.scope !== "PLATFORM") {
+          throw new ApiError(400, "Invalid platform invoice template version", {
+            code: ErrorCode.BAD_REQUEST,
+          });
+        }
+        if (version.template.is_archived) {
+          throw new ApiError(400, "Cannot assign an archived invoice template", {
+            code: ErrorCode.BAD_REQUEST,
+          });
+        }
+        const existing = await db.query.invoiceTemplateAssignments.findFirst({
+          where: eq(invoiceTemplateAssignments.business_id, businessId),
+        });
+        if (existing) {
+          await db
+            .update(invoiceTemplateAssignments)
+            .set({
+              template_version_id: input.invoiceTemplateVersionId,
+              is_platform_default: false,
+              updated_at: new Date(),
+            })
+            .where(eq(invoiceTemplateAssignments.id, existing.id));
+        } else {
+          await db.insert(invoiceTemplateAssignments).values({
+            business_id: businessId,
+            template_version_id: input.invoiceTemplateVersionId,
+            is_platform_default: false,
+            created_by: updatedBy ?? null,
+          });
+        }
+      }
     }
     await upsertBusinessSettingsPatch(businessId, patch);
     return this.getBusinessSettings(businessId);

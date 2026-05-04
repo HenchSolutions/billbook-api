@@ -1,7 +1,8 @@
 import { fileURLToPath } from "node:url";
 import type { DocumentProps } from "@react-pdf/renderer";
-import { Document, Font, Page, StyleSheet, Text, View, pdf } from "@react-pdf/renderer";
+import { Document, Font, Page, Text, View, pdf } from "@react-pdf/renderer";
 import React from "react";
+import { partyStatementPdfStyles as styles } from "../templates/pdf/party-statement/styles.js";
 import { buildFormattedAddress } from "./format-address.js";
 
 interface StatementPdfBusiness {
@@ -115,60 +116,6 @@ function formatAddress(
 function StatementDocument({ data }: { data: PartyStatementPdfData }) {
   const el = React.createElement;
 
-  const styles = StyleSheet.create({
-    page: {
-      paddingTop: 28,
-      paddingBottom: 32,
-      paddingHorizontal: 28,
-      fontSize: 10,
-      color: "#111827",
-      fontFamily: "NotoSans",
-    },
-    headerBar: {
-      backgroundColor: "#111827",
-      padding: 14,
-      borderRadius: 8,
-      marginBottom: 14,
-    },
-    headerTitle: { fontSize: 15, color: "#FFFFFF", fontWeight: 700 },
-    headerSub: { marginTop: 4, fontSize: 9, color: "#E5E7EB" },
-    section: { marginBottom: 10 },
-    row: { flexDirection: "row", justifyContent: "space-between" },
-    box: {
-      borderWidth: 1,
-      borderColor: "#E5E7EB",
-      borderRadius: 8,
-      padding: 10,
-    },
-    boxTitle: { fontSize: 10, fontWeight: 700, marginBottom: 6 },
-    label: { color: "#6B7280", fontSize: 9 },
-    value: { fontSize: 10 },
-    tableHeader: {
-      flexDirection: "row",
-      backgroundColor: "#F3F4F6",
-      borderTopLeftRadius: 6,
-      borderTopRightRadius: 6,
-      paddingVertical: 6,
-      paddingHorizontal: 6,
-      fontSize: 9,
-      fontWeight: 700,
-    },
-    tableRow: {
-      flexDirection: "row",
-      borderBottomWidth: 1,
-      borderBottomColor: "#E5E7EB",
-      paddingVertical: 5,
-      paddingHorizontal: 6,
-    },
-    colDate: { width: "14%" },
-    colType: { width: "18%" },
-    colRef: { width: "18%" },
-    colDebit: { width: "16%", textAlign: "right" },
-    colCredit: { width: "16%", textAlign: "right" },
-    colBal: { width: "18%", textAlign: "right" },
-    footer: { marginTop: 10, fontSize: 8, color: "#6B7280" },
-  });
-
   const pages = chunkEntries(data.entries);
 
   return el(
@@ -178,13 +125,12 @@ function StatementDocument({ data }: { data: PartyStatementPdfData }) {
       const header = el(
         View,
         { style: styles.headerBar },
-        el(Text, { style: styles.headerTitle }, "Party Statement"),
+        el(Text, { style: styles.headerTitle }, "Party statement"),
+        el(Text, { style: styles.headerSub }, `${data.business.name} · ${data.party.name}`),
         el(
           Text,
           { style: styles.headerSub },
-          `${data.business.name} • ${data.party.name} • ${formatDate(data.period.startDate)} to ${formatDate(
-            data.period.endDate
-          )}`
+          `Period: ${formatDate(data.period.startDate)} to ${formatDate(data.period.endDate)}`
         )
       );
 
@@ -192,26 +138,30 @@ function StatementDocument({ data }: { data: PartyStatementPdfData }) {
         idx === 0
           ? el(
               View,
-              { style: [styles.section, styles.box] },
-              el(Text, { style: styles.boxTitle }, "Summary"),
+              { style: styles.summaryCard },
+              el(Text, { style: styles.summarySectionTitle }, "Account overview"),
               el(
                 View,
-                { style: styles.row },
+                { style: styles.summaryTwoCol },
                 el(
                   View,
-                  null,
-                  el(Text, { style: styles.label }, "Business"),
-                  el(Text, { style: styles.value }, data.business.name),
-                  el(Text, { style: styles.label }, buildFormattedAddress(data.business) || "-")
+                  { style: styles.entityCol },
+                  el(Text, { style: styles.entityHeading }, "Business"),
+                  el(Text, { style: styles.entityTitle }, data.business.name),
+                  el(
+                    Text,
+                    { style: styles.entityDetail },
+                    buildFormattedAddress(data.business) || "—"
+                  )
                 ),
                 el(
                   View,
-                  null,
-                  el(Text, { style: styles.label }, "Party"),
-                  el(Text, { style: styles.value }, data.party.name),
+                  { style: [styles.entityCol, styles.entityColLast] },
+                  el(Text, { style: styles.entityHeading }, "Party"),
+                  el(Text, { style: styles.entityTitle }, data.party.name),
                   el(
                     Text,
-                    { style: styles.label },
+                    { style: styles.entityDetail },
                     formatAddress(
                       data.party.address,
                       data.party.city,
@@ -223,30 +173,30 @@ function StatementDocument({ data }: { data: PartyStatementPdfData }) {
               ),
               el(
                 View,
-                { style: [styles.row, { marginTop: 10 }] },
+                { style: styles.metricsRow },
                 el(
                   View,
-                  null,
-                  el(Text, { style: styles.label }, "Opening balance"),
-                  el(Text, { style: styles.value }, formatAmount(data.openingBalance))
+                  { style: styles.metricBox },
+                  el(Text, { style: styles.metricLabel }, "Opening"),
+                  el(Text, { style: styles.metricValue }, formatAmount(data.openingBalance))
                 ),
                 el(
                   View,
-                  null,
-                  el(Text, { style: styles.label }, "Total debits"),
-                  el(Text, { style: styles.value }, formatAmount(data.totals.debit))
+                  { style: styles.metricBox },
+                  el(Text, { style: styles.metricLabel }, "Debits"),
+                  el(Text, { style: styles.metricValue }, formatAmount(data.totals.debit))
                 ),
                 el(
                   View,
-                  null,
-                  el(Text, { style: styles.label }, "Total credits"),
-                  el(Text, { style: styles.value }, formatAmount(data.totals.credit))
+                  { style: styles.metricBox },
+                  el(Text, { style: styles.metricLabel }, "Credits"),
+                  el(Text, { style: styles.metricValue }, formatAmount(data.totals.credit))
                 ),
                 el(
                   View,
-                  null,
-                  el(Text, { style: styles.label }, "Closing balance"),
-                  el(Text, { style: styles.value }, formatAmount(data.closingBalance))
+                  { style: styles.metricBox },
+                  el(Text, { style: styles.metricLabel }, "Closing"),
+                  el(Text, { style: styles.metricValueEmphasis }, formatAmount(data.closingBalance))
                 )
               )
             )
@@ -255,41 +205,46 @@ function StatementDocument({ data }: { data: PartyStatementPdfData }) {
       const tableHeader = el(
         View,
         { style: styles.tableHeader },
-        el(Text, { style: styles.colDate }, "Date"),
-        el(Text, { style: styles.colType }, "Type"),
-        el(Text, { style: styles.colRef }, "Reference"),
-        el(Text, { style: styles.colDebit }, "Debit"),
-        el(Text, { style: styles.colCredit }, "Credit"),
-        el(Text, { style: styles.colBal }, "Balance")
+        el(Text, { style: [styles.headerCell, styles.colDate] }, "Date"),
+        el(Text, { style: [styles.headerCell, styles.colType] }, "Type"),
+        el(Text, { style: [styles.headerCell, styles.colRef] }, "Ref."),
+        el(Text, { style: [styles.headerCell, styles.colDebit] }, "Debit"),
+        el(Text, { style: [styles.headerCell, styles.colCredit] }, "Credit"),
+        el(Text, { style: [styles.headerCell, styles.colBal] }, "Balance")
       );
 
       const tableRows = pageEntries.map((e, i) => {
         const ref = e.referenceType
           ? `${e.referenceType}${e.referenceId != null ? `#${e.referenceId}` : ""}`
-          : "-";
+          : "—";
+        const rowStyle = i % 2 === 1 ? [styles.tableRow, styles.tableRowAlt] : styles.tableRow;
 
         return el(
           View,
-          { key: i, style: styles.tableRow },
-          el(Text, { style: styles.colDate }, formatDate(e.createdAt)),
-          el(Text, { style: styles.colType }, e.entryType),
-          el(Text, { style: styles.colRef }, ref),
-          el(Text, { style: styles.colDebit }, e.debitAmount ? formatAmount(e.debitAmount) : "-"),
+          { key: i, style: rowStyle },
+          el(Text, { style: [styles.cellText, styles.colDate] }, formatDate(e.createdAt)),
+          el(Text, { style: [styles.cellText, styles.colType] }, e.entryType),
+          el(Text, { style: [styles.cellText, styles.colRef] }, ref),
           el(
             Text,
-            { style: styles.colCredit },
-            e.creditAmount ? formatAmount(e.creditAmount) : "-"
+            { style: [styles.cellNum, styles.colDebit] },
+            e.debitAmount ? formatAmount(e.debitAmount) : "—"
           ),
-          el(Text, { style: styles.colBal }, formatAmount(e.runningBalance))
+          el(
+            Text,
+            { style: [styles.cellNum, styles.colCredit] },
+            e.creditAmount ? formatAmount(e.creditAmount) : "—"
+          ),
+          el(Text, { style: [styles.cellNum, styles.colBal] }, formatAmount(e.runningBalance))
         );
       });
 
-      const table = el(View, { style: styles.section }, tableHeader, ...tableRows);
+      const table = el(View, { style: styles.tableWrap }, tableHeader, ...tableRows);
 
       const footer = el(
         Text,
         { style: styles.footer },
-        `Generated at ${formatDate(new Date())} • Page ${idx + 1} of ${pages.length}`
+        `Generated ${formatDate(new Date())} · Page ${idx + 1} of ${pages.length}`
       );
 
       return el(Page, { key: idx, size: "A4", style: styles.page }, header, summary, table, footer);

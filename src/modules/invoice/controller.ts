@@ -355,9 +355,7 @@ export class InvoiceController {
 
   /**
    * GET /invoices/:invoiceId/pdf
-   * Returns PDF download metadata for the invoice.
-   * In v1 this returns a signed URL / storage path if available;
-   * actual PDF generation can be plugged into a renderer service later.
+   * Returns invoice document download metadata for the invoice.
    */
   async getInvoicePDF(req: Request, res: Response) {
     const { invoiceId } = req.params;
@@ -374,12 +372,14 @@ export class InvoiceController {
           invoiceId: result.invoice.id,
           invoiceNumber: result.invoice.invoice_number,
           downloadUrl: null,
-          format: "pdf",
-          filename: `${result.invoice.invoice_number}.pdf`,
+          format: "html",
+          filename: `${result.invoice.invoice_number}.html`,
+          templateId: result.templateId,
+          templateVersion: result.templateVersion,
           message:
-            "PDF generated but storage is not configured. Configure Supabase Storage to enable downloads.",
+            "Invoice HTML generated but storage is not configured. Configure Supabase Storage to enable downloads.",
         },
-        "Invoice PDF not available"
+        "Invoice document not available"
       );
     }
 
@@ -389,11 +389,13 @@ export class InvoiceController {
         invoiceId: result.invoice.id,
         invoiceNumber: result.invoice.invoice_number,
         downloadUrl: result.downloadUrl,
-        format: "pdf",
-        filename: `${result.invoice.invoice_number}.pdf`,
+        format: "html",
+        filename: `${result.invoice.invoice_number}.html`,
         generatedAt: result.generatedAt,
+        templateId: result.templateId,
+        templateVersion: result.templateVersion,
       },
-      "Invoice PDF URL retrieved successfully"
+      "Invoice document URL retrieved successfully"
     );
   }
 }

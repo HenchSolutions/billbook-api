@@ -25,6 +25,7 @@ export const UpdateBusinessSettingsSchema = z
       .union([positiveMoneyString("defaultSellingPriceMarginPercent"), z.null()])
       .optional(),
     financialYearStartMonth: z.union([z.number().int().min(1).max(12), z.null()]).optional(),
+    invoiceTemplateVersionId: z.union([z.number().int().min(1), z.null()]).optional(),
   })
   .strict()
   .refine((obj) => Object.keys(obj).length > 0, {

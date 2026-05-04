@@ -32,3 +32,24 @@ export const AdminLoginSchema = z.object({
     .min(1, "Organization code is required")
     .transform((s) => s.toUpperCase()),
 });
+
+export const UploadInvoiceTemplateSchema = z.object({
+  templateId: z.coerce.number().int().positive().optional(),
+  name: z.string().trim().min(1).max(200),
+  scope: z.enum(["PLATFORM", "ORG"]).default("PLATFORM"),
+  ownerBusinessId: z.coerce.number().int().positive().optional(),
+});
+
+export const PublishInvoiceTemplateSchema = z.object({
+  versionId: z.coerce.number().int().positive().optional(),
+});
+
+export const ReoptimizeInvoiceTemplateSchema = z.object({
+  versionId: z.coerce.number().int().positive().optional(),
+});
+
+export const AssignInvoiceTemplateSchema = z.object({
+  templateVersionId: z.coerce.number().int().positive(),
+  businessId: z.coerce.number().int().positive().optional(),
+  setAsPlatformDefault: z.coerce.boolean().optional().default(false),
+});

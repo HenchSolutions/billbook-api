@@ -24,7 +24,7 @@ import type { InvoiceItemRow, StockItemRow } from "../../types/invoice-processin
 import { assertBusinessValidityForDocuments } from "../../utils/business-validity.js";
 import { computeFinancialYear } from "../../utils/financial-year.js";
 import { resolveInvoiceNumberingFromSettings } from "../../utils/invoice-numbering.js";
-import { renderInvoicePdf } from "../../utils/invoice-pdf.js";
+import { renderInvoiceHtml } from "../../utils/invoice-pdf-html.js";
 import {
   moneyAdd,
   moneySubtract,
@@ -59,6 +59,10 @@ import {
   saleLineToPersisted,
 } from "./line-items.js";
 import { buildInvoicePdfData } from "./pdf-data.js";
+import {
+  resolveInvoicePdfTemplate,
+  resolveInvoicePdfTemplateForVersion,
+} from "./pdf-template.service.js";
 import { invoiceRepository } from "./repository.js";
 import {
   batchSumFinalReturnQuantityBySourceItemIds,
@@ -226,6 +230,7 @@ export class InvoiceService {
       sequenceStart,
       invoiceType,
     });
+    const resolvedTemplate = await resolveInvoicePdfTemplate(businessId);
 
     let effectiveDueDate = dueDate;
     if (!effectiveDueDate && settings?.default_due_days != null) {
@@ -341,6 +346,7 @@ export class InvoiceService {
           party_code: party.party_code,
           debit_credit_indicator: invoiceType.startsWith("SALE") ? "D" : "C",
           created_ip: getClientIpFromContext() ?? undefined,
+          invoice_template_version_id: resolvedTemplate.templateVersionId,
         })
         .returning();
 
@@ -488,8 +494,17 @@ export class InvoiceService {
 
   async getInvoicePdfMetadata(invoiceId: number, businessId: number) {
     const invoice = await this.getInvoice(invoiceId, businessId);
-
-    const storagePath = `invoices/${businessId}/${invoice.invoice_number}.pdf`;
+    const template = await resolveInvoicePdfTemplate(businessId);
+    const resolvedTemplateVersionId =
+      invoice.invoice_template_version_id ?? template.templateVersionId;
+    const effectiveTemplate =
+      invoice.invoice_template_version_id &&
+      invoice.invoice_template_version_id !== template.templateVersionId
+        ? await resolveInvoicePdfTemplateForVersion(invoice.invoice_template_version_id)
+        : template;
+    const effectiveTemplateId = effectiveTemplate.templateId;
+    const effectiveTemplateVersion = effectiveTemplate.version;
+    const storagePath = `invoices/${businessId}/${invoice.invoice_number}.${effectiveTemplateId}.v${effectiveTemplateVersion}.html`;
 
     if (invoice.storage_path && invoice.storage_path === storagePath) {
       try {
@@ -500,6 +515,8 @@ export class InvoiceService {
             downloadUrl: signedUrl,
             generatedAt: new Date().toISOString(),
             storageConfigured: true,
+            templateId: effectiveTemplateId,
+            templateVersion: effectiveTemplateVersion,
           };
         }
       } catch {
@@ -507,21 +524,23 @@ export class InvoiceService {
       }
     }
 
-    const pdfData = await buildInvoicePdfData(invoice, businessId);
-    const pdfBytes = await renderInvoicePdf(pdfData);
-
-    const storedPath = await uploadFile(storagePath, Buffer.from(pdfBytes), "application/pdf");
+    const htmlData = await buildInvoicePdfData(invoice, businessId);
+    const html = renderInvoiceHtml(htmlData, effectiveTemplate.template);
+    const storedPath = await uploadFile(storagePath, Buffer.from(html, "utf-8"), "text/html");
     if (!storedPath) {
       return {
         invoice,
         downloadUrl: null,
         generatedAt: new Date().toISOString(),
         storageConfigured: false,
+        templateId: effectiveTemplateId,
+        templateVersion: effectiveTemplateVersion,
       };
     }
 
     await invoiceRepository.update(invoice.id, {
       storage_path: storedPath,
+      invoice_template_version_id: resolvedTemplateVersionId,
     });
 
     const signedUrl = await getSignedUrl(storedPath);
@@ -531,6 +550,8 @@ export class InvoiceService {
       downloadUrl: signedUrl ?? storedPath,
       generatedAt: new Date().toISOString(),
       storageConfigured: true,
+      templateId: effectiveTemplateId,
+      templateVersion: effectiveTemplateVersion,
     };
   }
 
