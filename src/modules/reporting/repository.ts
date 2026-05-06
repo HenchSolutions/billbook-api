@@ -67,7 +67,7 @@ export class ReportingRepository {
   }
 
   /**
-   * Invoice register: all non-deleted invoices in `invoice_date` range.
+   * Invoice register: FINAL, non-deleted invoices in `invoice_date` range (aligned with dashboard / KPI totals).
    */
   async getInvoiceRegister(
     businessId: number,
@@ -81,6 +81,7 @@ export class ReportingRepository {
     const whereClauses = [
       eq(invoices.business_id, businessId),
       eq(invoices.is_deleted, false),
+      eq(invoices.status, INVOICE_STATUS_FINAL),
       gte(invoices.invoice_date, start),
       lte(invoices.invoice_date, end),
       ...(invoiceType ? [eq(invoices.invoice_type, invoiceType)] : []),
@@ -209,7 +210,12 @@ export class ReportingRepository {
       })
       .from(invoices)
       .where(
-        and(eq(invoices.business_id, businessId), eq(invoices.is_deleted, false), ...dateFilter)
+        and(
+          eq(invoices.business_id, businessId),
+          eq(invoices.is_deleted, false),
+          eq(invoices.status, INVOICE_STATUS_FINAL),
+          ...dateFilter
+        )
       );
 
     return {

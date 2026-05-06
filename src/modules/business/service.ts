@@ -96,6 +96,10 @@ function mapDashboardLedgerEntryType(row: {
 
 const DASHBOARD_HOME_TOP_LIMIT = 6;
 const DASHBOARD_RECENT_LEDGER_ACTIVITY_LIMIT = 80;
+/** Trailing months in sales-vs-purchase chart when filter is monthly (aligned with KPI timezone rules). */
+const DASHBOARD_MONTHLY_CHART_MONTHS = 12;
+/** Longer window for "all time" KPI so the chart is less misleading vs lifetime totals. */
+const DASHBOARD_OVERALL_CHART_MONTHS = 36;
 
 function mapDashboardPaymentMode(method: string | null | undefined): string | null {
   if (method == null || method === "") return null;
@@ -526,17 +530,47 @@ export class BusinessService {
 
   async getBusinessDashboard(
     businessId: number,
-    filter?: "monthly" | "overall"
+    query: {
+      filter?: "monthly" | "overall" | "custom";
+      startDate?: string;
+      endDate?: string;
+    } = {}
   ): Promise<BusinessDashboardResponseDto> {
     const business = await this.getBusinessProfile(businessId);
     const tz = toDashboardTz(business.country ?? null);
     const snapshotDate = formatIsoDateInTimeZone(new Date(), tz);
 
-    const isOverall = filter === "overall";
+    const period:
+      | { kind: "monthly" }
+      | { kind: "overall" }
+      | { kind: "range"; start: Date; end: Date; startYmd: string; endYmd: string } =
+      query.startDate && query.endDate
+        ? {
+            kind: "range",
+            start: new Date(query.startDate),
+            end: new Date(query.endDate),
+            startYmd: query.startDate,
+            endYmd: query.endDate,
+          }
+        : query.filter === "overall"
+          ? { kind: "overall" }
+          : { kind: "monthly" };
+
+    const chartTrailingMonths =
+      period.kind === "range"
+        ? null
+        : period.kind === "overall"
+          ? DASHBOARD_OVERALL_CHART_MONTHS
+          : DASHBOARD_MONTHLY_CHART_MONTHS;
+
+    const effectiveFilter: BusinessDashboardResponseDto["filter"] =
+      period.kind === "range" ? "custom" : period.kind === "overall" ? "overall" : "monthly";
+
+    const isOverall = period.kind === "overall";
+    const isRange = period.kind === "range";
 
     const [
       revenueByMonthInvoices,
-      revenueByMonthCredits,
       topCustomersRows,
       totalReceivablesCustomerStr,
       totalPayablesStr,
@@ -545,17 +579,18 @@ export class BusinessService {
       topVendorsRows,
       todaySalesStr,
       salesInvoicesStr,
-      creditNotesStr,
       purchaseInvoicesStr,
       expenseStr,
       cashBankProxyStr,
       purchaseByMonthRows,
+      stockCostByMonthRows,
       ledgerActivityRows,
       stockPulse,
       stockEntryCostStr,
     ] = await Promise.all([
-      businessRepository.getRevenueByMonth(businessId, 12),
-      businessRepository.getCreditNotesByMonth(businessId, 12),
+      isRange
+        ? businessRepository.getRevenueByMonthInDateRange(businessId, period.start, period.end)
+        : businessRepository.getRevenueByMonth(businessId, chartTrailingMonths ?? 12),
       businessRepository.getTopCustomers(businessId, DASHBOARD_HOME_TOP_LIMIT),
       businessRepository.getTotalCustomerReceivablesAmount(businessId),
       businessRepository.getTotalPayablesAmount(businessId),
@@ -563,29 +598,51 @@ export class BusinessService {
       businessRepository.getOverduePayablesAmount(businessId, tz),
       businessRepository.getTopVendorsByPayable(businessId, DASHBOARD_HOME_TOP_LIMIT),
       businessRepository.getSalesNetForZonedDay(businessId, tz),
-      isOverall
-        ? businessRepository.getSalesNetAllTime(businessId)
-        : businessRepository.getSalesNetForZonedMonth(businessId, tz),
-      isOverall
-        ? businessRepository.getCreditNotesAllTime(businessId)
-        : businessRepository.getCreditNotesTotalForZonedMonth(businessId, tz),
-      isOverall
-        ? businessRepository.getPurchaseNetAllTime(businessId)
-        : businessRepository.getPurchaseNetForZonedMonth(businessId, tz),
-      isOverall
-        ? businessRepository.getExpenseOutboundAllTime(businessId)
-        : businessRepository.getExpenseOutboundTotalForZonedMonth(businessId, tz),
+      isRange
+        ? businessRepository.getSalesNetForDateRange(businessId, period.start, period.end)
+        : isOverall
+          ? businessRepository.getSalesNetAllTime(businessId)
+          : businessRepository.getSalesNetForZonedMonth(businessId, tz),
+      isRange
+        ? businessRepository.getPurchaseNetForDateRange(businessId, period.start, period.end)
+        : isOverall
+          ? businessRepository.getPurchaseNetAllTime(businessId)
+          : businessRepository.getPurchaseNetForZonedMonth(businessId, tz),
+      isRange
+        ? businessRepository.getExpenseOutboundTotalForDateRange(
+            businessId,
+            period.start,
+            period.end
+          )
+        : isOverall
+          ? businessRepository.getExpenseOutboundAllTime(businessId)
+          : businessRepository.getExpenseOutboundTotalForZonedMonth(businessId, tz),
       businessRepository.getCashAndBankBalanceProxy(businessId),
-      businessRepository.getPurchaseByMonth(businessId, 12),
+      isRange
+        ? businessRepository.getPurchaseByMonthInDateRange(businessId, period.start, period.end)
+        : businessRepository.getPurchaseByMonth(businessId, chartTrailingMonths ?? 12),
+      isRange
+        ? businessRepository.getStockEntryCostByMonthInDateRangeYmd(
+            businessId,
+            period.startYmd,
+            period.endYmd
+          )
+        : businessRepository.getStockEntryCostByMonth(businessId, chartTrailingMonths ?? 12),
       businessRepository.getRecentLedgerActivityRows(
         businessId,
         DASHBOARD_RECENT_LEDGER_ACTIVITY_LIMIT,
         0
       ),
       businessRepository.getDashboardStockPulse(businessId),
-      isOverall
-        ? businessRepository.getStockEntryCostAllTime(businessId)
-        : businessRepository.getStockEntryCostForZonedMonth(businessId, tz),
+      isRange
+        ? businessRepository.getStockEntryCostForDateRange(
+            businessId,
+            period.startYmd,
+            period.endYmd
+          )
+        : isOverall
+          ? businessRepository.getStockEntryCostAllTime(businessId)
+          : businessRepository.getStockEntryCostForZonedMonth(businessId, tz),
     ]);
 
     const byMonth = new Map<string, { month: string; revenue: number; invoiceCount: number }>();
@@ -596,38 +653,35 @@ export class BusinessService {
         invoiceCount: Number(r.invoiceCount || 0),
       });
     }
-    for (const c of revenueByMonthCredits) {
-      const existing = byMonth.get(c.month) ?? { month: c.month, revenue: 0, invoiceCount: 0 };
-      existing.revenue = existing.revenue - Number(c.credited || 0);
-      byMonth.set(c.month, existing);
-    }
     const revenueByMonth = Array.from(byMonth.values()).sort((a, b) =>
       a.month.localeCompare(b.month)
     );
 
     const totalReceivables = Number(totalReceivablesCustomerStr || 0);
 
-    const salesNet = Number(salesInvoicesStr || 0) - Number(creditNotesStr || 0);
-
-    // For overall: use the all-time net sales already fetched.
-    // For monthly: sum the 12-month chart data (trailing revenue rolling figure).
-    const totalRevenueNet = isOverall
-      ? salesNet
-      : revenueByMonth.reduce((acc, row) => acc + row.revenue, 0);
-    // purchaseNet includes invoiced purchases + cost of manually added stock entries
+    /** FINAL SALE_INVOICE − SALE_RETURN (`invoice_date` in scope). */
+    const invoiceSalesNet = Number(salesInvoicesStr || 0);
+    const totalRevenueNet = invoiceSalesNet;
+    /** Purchase bills net + manual ADD_STOCK cost (aligned with historical dashboard behaviour). */
     const purchaseNet = Number(purchaseInvoicesStr || 0) + Number(stockEntryCostStr || 0);
     const expenseNum = Number(expenseStr || 0);
-    const periodProfit = salesNet - purchaseNet - expenseNum;
-    const marginNumerator = salesNet - purchaseNet;
+    const periodProfit = invoiceSalesNet - purchaseNet - expenseNum;
+    const marginNumerator = invoiceSalesNet - purchaseNet;
     const grossMarginPercent =
-      salesNet !== 0 ? Math.round((10000 * marginNumerator) / salesNet) / 100 : 0;
+      invoiceSalesNet !== 0 ? Math.round((10000 * marginNumerator) / invoiceSalesNet) / 100 : 0;
 
     const purchaseAmountByYm = new Map(
       purchaseByMonthRows.map((r) => [r.month, Number(r.purchase || 0)])
     );
+    for (const row of stockCostByMonthRows) {
+      const m = row.month;
+      const add = Number(row.cost || 0);
+      purchaseAmountByYm.set(m, (purchaseAmountByYm.get(m) ?? 0) + add);
+    }
     const allYmKeys = new Set([
       ...revenueByMonth.map((r) => r.month),
       ...purchaseByMonthRows.map((r) => r.month),
+      ...stockCostByMonthRows.map((r) => r.month),
     ]);
     const salesVsPurchaseByMonth = Array.from(allYmKeys)
       .sort()
@@ -646,7 +700,11 @@ export class BusinessService {
     const overduePayables = Math.min(Number(overduePayablesStr || 0), totalPayables);
 
     return {
-      filter: filter ?? null,
+      filter: effectiveFilter,
+      periodStart: period.kind === "range" ? period.startYmd : null,
+      periodEnd: period.kind === "range" ? period.endYmd : null,
+      chartSeriesKind: "monthly-bars",
+      chartTrailingMonths,
       business: {
         id: business.id,
         name: business.name,
@@ -662,7 +720,7 @@ export class BusinessService {
       })),
       snapshotDate,
       todaySales: Number(todaySalesStr || 0),
-      monthSales: salesNet,
+      monthSales: invoiceSalesNet,
       totalPayables,
       overdueReceivables,
       overduePayables,

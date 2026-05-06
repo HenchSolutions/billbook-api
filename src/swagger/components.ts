@@ -641,10 +641,14 @@ export const swaggerComponents = {
     DashboardMetrics: {
       type: "object" as const,
       description:
-        "GET /api/business/dashboard `data`. Supports optional `filter` query param: `monthly` (default — current calendar month) or `overall` (all-time). Sale widgets use SALE_INVOICE / SALE_RETURN only. India → Asia/Kolkata else UTC for day/month KPIs. `cashAndBankBalance` = receipts minus outbound payments (proxy). `monthProfit` = period sales − purchases − expense payouts; `grossMarginPercent` pre-expense. `summaryPurchase` includes purchase invoices plus manually added stock (ADD_STOCK) cost. `stockPulse`: dead stock 90d without SALE; fast-moving ≥5 units in 30d.",
+        "GET /api/business/dashboard `data`. **`monthSales` / `totalRevenue`** = FINAL **SALE_INVOICE − SALE_RETURN** only. **`summaryPurchase`** = FINAL **PURCHASE_INVOICE − PURCHASE_RETURN** plus **ADD_STOCK** manual purchase cost (quantity × purchase_price) in the same period. **`monthProfit`** / **`grossMarginPercent`** use those definitions. Chart `purchase` bars include invoice purchase net + ADD_STOCK per month. Query: `filter`, `startDate`+`endDate`. India → Asia/Kolkata else UTC.",
       required: [
         "business",
         "filter",
+        "periodStart",
+        "periodEnd",
+        "chartSeriesKind",
+        "chartTrailingMonths",
         "totalRevenue",
         "totalReceivables",
         "topCustomersByReceivable",
@@ -674,10 +678,34 @@ export const swaggerComponents = {
             taxType: { type: "string" as const, enum: BUSINESS_TAX_TYPES },
           },
         },
+        periodStart: {
+          type: "string" as const,
+          format: "date",
+          nullable: true,
+          description: "Custom range start when `filter` is `custom`; otherwise null.",
+        },
+        periodEnd: {
+          type: "string" as const,
+          format: "date",
+          nullable: true,
+          description: "Custom range end when `filter` is `custom`; otherwise null.",
+        },
+        chartSeriesKind: {
+          type: "string" as const,
+          enum: ["monthly-bars"],
+          description: "Chart buckets are calendar months.",
+        },
+        chartTrailingMonths: {
+          type: "integer" as const,
+          nullable: true,
+          enum: [12, 36],
+          description:
+            "Trailing window used for chart series when `filter` is monthly (12) or overall (36). Null when `filter` is custom (chart months fall inside periodStart–periodEnd only).",
+        },
         totalRevenue: {
           type: "number" as const,
           example: 250000.5,
-          description: "Trailing 12 months net sale revenue (credit notes applied per month)",
+          description: "Equals `monthSales`: FINAL sale invoice minus sale return amounts.",
         },
         totalReceivables: {
           type: "number" as const,
@@ -698,10 +726,9 @@ export const swaggerComponents = {
         },
         filter: {
           type: "string" as const,
-          enum: ["monthly", "overall"],
-          nullable: true,
+          enum: ["monthly", "overall", "custom"],
           description:
-            "`monthly` = current calendar month KPIs; `overall` = all-time KPIs; `null` = default (monthly).",
+            "`monthly` = current calendar month KPIs (default); `overall` = all-time KPIs; `custom` = `startDate`+`endDate` query period.",
         },
         snapshotDate: { type: "string" as const, format: "date" },
         todaySales: {
@@ -711,7 +738,7 @@ export const swaggerComponents = {
         monthSales: {
           type: "number" as const,
           description:
-            "Net sales (invoices − credit notes) for the period: current month when filter=monthly/null, all-time when filter=overall.",
+            "SALE_INVOICE minus SALE_RETURN (FINAL), same scope as `filter` / custom dates.",
         },
         totalPayables: { type: "number" as const },
         overdueReceivables: {
@@ -731,10 +758,12 @@ export const swaggerComponents = {
         monthProfit: {
           type: "number" as const,
           description:
-            "Net profit (sales − purchases − expenses) for the period. Scope follows `filter`.",
+            "SALE net − (purchase bills net + ADD_STOCK cost) − expense payouts for the period.",
         },
         salesVsPurchaseByMonth: {
           type: "array" as const,
+          description:
+            "`sales` = SALE−return per month; `purchase` = purchase bills net + ADD_STOCK cost per month.",
           items: {
             type: "object" as const,
             required: ["month", "sales", "purchase"],
@@ -786,12 +815,12 @@ export const swaggerComponents = {
         summaryPurchase: {
           type: "number" as const,
           description:
-            "Total purchase cost for the period: purchase invoices (net of returns) plus manually added stock (ADD_STOCK) entry costs. Scope follows `filter`.",
+            "FINAL purchase invoices (net of returns) plus ADD_STOCK entry cost in the period.",
         },
         grossMarginPercent: {
           type: "number" as const,
           description:
-            "Gross margin % = (sales − purchases) / sales × 100. Scope follows `filter`.",
+            "(SALE net − total purchase cost) / SALE net × 100; purchase cost includes bills + ADD_STOCK.",
         },
       },
     },

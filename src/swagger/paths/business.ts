@@ -180,7 +180,7 @@ export const swaggerPathsBusiness = {
     get: {
       summary: "Get business dashboard metrics",
       description:
-        "Business dashboard snapshot. Optional `filter` param controls the scope of period KPIs (`monthSales`, `monthProfit`, `summaryPurchase`, `grossMarginPercent`):\n- `filter=monthly` (default) — current calendar month\n- `filter=overall` — all-time totals\n\n`todaySales`, receivables/payables snapshots, charts, and stock pulse are always returned as-is.",
+        "Business dashboard snapshot. **Sales** = FINAL SALE_INVOICE − SALE_RETURN. **Purchase total** = FINAL purchase bills (net of returns) **+** ADD_STOCK manual purchase cost. Period KPIs: `filter=monthly` | `overall` | custom dates (max 12 months). Chart purchase bars include ADD_STOCK by `purchase_date` month.",
       tags: ["Business"],
       security: [{ BearerAuth: [] }],
       parameters: [
@@ -188,9 +188,24 @@ export const swaggerPathsBusiness = {
           name: "filter",
           in: "query" as const,
           required: false,
-          schema: { type: "string" as const, enum: ["monthly", "overall"] as const },
+          schema: { type: "string" as const, enum: ["monthly", "overall", "custom"] as const },
           description:
-            "`monthly` = current calendar month KPIs (default); `overall` = all-time KPIs.",
+            "`monthly` (default), `overall`, or `custom` (must pair with `startDate` + `endDate`). When both dates are set, period is custom regardless of `filter`.",
+        },
+        {
+          name: "startDate",
+          in: "query" as const,
+          required: false,
+          schema: { type: "string" as const, format: "date" as const },
+          description:
+            "With `endDate`: KPI period start (YYYY-MM-DD). Must be used together; max range same as registers.",
+        },
+        {
+          name: "endDate",
+          in: "query" as const,
+          required: false,
+          schema: { type: "string" as const, format: "date" as const },
+          description: "With `startDate`: KPI period end (YYYY-MM-DD), inclusive.",
         },
       ],
       responses: {
