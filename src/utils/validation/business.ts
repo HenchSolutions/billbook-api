@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { BUSINESS_TAX_TYPES } from "../../constants/index.js";
 import { StrongPasswordSchema } from "./auth.js";
+import { MAX_REPORT_DATE_RANGE_MONTHS } from "./common.js";
 
 export const BusinessTypeValueSchema = z.object({
   name: z.string().min(1, "Name is required").max(100).trim(),
@@ -146,3 +147,52 @@ export const UpdateStaffMembershipSchema = z
   .refine((d) => d.isActive !== undefined || d.roleGroupId !== undefined, {
     message: "Provide isActive and/or roleGroupId",
   });
+
+/**
+ * GET /business/dashboard — optional `filter`, or `startDate`+`endDate` for a custom KPI period (same max span as registers).
+ * Date range overrides `filter` for period totals when both dates are present.
+ */
+export const BusinessDashboardQuerySchema = z
+  .object({
+    /** `custom` is accepted when the client echoes API-style filters; requires `startDate` + `endDate`. */
+    filter: z.enum(["monthly", "overall", "custom"]).optional(),
+    startDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "startDate must be YYYY-MM-DD")
+      .optional(),
+    endDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "endDate must be YYYY-MM-DD")
+      .optional(),
+  })
+  .refine((data) => data.filter !== "custom" || (!!data.startDate && !!data.endDate), {
+    message: "startDate and endDate are required when filter is custom",
+    path: ["startDate"],
+  })
+  .refine(
+    (data) => {
+      const hasStart = !!data.startDate;
+      const hasEnd = !!data.endDate;
+      return hasStart === hasEnd;
+    },
+    { message: "startDate and endDate must be provided together", path: ["startDate"] }
+  )
+  .refine(
+    (data) => {
+      if (!data.startDate || !data.endDate) return true;
+      return new Date(data.startDate) <= new Date(data.endDate);
+    },
+    { message: "startDate must be before or equal to endDate", path: ["startDate"] }
+  )
+  .refine(
+    (data) => {
+      if (!data.startDate || !data.endDate) return true;
+      const diffMs = new Date(data.endDate).getTime() - new Date(data.startDate).getTime();
+      const diffMonths = diffMs / (1000 * 60 * 60 * 24 * 30.44);
+      return diffMonths <= MAX_REPORT_DATE_RANGE_MONTHS;
+    },
+    {
+      message: `Date range must not exceed ${MAX_REPORT_DATE_RANGE_MONTHS} months`,
+      path: ["endDate"],
+    }
+  );

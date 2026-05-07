@@ -69,7 +69,7 @@ export const swaggerPathsReports = {
   "/api/reports/invoice-register": {
     get: {
       summary: "Invoice register",
-      description: `Lists non-deleted invoices in \`invoice_date\` range. Max ${MAX_REPORT_DATE_RANGE_MONTHS}-month range.`,
+      description: `Lists **FINAL** non-deleted invoices in \`invoice_date\` range (draft/cancelled excluded — same basis as dashboard sales/purchase). Max ${MAX_REPORT_DATE_RANGE_MONTHS}-month range.`,
       tags: ["Reports"],
       security: [{ BearerAuth: [] }],
       parameters: [...dateRangeParams, invoiceTypeParam],

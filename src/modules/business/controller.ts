@@ -6,6 +6,7 @@ import { parsePathId } from "../../utils/route-params.js";
 import {
   BusinessTypeValueSchema,
   BusinessProfileSchema,
+  BusinessDashboardQuerySchema,
   CreateStaffSchema,
   UpdateBusinessSettingsSchema,
   UpdateStaffMembershipSchema,
@@ -67,9 +68,12 @@ export class BusinessController {
   }
 
   async getDashboard(req: Request, res: Response) {
-    const rawFilter = req.query.filter;
-    const filter = rawFilter === "monthly" || rawFilter === "overall" ? rawFilter : undefined;
-    const dashboard = await businessService.getBusinessDashboard(getBusinessId(req), filter);
+    const q = BusinessDashboardQuerySchema.parse(req.query);
+    const dashboard = await businessService.getBusinessDashboard(getBusinessId(req), {
+      filter: q.filter,
+      startDate: q.startDate,
+      endDate: q.endDate,
+    });
     return ResponseHelper.success(res, dashboard, "Dashboard data retrieved successfully");
   }
 

@@ -110,15 +110,26 @@ export interface BusinessSettingsResponseDto {
 
 /** GET /business/dashboard — matches `BusinessService.getBusinessDashboard`. */
 export interface BusinessDashboardResponseDto {
-  filter: "monthly" | "overall" | null;
+  /** Effective scope: default monthly; `custom` when `startDate`+`endDate` query params are used. */
+  filter: "monthly" | "overall" | "custom";
+  /** FINAL SALE_INVOICE − SALE_RETURN in scope (same as `monthSales`). */
+  totalRevenue: number;
+  /** ISO calendar dates when `filter` is `custom`; otherwise null. */
+  periodStart: string | null;
+  periodEnd: string | null;
+  /** Chart buckets are calendar months (`salesVsPurchaseByMonth`). */
+  chartSeriesKind: "monthly-bars";
+  /**
+   * Trailing window used for monthly/overall chart series (12 / 36). Null when `filter=custom`
+   * (chart is grouped by month inside `periodStart`–`periodEnd` only).
+   */
+  chartTrailingMonths: number | null;
   business: {
     id: number;
     name: string;
     gstin: string | null;
     taxType: string;
   };
-  /** Trailing-12 net sale revenue (FINAL sale invoices − returns, credit notes by month). */
-  totalRevenue: number;
   totalReceivables: number;
   topCustomersByReceivable: Array<{
     partyId: number;
@@ -127,6 +138,7 @@ export interface BusinessDashboardResponseDto {
   }>;
   snapshotDate: string;
   todaySales: number;
+  /** SALE_INVOICE − SALE_RETURN (FINAL) for the selected period. */
   monthSales: number;
   totalPayables: number;
   overdueReceivables: number;
@@ -158,6 +170,7 @@ export interface BusinessDashboardResponseDto {
     amount: number;
     mode: string | null;
   }>;
+  /** FINAL purchase bills (net of returns) + ADD_STOCK cost for the period. */
   summaryPurchase: number;
   grossMarginPercent: number;
 }
