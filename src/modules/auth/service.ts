@@ -140,7 +140,7 @@ export class AuthService {
     firstName: string | undefined,
     lastName: string | undefined,
     businessName: string,
-    opts?: { createdIp?: string }
+    opts?: { createdIp?: string; phone?: string }
   ): Promise<{
     user: { id: number; email: string; firstName: string | null; lastName: string | null };
     tokens: ITokenPair;
@@ -185,6 +185,7 @@ export class AuthService {
         createdBy: undefined, // set to user.id after insert in repo
         createdIp: opts?.createdIp ?? undefined,
         validityEnd,
+        phone: opts?.phone,
       }
     );
 
