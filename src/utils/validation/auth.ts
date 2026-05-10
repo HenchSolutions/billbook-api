@@ -14,6 +14,7 @@ export const RequestSignupOtpSchema = z.object({
   firstName: z.string().min(1).optional(),
   lastName: z.string().min(1).optional(),
   businessName: z.string().min(1, "Business name is required"),
+  phone: z.string().min(7).max(15).optional(),
 });
 
 export const VerifySignupOtpSchema = z.object({
@@ -23,6 +24,7 @@ export const VerifySignupOtpSchema = z.object({
   firstName: z.string().min(1).optional(),
   lastName: z.string().min(1).optional(),
   businessName: z.string().min(1, "Business name is required"),
+  phone: z.string().min(7).max(15).optional(),
 });
 
 export const RequestLoginOtpSchema = z.object({

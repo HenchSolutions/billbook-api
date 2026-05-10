@@ -65,7 +65,7 @@ export class AuthController {
       validated.firstName,
       validated.lastName,
       validated.businessName,
-      { createdIp: getClientIp(req) }
+      { createdIp: getClientIp(req), phone: validated.phone }
     );
 
     const response: VerifySignupOtpResponseDto = {

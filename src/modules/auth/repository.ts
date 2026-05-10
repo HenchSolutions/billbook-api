@@ -109,7 +109,7 @@ export class AuthRepository {
   async createUserWithBusiness(
     userData: CreateUserData,
     businessName: string,
-    opts?: { createdBy?: number; createdIp?: string; validityEnd?: Date }
+    opts?: { createdBy?: number; createdIp?: string; validityEnd?: Date; phone?: string }
   ): Promise<SignupTransactionResult> {
     return await db.transaction(async (tx) => {
       const [newUser] = await tx
@@ -136,6 +136,7 @@ export class AuthRepository {
           created_by: opts?.createdBy ?? newUser.id,
           created_ip: opts?.createdIp ?? null,
           validity_end: opts?.validityEnd ?? null,
+          phone: opts?.phone ?? null,
         })
         .returning();
 
