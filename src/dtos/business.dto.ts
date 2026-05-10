@@ -1,9 +1,48 @@
 import { InferSelectModel } from "drizzle-orm";
-import { businesses } from "../db/schema/index.js";
+import { businessBankAccounts, businesses } from "../db/schema/index.js";
 import { getProfileCompletion } from "../utils/profile-completion.js";
 import type { ProfileCompletionBreakdown } from "../utils/profile-completion.js";
 
 type BusinessRow = InferSelectModel<typeof businesses>;
+type BusinessBankAccountRow = InferSelectModel<typeof businessBankAccounts>;
+
+export interface BusinessBankAccountResponseDto {
+  id: number;
+  businessId: number;
+  label: string | null;
+  accountHolderName: string;
+  bankAccountNumber: string;
+  bankName: string | null;
+  branchName: string | null;
+  ifscCode: string | null;
+  bankCity: string | null;
+  bankState: string | null;
+  isDefault: boolean;
+  displayOrder: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export function toBusinessBankAccountResponseDto(
+  row: BusinessBankAccountRow
+): BusinessBankAccountResponseDto {
+  return {
+    id: row.id,
+    businessId: row.business_id,
+    label: row.label ?? null,
+    accountHolderName: row.account_holder_name,
+    bankAccountNumber: row.bank_account_number,
+    bankName: row.bank_name ?? null,
+    branchName: row.branch_name ?? null,
+    ifscCode: row.ifsc_code ?? null,
+    bankCity: row.bank_city ?? null,
+    bankState: row.bank_state ?? null,
+    isDefault: row.is_default,
+    displayOrder: row.display_order,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
 
 export interface ProfileCompletionResponseDto {
   percentage: number;
@@ -44,18 +83,13 @@ export interface BusinessProfileResponseDto {
   signatureUrl: string | null;
   logoUrl: string | null;
   email: string | null;
-  accountHolderName: string | null;
-  bankAccountNumber: string | null;
-  bankName: string | null;
-  branchName: string | null;
-  ifscCode: string | null;
-  bankCity: string | null;
-  bankState: string | null;
   transferModes: string[] | null;
   taxType: string;
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
+  /** Bank details for invoices — use `/business/bank-accounts` to manage. */
+  bankAccounts: BusinessBankAccountResponseDto[];
   profileCompletion: ProfileCompletionResponseDto;
 }
 
@@ -175,7 +209,13 @@ export interface BusinessDashboardResponseDto {
   grossMarginPercent: number;
 }
 
-export function toBusinessProfileResponseDto(business: BusinessRow): BusinessProfileResponseDto {
+export function toBusinessProfileResponseDto(
+  business: BusinessRow,
+  options?: {
+    bankAccounts?: BusinessBankAccountResponseDto[];
+    bankDetailsSatisfiedBySavedAccounts?: boolean;
+  }
+): BusinessProfileResponseDto {
   let extraDetails: Array<{ key: string; value: string }> | null = null;
   if (business.extra_details) {
     try {
@@ -208,14 +248,8 @@ export function toBusinessProfileResponseDto(business: BusinessRow): BusinessPro
     email: business.email ?? null,
     signature_url: business.signature_url ?? null,
     extra_details: business.extra_details ?? null,
-    account_holder_name: business.account_holder_name ?? null,
-    bank_account_number: business.bank_account_number ?? null,
-    bank_name: business.bank_name ?? null,
-    branch_name: business.branch_name ?? null,
-    ifsc_code: business.ifsc_code ?? null,
-    bank_city: business.bank_city ?? null,
-    bank_state: business.bank_state ?? null,
     transfer_modes: business.transfer_modes ?? null,
+    bankDetailsSatisfiedBySavedAccounts: options?.bankDetailsSatisfiedBySavedAccounts === true,
   });
 
   return {
@@ -238,14 +272,8 @@ export function toBusinessProfileResponseDto(business: BusinessRow): BusinessPro
     signatureUrl: business.signature_url ?? null,
     logoUrl: business.logo_url ?? null,
     email: business.email,
-    accountHolderName: business.account_holder_name ?? null,
-    bankAccountNumber: business.bank_account_number ?? null,
-    bankName: business.bank_name ?? null,
-    branchName: business.branch_name ?? null,
-    ifscCode: business.ifsc_code ?? null,
-    bankCity: business.bank_city ?? null,
-    bankState: business.bank_state ?? null,
     transferModes,
+    bankAccounts: options?.bankAccounts ?? [],
     taxType: business.tax_type,
     isActive: business.is_active,
     createdAt: business.created_at,

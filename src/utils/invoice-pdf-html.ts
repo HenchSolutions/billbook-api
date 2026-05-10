@@ -235,6 +235,23 @@ function buildTemplatePayload(data: InvoicePdfData, css: string) {
         amount: formatMoney(data.taxSummary?.igst.amount ?? "0"),
       },
     },
+    showPaymentBankDetails: Boolean(data.paymentBankDetails),
+    paymentBankTitle: (data.paymentBankDetails?.label ?? "").trim() || "Bank details for payment",
+    paymentBankLines: (() => {
+      const b = data.paymentBankDetails;
+      if (!b) return [];
+      const lines = [
+        `Account name: ${b.accountHolderName}`,
+        `Account number: ${b.bankAccountNumber}`,
+        b.bankName?.trim() ? `Bank: ${b.bankName.trim()}` : null,
+        b.branchName?.trim() ? `Branch: ${b.branchName.trim()}` : null,
+        b.ifscCode?.trim() ? `IFSC: ${b.ifscCode.trim()}` : null,
+        b.bankCity?.trim() || b.bankState?.trim()
+          ? `Location: ${[b.bankCity?.trim(), b.bankState?.trim()].filter(Boolean).join(", ")}`
+          : null,
+      ].filter((line): line is string => line != null && line.trim() !== "");
+      return lines;
+    })(),
   };
 }
 

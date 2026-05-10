@@ -28,11 +28,14 @@ import { toMoneyString } from "../../utils/money.js";
 import { getSignedUrl } from "../../utils/storage.js";
 import {
   BusinessProfileSchema,
+  CreateBusinessBankAccountSchema,
   CreateStaffSchema,
+  UpdateBusinessBankAccountSchema,
   type UpdateBusinessSettingsInput,
 } from "../../utils/validation/index.js";
 import { authRepository } from "../auth/repository.js";
 import { roleGroupRepository } from "../role-groups/repository.js";
+import { businessBankAccountRepository } from "./bank-account.repository.js";
 import { businessRepository } from "./repository.js";
 import { findBusinessSettings, upsertBusinessSettingsPatch } from "./settings.repository.js";
 import { businessTypeRepository, industryTypeRepository } from "./type.repository.js";
@@ -147,19 +150,6 @@ export class BusinessService {
       signature_url: updates.signatureUrl ?? business.signature_url,
       logo_url: updates.logoUrl ?? business.logo_url,
       email: updates.email ?? business.email,
-      account_holder_name:
-        updates.accountHolderName === undefined
-          ? business.account_holder_name
-          : updates.accountHolderName,
-      bank_account_number:
-        updates.bankAccountNumber === undefined
-          ? business.bank_account_number
-          : updates.bankAccountNumber,
-      bank_name: updates.bankName === undefined ? business.bank_name : updates.bankName,
-      branch_name: updates.branchName === undefined ? business.branch_name : updates.branchName,
-      ifsc_code: updates.ifscCode === undefined ? business.ifsc_code : updates.ifscCode,
-      bank_city: updates.bankCity === undefined ? business.bank_city : updates.bankCity,
-      bank_state: updates.bankState === undefined ? business.bank_state : updates.bankState,
       transfer_modes:
         updates.transferModes === undefined ? business.transfer_modes : updates.transferModes,
       tax_type: updates.taxType ?? business.tax_type,
@@ -968,6 +958,86 @@ export class BusinessService {
     }
     await upsertBusinessSettingsPatch(businessId, patch);
     return this.getBusinessSettings(businessId);
+  }
+
+  async listBankAccounts(businessId: number) {
+    return businessBankAccountRepository.listByBusiness(businessId);
+  }
+
+  async createBankAccount(
+    businessId: number,
+    input: z.infer<typeof CreateBusinessBankAccountSchema>
+  ) {
+    return businessBankAccountRepository.createForBusiness(businessId, {
+      label: input.label ?? null,
+      account_holder_name: input.accountHolderName,
+      bank_account_number: input.bankAccountNumber,
+      bank_name: input.bankName,
+      branch_name: input.branchName,
+      ifsc_code: input.ifscCode,
+      bank_city: input.bankCity,
+      bank_state: input.bankState,
+      is_default: input.isDefault,
+      display_order: input.displayOrder,
+    });
+  }
+
+  async updateBankAccount(
+    businessId: number,
+    accountId: number,
+    input: z.infer<typeof UpdateBusinessBankAccountSchema>
+  ) {
+    const patch: {
+      label?: string | null;
+      account_holder_name?: string;
+      bank_account_number?: string;
+      bank_name?: string;
+      branch_name?: string;
+      ifsc_code?: string;
+      bank_city?: string;
+      bank_state?: string;
+      is_default?: boolean;
+      display_order?: number;
+    } = {};
+    if (input.label !== undefined) patch.label = input.label ?? null;
+    if (input.accountHolderName !== undefined) patch.account_holder_name = input.accountHolderName;
+    if (input.bankAccountNumber !== undefined) patch.bank_account_number = input.bankAccountNumber;
+    if (input.bankName !== undefined) patch.bank_name = input.bankName;
+    if (input.branchName !== undefined) patch.branch_name = input.branchName;
+    if (input.ifscCode !== undefined) patch.ifsc_code = input.ifscCode;
+    if (input.bankCity !== undefined) patch.bank_city = input.bankCity;
+    if (input.bankState !== undefined) patch.bank_state = input.bankState;
+    if (input.isDefault !== undefined) patch.is_default = input.isDefault;
+    if (input.displayOrder !== undefined) patch.display_order = input.displayOrder;
+
+    if (Object.keys(patch).length === 0) {
+      const existing = await businessBankAccountRepository.findByIdAndBusiness(
+        accountId,
+        businessId
+      );
+      if (!existing) {
+        throw new ApiError(404, "Bank account not found", { code: ErrorCode.NOT_FOUND });
+      }
+      return existing;
+    }
+
+    const updated = await businessBankAccountRepository.updateForBusiness(
+      businessId,
+      accountId,
+      patch
+    );
+    if (!updated) {
+      throw new ApiError(404, "Bank account not found", { code: ErrorCode.NOT_FOUND });
+    }
+    return updated;
+  }
+
+  async deleteBankAccount(businessId: number, accountId: number): Promise<boolean> {
+    const deleted = await businessBankAccountRepository.deleteForBusiness(businessId, accountId);
+    if (!deleted) {
+      throw new ApiError(404, "Bank account not found", { code: ErrorCode.NOT_FOUND });
+    }
+    return true;
   }
 }
 

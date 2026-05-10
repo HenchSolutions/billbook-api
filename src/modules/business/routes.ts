@@ -62,6 +62,30 @@ router.put(
 );
 
 router.get(
+  "/bank-accounts",
+  requirePermission("business.profile.view"),
+  asyncHandler((req, res) => businessController.listBankAccounts(req, res))
+);
+
+router.post(
+  "/bank-accounts",
+  requirePermission("business.profile.update"),
+  asyncHandler((req, res) => businessController.createBankAccount(req, res))
+);
+
+router.patch(
+  "/bank-accounts/:bankAccountId",
+  requirePermission("business.profile.update"),
+  asyncHandler((req, res) => businessController.updateBankAccount(req, res))
+);
+
+router.delete(
+  "/bank-accounts/:bankAccountId",
+  requirePermission("business.profile.update"),
+  asyncHandler((req, res) => businessController.deleteBankAccount(req, res))
+);
+
+router.get(
   "/settings",
   requirePermission("business.settings.view"),
   asyncHandler((req, res) => businessController.getSettings(req, res))

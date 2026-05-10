@@ -1,5 +1,9 @@
 import { Request, Response } from "express";
-import { toBusinessProfileResponseDto, toBusinessUserResponseDto } from "../../dtos/index.js";
+import {
+  toBusinessBankAccountResponseDto,
+  toBusinessProfileResponseDto,
+  toBusinessUserResponseDto,
+} from "../../dtos/index.js";
 import { getBusinessId, getUserId } from "../../utils/request.helpers.js";
 import { ResponseHelper } from "../../utils/response.helper.js";
 import { parsePathId } from "../../utils/route-params.js";
@@ -7,30 +11,85 @@ import {
   BusinessTypeValueSchema,
   BusinessProfileSchema,
   BusinessDashboardQuerySchema,
+  CreateBusinessBankAccountSchema,
   CreateStaffSchema,
+  UpdateBusinessBankAccountSchema,
   UpdateBusinessSettingsSchema,
   UpdateStaffMembershipSchema,
 } from "../../utils/validation/index.js";
+import { businessBankAccountRepository } from "./bank-account.repository.js";
 import { businessService } from "./service.js";
 
 export class BusinessController {
   async getProfile(req: Request, res: Response) {
-    const profile = await businessService.getBusinessProfile(getBusinessId(req));
+    const businessId = getBusinessId(req);
+    const profile = await businessService.getBusinessProfile(businessId);
+    const [bankSaved, bankRows] = await Promise.all([
+      businessBankAccountRepository.hasCompleteBankDetailsRecord(businessId),
+      businessService.listBankAccounts(businessId),
+    ]);
     return ResponseHelper.success(
       res,
-      toBusinessProfileResponseDto(profile),
+      toBusinessProfileResponseDto(profile, {
+        bankAccounts: bankRows.map(toBusinessBankAccountResponseDto),
+        bankDetailsSatisfiedBySavedAccounts: bankSaved,
+      }),
       "Business profile retrieved successfully"
     );
   }
 
   async updateProfile(req: Request, res: Response) {
     const validated = BusinessProfileSchema.parse(req.body);
-    const updated = await businessService.updateBusinessProfile(getBusinessId(req), validated);
+    const businessId = getBusinessId(req);
+    const updated = await businessService.updateBusinessProfile(businessId, validated);
+    const [bankSaved, bankRows] = await Promise.all([
+      businessBankAccountRepository.hasCompleteBankDetailsRecord(businessId),
+      businessService.listBankAccounts(businessId),
+    ]);
     return ResponseHelper.success(
       res,
-      toBusinessProfileResponseDto(updated),
+      toBusinessProfileResponseDto(updated, {
+        bankAccounts: bankRows.map(toBusinessBankAccountResponseDto),
+        bankDetailsSatisfiedBySavedAccounts: bankSaved,
+      }),
       "Business profile updated successfully"
     );
+  }
+
+  async listBankAccounts(req: Request, res: Response) {
+    const rows = await businessService.listBankAccounts(getBusinessId(req));
+    return ResponseHelper.success(
+      res,
+      { bankAccounts: rows.map(toBusinessBankAccountResponseDto), count: rows.length },
+      "Bank accounts retrieved successfully"
+    );
+  }
+
+  async createBankAccount(req: Request, res: Response) {
+    const validated = CreateBusinessBankAccountSchema.parse(req.body);
+    const row = await businessService.createBankAccount(getBusinessId(req), validated);
+    return ResponseHelper.created(
+      res,
+      toBusinessBankAccountResponseDto(row),
+      "Bank account created successfully"
+    );
+  }
+
+  async updateBankAccount(req: Request, res: Response) {
+    const validated = UpdateBusinessBankAccountSchema.parse(req.body);
+    const id = parsePathId(req.params.bankAccountId, "bankAccountId");
+    const row = await businessService.updateBankAccount(getBusinessId(req), id, validated);
+    return ResponseHelper.success(
+      res,
+      toBusinessBankAccountResponseDto(row),
+      "Bank account updated successfully"
+    );
+  }
+
+  async deleteBankAccount(req: Request, res: Response) {
+    const id = parsePathId(req.params.bankAccountId, "bankAccountId");
+    await businessService.deleteBankAccount(getBusinessId(req), id);
+    return ResponseHelper.success(res, null, "Bank account deleted successfully");
   }
 
   async getUsers(req: Request, res: Response) {

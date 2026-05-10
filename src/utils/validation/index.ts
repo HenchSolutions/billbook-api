@@ -37,7 +37,9 @@ export {
   BusinessTypeValueSchema,
   BusinessProfileSchema,
   BusinessDashboardQuerySchema,
+  CreateBusinessBankAccountSchema,
   CreateStaffSchema,
+  UpdateBusinessBankAccountSchema,
   UpdateStaffMembershipSchema,
 } from "./business.js";
 export {

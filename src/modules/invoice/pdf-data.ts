@@ -1,5 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { ApiError, ErrorCode } from "../../constants/index.js";
+import { ApiError, ErrorCode, INVOICE_TYPE_SALE_INVOICE } from "../../constants/index.js";
 import { db } from "../../db/client.js";
 import { items } from "../../db/schema/index.js";
 import type { InvoiceItemRow } from "../../types/invoice-processing.types.js";
@@ -106,6 +106,23 @@ export async function buildInvoicePdfData(invoice: InvoiceWithItems, businessId:
   const isPaid = moneyIsZero(balanceDue);
   const isSale = invoice.invoice_type.startsWith("SALE");
 
+  let paymentBankDetails = null;
+  if (invoice.invoice_type === INVOICE_TYPE_SALE_INVOICE) {
+    const acc = invoice.businessBankAccount;
+    if (acc) {
+      paymentBankDetails = {
+        label: acc.label,
+        accountHolderName: acc.account_holder_name,
+        bankAccountNumber: acc.bank_account_number,
+        bankName: acc.bank_name,
+        branchName: acc.branch_name,
+        ifscCode: acc.ifsc_code,
+        bankCity: acc.bank_city,
+        bankState: acc.bank_state,
+      };
+    }
+  }
+
   const cgstRateLabel = buildRateLabel(itemRows.map((i) => i.cgst_rate));
   const sgstRateLabel = buildRateLabel(itemRows.map((i) => i.sgst_rate));
   const igstRateLabel = buildRateLabel(itemRows.map((i) => i.igst_rate));
@@ -189,5 +206,6 @@ export async function buildInvoicePdfData(invoice: InvoiceWithItems, businessId:
     balanceDue,
     isPaid,
     notes: invoice.notes,
+    paymentBankDetails,
   };
 }

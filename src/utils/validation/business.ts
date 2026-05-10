@@ -15,120 +15,62 @@ function normalizeNullableTextInput(value: unknown): unknown {
   return trimmed === "" ? null : trimmed;
 }
 
-const BusinessProfileInputSchema = z
-  .object({
-    name: z.string().min(1, "Business name is required"),
-    country: z.string().min(1, "Country is required").default("India"),
-    phone: z.string().optional().nullable(),
-    businessType: z.string().optional().nullable(),
-    industryType: z.string().optional().nullable(),
-    registrationType: z.string().optional().nullable(),
-    street: z.string().optional().nullable(),
-    area: z.string().optional().nullable(),
-    city: z.string().optional().nullable(),
-    state: z.string().optional().nullable(),
-    pincode: z.string().optional().nullable(),
-    gstin: z
-      .string()
-      .regex(/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/, "Invalid GSTIN format")
-      .optional()
-      .nullable(),
-    pan: z
-      .string()
-      .regex(/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/, "Invalid PAN format")
-      .optional()
-      .nullable(),
-    financialYearStart: z.number().min(1).max(12).default(4),
-    extraDetails: z
-      .array(
-        z.object({
-          key: z.string().min(1, "Key is required"),
-          value: z.string().min(1, "Value is required"),
-        })
-      )
-      .optional()
-      .nullable(),
-    signatureUrl: z.string().url("Invalid signature URL").optional().nullable(),
-    logoUrl: z.string().url("Invalid logo URL").optional().nullable(),
-    email: z.string().email().optional().nullable(),
-    accountHolderName: z.preprocess(
-      normalizeNullableTextInput,
-      z.string().max(200).nullable().optional()
-    ),
-    bankAccountNumber: z.preprocess(
-      normalizeNullableTextInput,
-      z
-        .string()
-        .regex(/^\d{6,34}$/, "bankAccountNumber must be 6 to 34 digits")
-        .nullable()
-        .optional()
-    ),
-    confirmAccountNumber: z.preprocess(
-      normalizeNullableTextInput,
-      z
-        .string()
-        .regex(/^\d{6,34}$/, "confirmAccountNumber must be 6 to 34 digits")
-        .nullable()
-        .optional()
-    ),
-    bankName: z.preprocess(normalizeNullableTextInput, z.string().max(200).nullable().optional()),
-    branchName: z.preprocess(normalizeNullableTextInput, z.string().max(200).nullable().optional()),
-    ifscCode: z.preprocess(
-      normalizeNullableTextInput,
-      z
-        .string()
-        .regex(/^[A-Za-z0-9]{11}$/, "ifscCode must be exactly 11 alphanumeric characters")
-        .transform((value) => value.toUpperCase())
-        .nullable()
-        .optional()
-    ),
-    bankCity: z.preprocess(normalizeNullableTextInput, z.string().max(100).nullable().optional()),
-    bankState: z.preprocess(normalizeNullableTextInput, z.string().max(100).nullable().optional()),
-    transferModes: z
-      .array(z.string())
-      .optional()
-      .nullable()
-      .transform((modes) => {
-        if (!modes) return modes;
-        const normalized = modes.map((mode) => mode.trim().toUpperCase());
-        return Array.from(new Set(normalized));
+const BusinessProfileInputSchema = z.object({
+  name: z.string().min(1, "Business name is required"),
+  country: z.string().min(1, "Country is required").default("India"),
+  phone: z.string().optional().nullable(),
+  businessType: z.string().optional().nullable(),
+  industryType: z.string().optional().nullable(),
+  registrationType: z.string().optional().nullable(),
+  street: z.string().optional().nullable(),
+  area: z.string().optional().nullable(),
+  city: z.string().optional().nullable(),
+  state: z.string().optional().nullable(),
+  pincode: z.string().optional().nullable(),
+  gstin: z
+    .string()
+    .regex(/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/, "Invalid GSTIN format")
+    .optional()
+    .nullable(),
+  pan: z
+    .string()
+    .regex(/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/, "Invalid PAN format")
+    .optional()
+    .nullable(),
+  financialYearStart: z.number().min(1).max(12).default(4),
+  extraDetails: z
+    .array(
+      z.object({
+        key: z.string().min(1, "Key is required"),
+        value: z.string().min(1, "Value is required"),
       })
-      .refine(
-        (modes) =>
-          !modes ||
-          modes.every((mode) => (ALLOWED_TRANSFER_MODES as readonly string[]).includes(mode)),
-        {
-          message: "transferModes can only include NEFT, RTGS, IMPS, UPI",
-        }
-      ),
-    taxType: z.enum(BUSINESS_TAX_TYPES).default("GST"),
-  })
-  .superRefine((data, ctx) => {
-    if (data.confirmAccountNumber && !data.bankAccountNumber) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["confirmAccountNumber"],
-        message: "confirmAccountNumber requires bankAccountNumber",
-      });
-      return;
-    }
+    )
+    .optional()
+    .nullable(),
+  signatureUrl: z.string().url("Invalid signature URL").optional().nullable(),
+  logoUrl: z.string().url("Invalid logo URL").optional().nullable(),
+  email: z.string().email().optional().nullable(),
+  transferModes: z
+    .array(z.string())
+    .optional()
+    .nullable()
+    .transform((modes) => {
+      if (!modes) return modes;
+      const normalized = modes.map((mode) => mode.trim().toUpperCase());
+      return Array.from(new Set(normalized));
+    })
+    .refine(
+      (modes) =>
+        !modes ||
+        modes.every((mode) => (ALLOWED_TRANSFER_MODES as readonly string[]).includes(mode)),
+      {
+        message: "transferModes can only include NEFT, RTGS, IMPS, UPI",
+      }
+    ),
+  taxType: z.enum(BUSINESS_TAX_TYPES).default("GST"),
+});
 
-    if (
-      data.bankAccountNumber &&
-      data.confirmAccountNumber &&
-      data.bankAccountNumber !== data.confirmAccountNumber
-    ) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["confirmAccountNumber"],
-        message: "bankAccountNumber and confirmAccountNumber must match",
-      });
-    }
-  });
-
-export const BusinessProfileSchema = BusinessProfileInputSchema.transform(
-  ({ confirmAccountNumber: _confirmAccountNumber, ...rest }) => rest
-);
+export const BusinessProfileSchema = BusinessProfileInputSchema;
 
 /** OWNER creates staff. Password required for new users and reactivating inactive STAFF; optional when linking an existing BillBook user who is not yet in this business. */
 export const CreateStaffSchema = z.object({
@@ -196,3 +138,40 @@ export const BusinessDashboardQuerySchema = z
       path: ["endDate"],
     }
   );
+
+const BankAccountNumberSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{6,34}$/, "bankAccountNumber must be 6 to 34 digits");
+
+const IfscSchema = z
+  .string()
+  .trim()
+  .regex(/^[A-Za-z0-9]{11}$/, "ifscCode must be exactly 11 alphanumeric characters")
+  .transform((value) => value.toUpperCase());
+
+export const CreateBusinessBankAccountSchema = z.object({
+  label: z.preprocess(normalizeNullableTextInput, z.string().max(100).nullable().optional()),
+  accountHolderName: z.string().trim().min(1, "accountHolderName is required").max(200),
+  bankAccountNumber: BankAccountNumberSchema,
+  bankName: z.string().trim().min(1, "bankName is required").max(200),
+  branchName: z.string().trim().min(1, "branchName is required").max(200),
+  ifscCode: IfscSchema,
+  bankCity: z.string().trim().min(1, "bankCity is required").max(100),
+  bankState: z.string().trim().min(1, "bankState is required").max(100),
+  isDefault: z.boolean().optional().default(false),
+  displayOrder: z.number().int().min(0).max(10_000).optional().default(0),
+});
+
+export const UpdateBusinessBankAccountSchema = z.object({
+  label: z.preprocess(normalizeNullableTextInput, z.string().max(100).nullable().optional()),
+  accountHolderName: z.string().trim().min(1).max(200).optional(),
+  bankAccountNumber: BankAccountNumberSchema.optional(),
+  bankName: z.string().trim().min(1).max(200).optional(),
+  branchName: z.string().trim().min(1).max(200).optional(),
+  ifscCode: IfscSchema.optional(),
+  bankCity: z.string().trim().min(1).max(100).optional(),
+  bankState: z.string().trim().min(1).max(100).optional(),
+  isDefault: z.boolean().optional(),
+  displayOrder: z.number().int().min(0).max(10_000).optional(),
+});

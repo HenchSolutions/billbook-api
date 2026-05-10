@@ -25,14 +25,9 @@ export interface BusinessProfileCompletionInput {
   email: string | null;
   signature_url: string | null;
   extra_details: string | null;
-  account_holder_name: string | null;
-  bank_account_number: string | null;
-  bank_name: string | null;
-  branch_name: string | null;
-  ifsc_code: string | null;
-  bank_city: string | null;
-  bank_state: string | null;
   transfer_modes: string[] | null;
+  /** True when at least one saved row in `business_bank_accounts` satisfies required bank fields. */
+  bankDetailsSatisfiedBySavedAccounts?: boolean;
 }
 
 /** How the 15% bank details slice is built. */
@@ -97,33 +92,28 @@ export function getProfileCompletion(
 
   const logoComplete = filled(business.logo_url);
 
-  const accountHolderNameFilled = filled(business.account_holder_name);
-  const bankAccountNumberFilled = filled(business.bank_account_number);
-  const bankNameFilled = filled(business.bank_name);
-  const branchNameFilled = filled(business.branch_name);
-  const ifscCodeFilled = filled(business.ifsc_code);
-  const bankCityFilled = filled(business.bank_city);
-  const bankStateFilled = filled(business.bank_state);
-
-  const bankDetailsBreakdown: BankDetailsBreakdown = {
-    accountHolderName: accountHolderNameFilled ? BANK_DETAILS_WEIGHTS.accountHolderName : 0,
-    bankAccountNumber: bankAccountNumberFilled ? BANK_DETAILS_WEIGHTS.bankAccountNumber : 0,
-    bankName: bankNameFilled ? BANK_DETAILS_WEIGHTS.bankName : 0,
-    branchName: branchNameFilled ? BANK_DETAILS_WEIGHTS.branchName : 0,
-    ifscCode: ifscCodeFilled ? BANK_DETAILS_WEIGHTS.ifscCode : 0,
-    bankCity: bankCityFilled ? BANK_DETAILS_WEIGHTS.bankCity : 0,
-    bankState: bankStateFilled ? BANK_DETAILS_WEIGHTS.bankState : 0,
-  };
-  const bankDetailsPercentage = Math.round(
-    bankDetailsBreakdown.accountHolderName +
-      bankDetailsBreakdown.bankAccountNumber +
-      bankDetailsBreakdown.bankName +
-      bankDetailsBreakdown.branchName +
-      bankDetailsBreakdown.ifscCode +
-      bankDetailsBreakdown.bankCity +
-      bankDetailsBreakdown.bankState
-  );
-  const bankDetailsComplete = bankDetailsPercentage >= PROFILE_COMPLETION_WEIGHTS.bankDetails;
+  const savedBankSlice = Boolean(business.bankDetailsSatisfiedBySavedAccounts);
+  const bankDetailsBreakdown: BankDetailsBreakdown = savedBankSlice
+    ? {
+        accountHolderName: BANK_DETAILS_WEIGHTS.accountHolderName,
+        bankAccountNumber: BANK_DETAILS_WEIGHTS.bankAccountNumber,
+        bankName: BANK_DETAILS_WEIGHTS.bankName,
+        branchName: BANK_DETAILS_WEIGHTS.branchName,
+        ifscCode: BANK_DETAILS_WEIGHTS.ifscCode,
+        bankCity: BANK_DETAILS_WEIGHTS.bankCity,
+        bankState: BANK_DETAILS_WEIGHTS.bankState,
+      }
+    : {
+        accountHolderName: 0,
+        bankAccountNumber: 0,
+        bankName: 0,
+        branchName: 0,
+        ifscCode: 0,
+        bankCity: 0,
+        bankState: 0,
+      };
+  const bankDetailsPercentage = savedBankSlice ? PROFILE_COMPLETION_WEIGHTS.bankDetails : 0;
+  const bankDetailsComplete = savedBankSlice;
 
   const emailFilled = filled(business.email);
   const signatureFilled = filled(business.signature_url);

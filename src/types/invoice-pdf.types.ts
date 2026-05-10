@@ -43,6 +43,18 @@ export interface InvoicePdfItem {
   taxTotal?: string;
 }
 
+/** Printed on SALE_INVOICE PDF for customer remittance (saved account or legacy profile bank fields). */
+export interface InvoicePdfPaymentBankDetails {
+  label?: string | null;
+  accountHolderName: string;
+  bankAccountNumber: string;
+  bankName?: string | null;
+  branchName?: string | null;
+  ifscCode?: string | null;
+  bankCity?: string | null;
+  bankState?: string | null;
+}
+
 export interface InvoicePdfData {
   invoiceNumber: string;
   invoiceDate: Date;
@@ -78,4 +90,5 @@ export interface InvoicePdfData {
   balanceDue: string;
   isPaid?: boolean;
   notes?: string | null;
+  paymentBankDetails?: InvoicePdfPaymentBankDetails | null;
 }

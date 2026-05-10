@@ -331,6 +331,26 @@ tbody tr:nth-child(even) td {
   font-weight: 600;
   margin-top: 2px;
 }
+.payment-bank {
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+.payment-bank h3 {
+  margin: 0 0 8px 0;
+  font-size: 11px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: #475569;
+}
+.payment-bank-line {
+  margin: 0 0 4px 0;
+  color: #0f172a;
+  font-size: 12px;
+  line-height: 1.45;
+}
 footer .footer-site {
   margin-bottom: 6px;
   color: #475569;

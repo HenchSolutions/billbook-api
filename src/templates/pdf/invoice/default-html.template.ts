@@ -166,6 +166,15 @@ export const DEFAULT_INVOICE_HTML_TEMPLATE = String.raw`
         </div>
       </section>
 
+      {{#if showPaymentBankDetails}}
+        <section class="payment-bank">
+          <h3>{{paymentBankTitle}}</h3>
+          {{#each paymentBankLines}}
+            <div class="payment-bank-line">{{this}}</div>
+          {{/each}}
+        </section>
+      {{/if}}
+
       <footer>
         {{#if business.signatureUrl}}
           <div class="signature-row">

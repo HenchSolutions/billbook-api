@@ -46,6 +46,7 @@ import {
 } from "../../utils/validation/invoice.js";
 import { checkLowStockAlert } from "../alerts/service.js";
 import { auditService } from "../audit/service.js";
+import { businessBankAccountRepository } from "../business/bank-account.repository.js";
 import { businessRepository } from "../business/repository.js";
 import { findBusinessSettings } from "../business/settings.repository.js";
 import { stockEntryRepository } from "../inventory/stock-entry.repository.js";
@@ -132,6 +133,45 @@ export class InvoiceService {
     return invoice;
   }
 
+  /**
+   * @param requestedId - `undefined`: omit (only on create: use primary saved account if `autoDefaultOnOmit`).
+   *   `null`: explicitly do not link a saved row (PDF may still use legacy profile bank fields).
+   *   number: that saved account id.
+   */
+  private async resolveSaleInvoiceBankAccountId(
+    businessId: number,
+    invoiceType: InvoiceType,
+    requestedId: number | null | undefined,
+    options: { autoDefaultOnOmit: boolean }
+  ): Promise<number | null> {
+    if (invoiceType !== INVOICE_TYPE_SALE_INVOICE) {
+      if (requestedId != null && requestedId !== undefined) {
+        throw new ApiError(400, "businessBankAccountId is only allowed on SALE_INVOICE", {
+          code: ErrorCode.BAD_REQUEST,
+        });
+      }
+      return null;
+    }
+    if (typeof requestedId === "number") {
+      const row = await businessBankAccountRepository.findByIdAndBusiness(requestedId, businessId);
+      if (!row) {
+        throw new ApiError(400, "Bank account not found for this business", {
+          code: ErrorCode.BAD_REQUEST,
+        });
+      }
+      return row.id;
+    }
+    if (requestedId === null) {
+      return null;
+    }
+    if (options.autoDefaultOnOmit) {
+      return (
+        (await businessBankAccountRepository.getDefaultAccountIdForBusiness(businessId)) ?? null
+      );
+    }
+    return null;
+  }
+
   async createInvoice(
     businessId: number,
     partyId: number,
@@ -149,6 +189,7 @@ export class InvoiceService {
     originalBillNumber: string | undefined,
     originalBillDate: string | null | undefined,
     paymentTermsDays: number | null | undefined,
+    businessBankAccountId: number | null | undefined,
     createdBy: number,
     actorRole?: string
   ) {
@@ -160,6 +201,9 @@ export class InvoiceService {
     }
 
     assertBusinessValidityForDocuments(business);
+
+    const bankDetailsSatisfiedBySavedAccounts =
+      await businessBankAccountRepository.hasCompleteBankDetailsRecord(businessId);
 
     const profileCompletion = getProfileCompletion({
       name: business.name,
@@ -179,14 +223,8 @@ export class InvoiceService {
       email: business.email ?? null,
       signature_url: business.signature_url ?? null,
       extra_details: business.extra_details ?? null,
-      account_holder_name: business.account_holder_name ?? null,
-      bank_account_number: business.bank_account_number ?? null,
-      bank_name: business.bank_name ?? null,
-      branch_name: business.branch_name ?? null,
-      ifsc_code: business.ifsc_code ?? null,
-      bank_city: business.bank_city ?? null,
-      bank_state: business.bank_state ?? null,
       transfer_modes: business.transfer_modes ?? null,
+      bankDetailsSatisfiedBySavedAccounts,
     });
     if (!profileCompletion.canCreateInvoice) {
       const addressComplete = profileCompletion.breakdown.address.complete;
@@ -194,7 +232,7 @@ export class InvoiceService {
       const message = !addressComplete
         ? "Business address is required to create invoices. Please add street, city, state and pincode in your profile."
         : !bankDetailsComplete
-          ? "Business bank details are required to create invoices. Please add account holder name, account number, bank name, branch, IFSC, city and state in your profile."
+          ? "Business bank details are required to create invoices. Add at least one bank account under Business → Bank accounts (all required fields)."
           : `Complete your business profile to create invoices (currently ${profileCompletion.percentage}%). At least ${MIN_PROFILE_COMPLETION_FOR_INVOICE}% completion is required.`;
       throw new ApiError(403, message, {
         code: ErrorCode.PROFILE_INCOMPLETE,
@@ -291,6 +329,13 @@ export class InvoiceService {
 
     const consigneeSelection = await this.resolveConsigneeSelection(partyId, consigneeId);
 
+    const persistedBankAccountId = await this.resolveSaleInvoiceBankAccountId(
+      businessId,
+      invoiceType,
+      businessBankAccountId,
+      { autoDefaultOnOmit: true }
+    );
+
     const subTotal = moneySum(persistedLines.map((li) => li.lineTotal));
 
     const invDiscountPct = discountPercent || "0";
@@ -347,6 +392,7 @@ export class InvoiceService {
           debit_credit_indicator: invoiceType.startsWith("SALE") ? "D" : "C",
           created_ip: getClientIpFromContext() ?? undefined,
           invoice_template_version_id: resolvedTemplate.templateVersionId,
+          business_bank_account_id: persistedBankAccountId,
         })
         .returning();
 
@@ -590,11 +636,23 @@ export class InvoiceService {
       originalBillDate?: string | null;
       paymentTermsDays?: number | null;
       items?: unknown[];
+      businessBankAccountId?: number | null;
     },
     userId: number,
     actorRole?: string
   ) {
     const invoice = await this.getOwnedInvoice(invoiceId, businessId);
+
+    const effectiveTypeForUpdates = (updates.invoiceType ?? invoice.invoice_type) as InvoiceType;
+    let resolvedBankAccountId: number | null | undefined = undefined;
+    if (updates.businessBankAccountId !== undefined) {
+      resolvedBankAccountId = await this.resolveSaleInvoiceBankAccountId(
+        businessId,
+        effectiveTypeForUpdates,
+        updates.businessBankAccountId,
+        { autoDefaultOnOmit: false }
+      );
+    }
 
     const effectiveTypeForVendor = (updates.invoiceType ?? invoice.invoice_type) as InvoiceType;
     const vendorFieldsInRequest =
@@ -785,6 +843,12 @@ export class InvoiceService {
       }
       if (updates.paymentTermsDays !== undefined) {
         updatePayload.payment_terms_days = updates.paymentTermsDays;
+      }
+
+      if (lineInvoiceType !== INVOICE_TYPE_SALE_INVOICE) {
+        updatePayload.business_bank_account_id = null;
+      } else if (resolvedBankAccountId !== undefined) {
+        updatePayload.business_bank_account_id = resolvedBankAccountId;
       }
 
       const createdIp = getClientIpFromContext() ?? undefined;
@@ -1050,6 +1114,13 @@ export class InvoiceService {
           });
         }
       }
+    }
+
+    const effectiveTypeAfterPatch = (updates.invoiceType ?? invoice.invoice_type) as InvoiceType;
+    if (effectiveTypeAfterPatch !== INVOICE_TYPE_SALE_INVOICE) {
+      updateData.business_bank_account_id = null;
+    } else if (resolvedBankAccountId !== undefined) {
+      updateData.business_bank_account_id = resolvedBankAccountId;
     }
 
     const result = await invoiceRepository.update(invoiceId, updateData);

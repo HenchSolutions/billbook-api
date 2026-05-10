@@ -27,6 +27,7 @@ export class InvoiceRepository extends BaseRepository<typeof invoices> {
       ),
       with: {
         party: true,
+        businessBankAccount: true,
         items: {
           with: {
             item: true,
