@@ -157,6 +157,8 @@ export const CreateInvoiceSchema = z
       .nullable(),
     /** Payment terms in days (vendor); informational alongside dueDate. */
     paymentTermsDays: z.number().int().min(0).max(3650).optional().nullable(),
+    /** SALE_INVOICE only: which saved business bank account to print on the PDF for payment. */
+    businessBankAccountId: z.number().int().positive().nullable().optional(),
   })
   .superRefine((data, ctx) => {
     if (
@@ -184,6 +186,13 @@ export const CreateInvoiceSchema = z
         message:
           "originalBillNumber, originalBillDate, and paymentTermsDays are only valid for PURCHASE_INVOICE or PURCHASE_RETURN",
         path: ["originalBillNumber"],
+      });
+    }
+    if (data.businessBankAccountId != null && data.invoiceType !== INVOICE_TYPE_SALE_INVOICE) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "businessBankAccountId is only valid when invoiceType is SALE_INVOICE",
+        path: ["businessBankAccountId"],
       });
     }
     for (const issue of validateInvoiceLineItemsForType(data.invoiceType, data.items)) {
@@ -242,6 +251,8 @@ export const UpdateInvoiceSchema = z.object({
     .nullable()
     .optional(),
   paymentTermsDays: z.number().int().min(0).max(3650).nullable().optional(),
+  /** SALE_INVOICE only; omit or use null to clear. */
+  businessBankAccountId: z.number().int().positive().nullable().optional(),
   /** Same line shape as create invoice; validated against effective invoice type in the service. */
   items: z.array(z.unknown()).min(1, "At least one item required").optional(),
 });

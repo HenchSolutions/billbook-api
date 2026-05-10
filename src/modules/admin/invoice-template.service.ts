@@ -112,6 +112,16 @@ function getSampleInvoiceData(): InvoicePdfData {
     roundOffAmount: "0.00",
     notes: "Sample preview invoice for template validation.",
     isPaid: false,
+    paymentBankDetails: {
+      label: "Primary — HDFC Current",
+      accountHolderName: "Acme Global Traders",
+      bankAccountNumber: "50100456789012",
+      bankName: "HDFC Bank Ltd.",
+      branchName: "Pune Camp",
+      ifscCode: "HDFC0001234",
+      bankCity: "Pune",
+      bankState: "Maharashtra",
+    },
   };
 }
 

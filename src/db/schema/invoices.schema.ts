@@ -12,7 +12,7 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 import { INVOICE_STATUS_DRAFT, INVOICE_TYPE_SALE_INVOICE } from "../../constants/index.js";
-import { businesses } from "./business.schema.js";
+import { businesses, businessBankAccounts } from "./business.schema.js";
 import { invoiceTemplateVersions } from "./invoice-templates.schema.js";
 import { items } from "./items.schema.js";
 import { parties, partyConsignees } from "./parties.schema.js";
@@ -79,6 +79,11 @@ export const invoices = pgTable(
       () => invoiceTemplateVersions.id,
       { onDelete: "set null" }
     ),
+    /** SALE_INVOICE: saved bank details shown on the PDF for payment. */
+    business_bank_account_id: integer("business_bank_account_id").references(
+      () => businessBankAccounts.id,
+      { onDelete: "set null" }
+    ),
     is_deleted: boolean("is_deleted").default(false).notNull(),
     deleted_at: timestamp("deleted_at"),
     created_by: integer("created_by").references(() => users.id),
@@ -103,6 +108,9 @@ export const invoices = pgTable(
     ),
     statusIdx: index("idx_invoices_status").on(table.status),
     typeIdx: index("idx_invoices_type").on(table.invoice_type),
+    businessBankAccountIdx: index("idx_invoices_business_bank_account_id").on(
+      table.business_bank_account_id
+    ),
     dateIdx: index("idx_invoices_invoice_date").on(table.invoice_date),
     businessDeletedIdx: index("idx_invoices_business_deleted").on(
       table.business_id,
@@ -135,6 +143,10 @@ export const invoicesRelations = relations(invoices, ({ many, one }) => ({
   invoiceTemplateVersion: one(invoiceTemplateVersions, {
     fields: [invoices.invoice_template_version_id],
     references: [invoiceTemplateVersions.id],
+  }),
+  businessBankAccount: one(businessBankAccounts, {
+    fields: [invoices.business_bank_account_id],
+    references: [businessBankAccounts.id],
   }),
 }));
 

@@ -23,6 +23,9 @@ AVAILABLE VARIABLES (all money and date values are pre-formatted strings — NEV
   TYPE-GATED SECTIONS — only include these in output if source already has them (see rule 8):
   showShipping:bool   — gate ALL shipping content behind {{#if showShipping}}
   showPurchaseMeta:bool — gate purchase-reference fields behind {{#if showPurchaseMeta}}
+  showPaymentBankDetails:bool — SALE_INVOICE payment / bank remittance block; gate behind {{#if showPaymentBankDetails}}
+  paymentBankTitle — heading for the bank section (e.g. saved account label or "Bank details for payment")
+  paymentBankLines — array of preformatted strings; use {{#each paymentBankLines}}<div>{{this}}</div>{{/each}}
   shipping.{name, gstinOrDash, contactOrDash, addressOrDash}
   purchaseMeta.{originalBillNumber, originalBillDate, paymentTermsDays}
 

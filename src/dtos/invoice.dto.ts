@@ -132,6 +132,8 @@ export interface InvoiceResponseDto {
   sellingPriceMarginPercent: string | null;
   /** SALE_RETURN / PURCHASE_RETURN: original invoice id when linked (quantity caps). */
   sourceInvoiceId: number | null;
+  /** SALE_INVOICE: saved bank account shown on PDF for payment instructions. */
+  businessBankAccountId: number | null;
   storagePath: string | null;
   finalizedAt: Date | null;
   deletedAt: Date | null;
@@ -263,6 +265,7 @@ export function toInvoiceResponseDto(invoice: InvoiceRowWithParty): InvoiceRespo
         ? toMoneyString(invoice.selling_price_margin_percent)
         : null,
     sourceInvoiceId: invoice.source_invoice_id ?? null,
+    businessBankAccountId: invoice.business_bank_account_id ?? null,
     storagePath: invoice.storage_path,
     finalizedAt: invoice.finalized_at,
     deletedAt: invoice.deleted_at,

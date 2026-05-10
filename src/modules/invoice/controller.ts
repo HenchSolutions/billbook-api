@@ -47,6 +47,7 @@ export class InvoiceController {
       validated.originalBillNumber,
       validated.originalBillDate,
       validated.paymentTermsDays,
+      validated.businessBankAccountId,
       getUserId(req),
       getUser(req).role
     );

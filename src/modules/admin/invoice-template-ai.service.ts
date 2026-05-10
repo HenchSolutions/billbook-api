@@ -50,6 +50,9 @@ const OPTIONAL_TEMPLATE_KEYS = [
   "notes",
   "isPaid",
   "roundOffAmount",
+  "showPaymentBankDetails",
+  "paymentBankTitle",
+  "paymentBankLines",
 ];
 
 interface AiTemplateResult {
@@ -142,9 +145,13 @@ function validateTemplate(html: string): {
   // Type-adaptive section checks — warn only when a section is used but not gated.
   const hasShowShippingGuard = /\{\{\s*#if\s+showShipping\s*\}\}/.test(html);
   const hasShowPurchaseMetaGuard = /\{\{\s*#if\s+showPurchaseMeta\s*\}\}/.test(html);
+  const hasShowPaymentBankGuard = /\{\{\s*#if\s+showPaymentBankDetails\s*\}\}/.test(html);
   const usesShippingFields = tokens.some((t) => t === "shipping" || t.startsWith("shipping."));
   const usesPurchaseMetaFields = tokens.some(
     (t) => t === "purchaseMeta" || t.startsWith("purchaseMeta.")
+  );
+  const usesPaymentBankFields = tokens.some(
+    (t) => t === "paymentBankLines" || t === "paymentBankTitle" || t === "showPaymentBankDetails"
   );
 
   if (usesShippingFields && !hasShowShippingGuard) {
@@ -155,6 +162,11 @@ function validateTemplate(html: string): {
   if (usesPurchaseMetaFields && !hasShowPurchaseMetaGuard) {
     warnings.push(
       "Missing {{#if showPurchaseMeta}} block — purchase reference fields will never appear on purchase invoices."
+    );
+  }
+  if (usesPaymentBankFields && !hasShowPaymentBankGuard) {
+    warnings.push(
+      "Missing {{#if showPaymentBankDetails}} block — bank / remittance lines should be gated (shown on SALE_INVOICE only)."
     );
   }
   if (!tokens.includes("fromCard.title") && !tokens.includes("toCard.title")) {
@@ -220,6 +232,7 @@ function validateTemplate(html: string): {
   const TYPE_ADAPTIVE_WARNING_PATTERNS = [
     "showShipping",
     "showPurchaseMeta",
+    "showPaymentBankDetails",
     "fromCard.title",
     "toCard.title",
     "documentTitle",
@@ -322,8 +335,9 @@ Before writing any output, mentally note:
   b) Does the source have a footer? (payment terms, bank details, legal notice, signature block)
   c) Does the source have a shipping address section?
   d) Does the source have purchase-reference fields (original bill number / payment terms)?
-  e) What columns does the line-items table have?
-  f) Does the source show a tax breakdown (CGST/SGST/IGST)?
+  e) Does the source show bank or payment instructions (account, IFSC, UPI) for the buyer?
+  f) What columns does the line-items table have?
+  g) Does the source show a tax breakdown (CGST/SGST/IGST)?
   Only bind or include a section in the output if it was present in the source.
 
 ${INVOICE_TEMPLATE_PAYLOAD_REFERENCE}
@@ -361,6 +375,8 @@ RULES (follow all strictly):
    - Party section headings → {{fromCard.title}}, {{toCard.title}}
    - Shipping section (if present) → wrap with {{#if showShipping}} … {{/if}}
    - Purchase-reference fields (if present) → wrap with {{#if showPurchaseMeta}} … {{/if}}
+   - Bank / payment remittance block (if present) → wrap with {{#if showPaymentBankDetails}} … {{/if}}
+     use {{paymentBankTitle}} and {{#each paymentBankLines}}{{this}}{{/each}} — never hardcode account numbers from the upload
    - Round-off row (if present) → wrap with {{#if showRoundOff}} … {{/if}}
    - Tax rate display → {{taxSummary.cgst.rate}}{{taxSummary.cgst.rateSuffix}} (and sgst/igst similarly)
 9. Replace all static placeholder text (e.g. "Company Name", "Invoice #001", "Customer Name") with the correct variable.
@@ -443,6 +459,7 @@ CONSTRAINTS:
 - Footer/header URLs → {{#if business.website}}{{business.website}}{{/if}} — never hardcoded domains from the upload
 - Use {{documentTitle}}, {{fromCard.title}}, {{toCard.title}} only where source has those labels; don't force new blocks
 - If source already has shipping/purchase-meta blocks, keep/adapt them with {{#if showShipping}} / {{#if showPurchaseMeta}}
+- If source has bank/payment instructions, gate with {{#if showPaymentBankDetails}} using {{paymentBankTitle}} and {{#each paymentBankLines}}
 
 ${INVOICE_TEMPLATE_PAYLOAD_REFERENCE}
 

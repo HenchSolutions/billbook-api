@@ -44,13 +44,6 @@ export const businesses = pgTable(
     signature_url: text("signature_url"),
     logo_url: text("logo_url"),
     email: varchar("email", { length: 255 }),
-    account_holder_name: varchar("account_holder_name", { length: 200 }),
-    bank_account_number: varchar("bank_account_number", { length: 34 }),
-    bank_name: varchar("bank_name", { length: 200 }),
-    branch_name: varchar("branch_name", { length: 200 }),
-    ifsc_code: varchar("ifsc_code", { length: 11 }),
-    bank_city: varchar("bank_city", { length: 100 }),
-    bank_state: varchar("bank_state", { length: 100 }),
     transfer_modes: jsonb("transfer_modes").$type<string[]>(),
     tax_type: varchar("tax_type", { length: 20 }).default("GST").notNull(),
     is_active: boolean("is_active").default(true).notNull(),
@@ -71,6 +64,32 @@ export const businesses = pgTable(
     orgCodeIdx: index("idx_businesses_org_code").on(table.organization_code),
     countryIdx: index("idx_businesses_country").on(table.country),
     businessTypeIdx: index("idx_businesses_business_type").on(table.business_type),
+  })
+);
+
+/** Saved payment accounts for invoices (SALE_INVOICE). */
+export const businessBankAccounts = pgTable(
+  "business_bank_accounts",
+  {
+    id: serial("id").primaryKey(),
+    business_id: integer("business_id")
+      .notNull()
+      .references(() => businesses.id, { onDelete: "cascade" }),
+    label: varchar("label", { length: 100 }),
+    account_holder_name: varchar("account_holder_name", { length: 200 }).notNull(),
+    bank_account_number: varchar("bank_account_number", { length: 34 }).notNull(),
+    bank_name: varchar("bank_name", { length: 200 }),
+    branch_name: varchar("branch_name", { length: 200 }),
+    ifsc_code: varchar("ifsc_code", { length: 11 }),
+    bank_city: varchar("bank_city", { length: 100 }),
+    bank_state: varchar("bank_state", { length: 100 }),
+    is_default: boolean("is_default").default(false).notNull(),
+    display_order: integer("display_order").default(0).notNull(),
+    created_at: timestamp("created_at").defaultNow().notNull(),
+    updated_at: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => ({
+    businessIdx: index("idx_business_bank_accounts_business_id").on(table.business_id),
   })
 );
 
@@ -111,6 +130,7 @@ export const businessesRelations = relations(businesses, ({ many }) => ({
   users: many(businessUsers),
   roleGroups: many(roleGroups),
   invoices: many(invoices),
+  bankAccounts: many(businessBankAccounts),
   items: many(items),
   parties: many(parties),
   stockLedger: many(stockLedger),
@@ -171,5 +191,12 @@ export const businessUsersRelations = relations(businessUsers, ({ one }) => ({
   roleGroup: one(roleGroups, {
     fields: [businessUsers.role_group_id],
     references: [roleGroups.id],
+  }),
+}));
+
+export const businessBankAccountsRelations = relations(businessBankAccounts, ({ one }) => ({
+  business: one(businesses, {
+    fields: [businessBankAccounts.business_id],
+    references: [businesses.id],
   }),
 }));
