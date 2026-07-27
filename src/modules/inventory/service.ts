@@ -170,7 +170,7 @@ export class InventoryService {
 
     await auditService.logAction(businessId, userId, "UPDATE", "ITEM", itemId, updates, actorRole);
 
-    if (updated.type === "STOCK" && updated.min_stock_threshold != null) {
+    if (updated.type === "STOCK") {
       await checkLowStockAlert(businessId, itemId);
     }
 
@@ -418,6 +418,10 @@ export class InventoryService {
       { itemId: data.itemId, quantity, purchaseDate },
       actorRole
     );
+
+    if (item.type === "STOCK") {
+      await checkLowStockAlert(businessId, data.itemId);
+    }
 
     return entry;
   }

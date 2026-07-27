@@ -80,6 +80,39 @@ export class AlertRepository {
       .limit(1);
     return result.length > 0;
   }
+
+  /** Auto-resolve when stock is back at/above minimum (or threshold removed). */
+  async markUnreadLowStockAsReadForItem(businessId: number, itemId: number) {
+    await db
+      .update(alerts)
+      .set({ is_read: true })
+      .where(
+        and(
+          eq(alerts.business_id, businessId),
+          eq(alerts.item_id, itemId),
+          eq(alerts.type, ALERT_TYPE_LOW_STOCK),
+          eq(alerts.is_read, false)
+        )
+      );
+  }
+
+  async listUnreadLowStockItemIds(businessId: number): Promise<number[]> {
+    const rows = await db
+      .select({ itemId: alerts.item_id })
+      .from(alerts)
+      .where(
+        and(
+          eq(alerts.business_id, businessId),
+          eq(alerts.type, ALERT_TYPE_LOW_STOCK),
+          eq(alerts.is_read, false)
+        )
+      );
+    const ids = new Set<number>();
+    for (const row of rows) {
+      if (row.itemId != null) ids.add(row.itemId);
+    }
+    return [...ids];
+  }
 }
 
 export const alertRepository = new AlertRepository();

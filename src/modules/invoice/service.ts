@@ -1444,6 +1444,7 @@ export class InvoiceService {
               .where(and(eq(items.business_id, businessId), inArray(items.id, catalogIds)))
           : [];
         const typeByItemId = new Map(catalogRows.map((r) => [r.id, r.type]));
+        const stockItemIds: number[] = [];
 
         for (const row of rows) {
           if (row.item_id == null) continue;
@@ -1496,6 +1497,8 @@ export class InvoiceService {
             .update(invoiceItems)
             .set({ stock_entry_id: entry.id })
             .where(eq(invoiceItems.id, row.id));
+
+          if (itype === "STOCK") stockItemIds.push(row.item_id);
         }
 
         await tx.execute(
@@ -1530,7 +1533,7 @@ export class InvoiceService {
           })
           .where(eq(invoices.id, invoiceId));
 
-        return { appliedFromAdvance };
+        return { appliedFromAdvance, stockItemIds: [...new Set(stockItemIds)] };
       });
 
       const finalized = await invoiceRepository.getInvoiceWithItems(invoiceId);
@@ -1550,6 +1553,11 @@ export class InvoiceService {
         },
         actorRole
       );
+
+      await Promise.all(
+        purchaseFinalize.stockItemIds.map((itemId) => checkLowStockAlert(businessId, itemId))
+      );
+
       return finalized;
     }
 
