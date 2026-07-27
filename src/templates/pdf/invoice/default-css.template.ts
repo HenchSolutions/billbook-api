@@ -2,8 +2,8 @@
 
 export const DEFAULT_INVOICE_CSS_TEMPLATE = String.raw`
 @page {
-  size: A4;
-  margin: 16mm;
+  size: A4 portrait;
+  margin: 12mm;
 }
 * {
   box-sizing: border-box;
@@ -29,9 +29,13 @@ body {
   box-shadow: 0 10px 40px rgba(15, 23, 42, 0.1);
 }
 @media print {
+  html,
   body {
     background: #ffffff;
     min-height: auto;
+    margin: 0;
+    padding: 0;
+    width: 100%;
   }
   .invoice-page {
     max-width: none;
