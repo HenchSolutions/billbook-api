@@ -1,9 +1,9 @@
 {
-  "version": 2,
+  "$schema": "https://openapi.vercel.sh/vercel.json",
   "functions": {
     "api/index.ts": {
-      "runtime": "nodejs20.x",
-      "includeFiles": "src/static/**"
+      "includeFiles": "src/static/**",
+      "maxDuration": 60
     }
   },
   "rewrites": [
