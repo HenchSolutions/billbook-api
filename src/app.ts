@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import cors from "cors";
@@ -13,7 +13,28 @@ import swaggerDocument from "./swagger/index.js";
 import { getClientIp, runWithRequestContext } from "./utils/request-context.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const swaggerUiHtml = readFileSync(join(__dirname, "static/swagger-ui.html"), "utf8");
+
+/** Resolve Swagger UI HTML without crashing when the asset path differs (Vercel bundle). */
+function loadSwaggerUiHtml(): string {
+  const candidates = [
+    join(__dirname, "static/swagger-ui.html"),
+    join(__dirname, "../static/swagger-ui.html"),
+    join(__dirname, "../src/static/swagger-ui.html"),
+    join(process.cwd(), "src/static/swagger-ui.html"),
+    join(process.cwd(), "dist/static/swagger-ui.html"),
+  ];
+  for (const path of candidates) {
+    if (!existsSync(path)) continue;
+    try {
+      return readFileSync(path, "utf8");
+    } catch {
+      /* try next */
+    }
+  }
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/><title>API docs</title></head><body style="font-family:system-ui;padding:2rem"><h1>Swagger UI asset missing</h1><p>Open <a href="/api/docs/swagger.json">/api/docs/swagger.json</a> instead.</p></body></html>`;
+}
+
+const swaggerUiHtml = loadSwaggerUiHtml();
 
 export const createApp = (): Express => {
   const app: Express = express();
@@ -73,5 +94,3 @@ export const createApp = (): Express => {
 
   return app;
 };
-
-export default createApp();

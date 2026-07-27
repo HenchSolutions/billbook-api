@@ -9,7 +9,7 @@
     "plugin:import/typescript",
     "prettier"
   ],
-  "ignorePatterns": ["dist", "node_modules", "*.js", "drizzle"],
+  "ignorePatterns": ["dist", "node_modules", "*.js", "drizzle", "api"],
   "overrides": [
     {
       "files": ["src/middleware/auth.ts"],
