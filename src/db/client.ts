@@ -3,10 +3,13 @@ import { Pool } from "pg";
 import { config } from "../config.js";
 import * as schema from "./schema/index.js";
 
+/** Vercel/serverless: keep pool tiny so cold starts don't exhaust Postgres. */
+const isServerless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+
 const pool = new Pool({
   connectionString: config.databaseUrl,
-  max: 20,
-  idleTimeoutMillis: 30000,
+  max: isServerless ? 1 : 20,
+  idleTimeoutMillis: isServerless ? 5000 : 30000,
   connectionTimeoutMillis: 5000,
 });
 
