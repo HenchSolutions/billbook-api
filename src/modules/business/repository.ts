@@ -575,14 +575,22 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
   }
 
   async getTopItems(businessId: number, limit: number = 5) {
+    // `line_total` is before the invoice-level (promo / bill) discount; scale it to the invoice's net
+    // taxable `sub_total` so item revenue adds up to what was actually billed.
+    const lineRevenue = sql`ROUND((
+      CAST(${invoiceItems.line_total} AS numeric) * CAST(${invoices.sub_total} AS numeric)
+      / NULLIF((
+        SELECT SUM(CAST(ii.line_total AS numeric)) FROM invoice_items ii WHERE ii.invoice_id = ${invoices.id}
+      ), 0)
+    ), 2)`;
     const topItems = await db
       .select({
         itemId: items.id,
         itemName: items.name,
         totalRevenue: sql<string>`SUM(
           CASE
-            WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_INVOICE} THEN CAST(${invoiceItems.line_total} AS numeric)
-            WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_RETURN} THEN -CAST(${invoiceItems.line_total} AS numeric)
+            WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_INVOICE} THEN ${lineRevenue}
+            WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_RETURN} THEN -${lineRevenue}
             ELSE 0
           END
         )`,
@@ -610,8 +618,8 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
         desc(
           sql`SUM(
             CASE
-              WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_INVOICE} THEN CAST(${invoiceItems.line_total} AS numeric)
-              WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_RETURN} THEN -CAST(${invoiceItems.line_total} AS numeric)
+              WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_INVOICE} THEN ${lineRevenue}
+              WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_RETURN} THEN -${lineRevenue}
               ELSE 0
             END
           )`

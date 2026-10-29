@@ -134,13 +134,21 @@ export class PartyRepository extends BaseRepository<typeof parties> {
     const limitClamped = Math.min(Math.max(1, limit), 200);
     const offsetClamped = Math.max(0, offset);
 
-    return this.db
-      .select()
-      .from(parties)
-      .where(where)
-      .orderBy(asc(parties.name))
-      .limit(limitClamped)
-      .offset(offsetClamped);
+    const [countResult, rows] = await Promise.all([
+      this.db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(parties)
+        .where(where),
+      this.db
+        .select()
+        .from(parties)
+        .where(where)
+        .orderBy(asc(parties.name))
+        .limit(limitClamped)
+        .offset(offsetClamped),
+    ]);
+
+    return { parties: rows, total: countResult[0]?.count ?? 0 };
   }
 
   /** Set active state. Inactive parties are hidden from normal lists and lookups. */

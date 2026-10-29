@@ -16,7 +16,7 @@ import { resolveAssetUrlForHtml } from "../../utils/storage.js";
 import { businessRepository } from "../business/repository.js";
 import { partyRepository } from "../parties/repository.js";
 import { invoiceRepository } from "./repository.js";
-import { buildRateLabel } from "./tax.js";
+import { allocateInvoiceDiscount, buildRateLabel } from "./tax.js";
 
 type InvoiceWithItems = NonNullable<
   Awaited<ReturnType<typeof invoiceRepository.getInvoiceWithItems>>
@@ -65,13 +65,21 @@ export async function buildInvoicePdfData(invoice: InvoiceWithItems, businessId:
     ])
   );
 
-  const itemsForPdf = itemRows.map((row) => {
+  // With an invoice-level discount, stored line tax is on the discounted value — show that value
+  // per line so each row reads taxable × rate = tax (the summary reconciles gross → net below).
+  const taxableValues = allocateInvoiceDiscount(
+    itemRows.map((r) => toMoneyString(r.line_total)),
+    invoice.discount_percent,
+    invoice.discount_amount
+  );
+
+  const itemsForPdf = itemRows.map((row, index) => {
     const cgst = toMoneyString(row.cgst_amount);
     const sgst = toMoneyString(row.sgst_amount);
     const igst = toMoneyString(row.igst_amount);
     const taxAmount = moneyAdd(moneyAdd(cgst, sgst), igst);
-    /** Stored `line_total` is pre-GST taxable base (after line discount). */
-    const taxableBase = toMoneyString(row.line_total);
+    /** Stored `line_total` is the pre-GST base after line discount; this also nets off the invoice discount. */
+    const taxableBase = taxableValues[index];
     const lineAmountInclTax = moneyAdd(taxableBase, taxAmount);
     const master = row.item_id != null ? itemMap.get(row.item_id) : undefined;
     const discountPercent = row.discount_percent ?? "0";

@@ -29,7 +29,6 @@ import {
   moneyAdd,
   moneySubtract,
   moneyPercent,
-  moneySum,
   moneyNegate,
   moneyCompare,
   toMoneyString,
@@ -70,7 +69,7 @@ import {
   validatePurchaseReturnAgainstSourceInvoice,
   validateSaleReturnAgainstSourceInvoice,
 } from "./return-source-validation.js";
-import { calculateInvoiceLineTax, sumInvoiceLineItemTax } from "./tax.js";
+import { applyInvoiceDiscountToLineTax, calculateInvoiceLineTax } from "./tax.js";
 
 export class InvoiceService {
   private async resolveConsigneeSelection(
@@ -336,14 +335,15 @@ export class InvoiceService {
       { autoDefaultOnOmit: true }
     );
 
-    const subTotal = moneySum(persistedLines.map((li) => li.lineTotal));
-
     const invDiscountPct = discountPercent || "0";
     const invDiscountAmt = discountAmount || "0";
-    const afterPercentDiscount = moneySubtract(subTotal, moneyPercent(subTotal, invDiscountPct));
-    const finalSubTotal = moneySubtract(afterPercentDiscount, invDiscountAmt);
-
-    const { totalCgst, totalSgst, totalIgst, totalTax } = sumInvoiceLineItemTax(persistedLines);
+    const discounted = applyInvoiceDiscountToLineTax(
+      persistedLines,
+      invDiscountPct,
+      invDiscountAmt
+    );
+    const { finalSubTotal, totalCgst, totalSgst, totalIgst, totalTax } = discounted;
+    const finalLines = persistedLines.map((li, i) => ({ ...li, tax: discounted.lineTaxes[i] }));
     const appliedRoundOff = roundOffAmount ?? "0";
 
     const totalAmount = moneyAdd(moneyAdd(finalSubTotal, totalTax), appliedRoundOff);
@@ -399,7 +399,7 @@ export class InvoiceService {
       const inv = invoiceResult[0];
 
       await tx.insert(invoiceItems).values(
-        persistedLines.map((li) => ({
+        finalLines.map((li) => ({
           invoice_id: inv.id,
           item_id: li.itemId,
           stock_entry_id: li.stockEntryId,
@@ -765,14 +765,13 @@ export class InvoiceService {
           ? updates.roundOffAmount
           : toMoneyString(invoice.round_off_amount ?? "0");
 
-      const rawLineSubTotal = moneySum(persistedLines.map((li) => li.lineTotal));
-      const afterPercentDiscount = moneySubtract(
-        rawLineSubTotal,
-        moneyPercent(rawLineSubTotal, invDiscountPct)
+      const discounted = applyInvoiceDiscountToLineTax(
+        persistedLines,
+        invDiscountPct,
+        invDiscountAmt
       );
-      const finalSubTotal = moneySubtract(afterPercentDiscount, invDiscountAmt);
-
-      const { totalCgst, totalSgst, totalIgst, totalTax } = sumInvoiceLineItemTax(persistedLines);
+      const { finalSubTotal, totalCgst, totalSgst, totalIgst, totalTax } = discounted;
+      const finalLines = persistedLines.map((li, i) => ({ ...li, tax: discounted.lineTaxes[i] }));
       const totalAmount = moneyAdd(moneyAdd(finalSubTotal, totalTax), appliedRoundOff);
 
       const updatePayload: Record<string, unknown> = {
@@ -855,7 +854,7 @@ export class InvoiceService {
       await invoiceRepository.transaction(async (tx) => {
         await tx.delete(invoiceItems).where(eq(invoiceItems.invoice_id, invoiceId));
         await tx.insert(invoiceItems).values(
-          persistedLines.map((li) => ({
+          finalLines.map((li) => ({
             invoice_id: invoiceId,
             item_id: li.itemId,
             stock_entry_id: li.stockEntryId,
@@ -995,83 +994,81 @@ export class InvoiceService {
           : [];
         const itemMap = new Map(itemRows.map((row) => [row.id, row]));
 
-        let totalCgst = "0.00";
-        let totalSgst = "0.00";
-        let totalIgst = "0.00";
-
-        if (updates.partyId !== undefined) {
-          await invoiceRepository.transaction(async (tx) => {
-            for (const line of invoiceDetail.items) {
-              const tax =
-                line.item_id != null
-                  ? (() => {
-                      const itemMaster = itemMap.get(line.item_id);
-                      if (!itemMaster) {
-                        throw new ApiError(404, `Item ${line.item_id} not found`, {
-                          code: ErrorCode.NOT_FOUND,
-                        });
-                      }
-                      return calculateInvoiceLineTax(
-                        toMoneyString(line.line_total),
-                        { state: business.state },
-                        { state: party.state },
-                        {
-                          is_taxable: itemMaster.is_taxable,
-                          cgst_rate: itemMaster.cgst_rate,
-                          sgst_rate: itemMaster.sgst_rate,
-                          igst_rate: itemMaster.igst_rate,
-                        }
-                      );
-                    })()
-                  : calculateInvoiceLineTax(
-                      toMoneyString(line.line_total),
-                      { state: business.state },
-                      { state: party.state },
-                      {
-                        is_taxable: true,
-                        cgst_rate: line.cgst_rate,
-                        sgst_rate: line.sgst_rate,
-                        igst_rate: line.igst_rate,
-                      }
-                    );
-
-              totalCgst = moneyAdd(totalCgst, tax.cgstAmount);
-              totalSgst = moneyAdd(totalSgst, tax.sgstAmount);
-              totalIgst = moneyAdd(totalIgst, tax.igstAmount);
-
-              await tx
-                .update(invoiceItems)
-                .set({
-                  cgst_rate: tax.cgstRate,
-                  sgst_rate: tax.sgstRate,
-                  igst_rate: tax.igstRate,
-                  cgst_amount: tax.cgstAmount,
-                  sgst_amount: tax.sgstAmount,
-                  igst_amount: tax.igstAmount,
-                })
-                .where(eq(invoiceItems.id, line.id));
+        // Undiscounted per-line tax: re-derived from item masters when the party (and so the GST
+        // place of supply) changes, otherwise from the rates already stored on each line.
+        const baseLines = invoiceDetail.items.map((line) => {
+          const lineTotal = toMoneyString(line.line_total);
+          let tax;
+          if (updates.partyId !== undefined) {
+            const itemMaster = line.item_id != null ? itemMap.get(line.item_id) : undefined;
+            if (line.item_id != null && !itemMaster) {
+              throw new ApiError(404, `Item ${line.item_id} not found`, {
+                code: ErrorCode.NOT_FOUND,
+              });
             }
-          });
-        } else {
-          for (const line of invoiceDetail.items) {
-            totalCgst = moneyAdd(totalCgst, toMoneyString(line.cgst_amount));
-            totalSgst = moneyAdd(totalSgst, toMoneyString(line.sgst_amount));
-            totalIgst = moneyAdd(totalIgst, toMoneyString(line.igst_amount));
+            tax = calculateInvoiceLineTax(
+              lineTotal,
+              { state: business.state },
+              { state: party.state },
+              itemMaster
+                ? {
+                    is_taxable: itemMaster.is_taxable,
+                    cgst_rate: itemMaster.cgst_rate,
+                    sgst_rate: itemMaster.sgst_rate,
+                    igst_rate: itemMaster.igst_rate,
+                  }
+                : {
+                    is_taxable: true,
+                    cgst_rate: line.cgst_rate,
+                    sgst_rate: line.sgst_rate,
+                    igst_rate: line.igst_rate,
+                  }
+            );
+          } else {
+            const cgstRate = toMoneyString(line.cgst_rate);
+            const sgstRate = toMoneyString(line.sgst_rate);
+            const igstRate = toMoneyString(line.igst_rate);
+            tax = {
+              cgstRate,
+              sgstRate,
+              igstRate,
+              cgstAmount: moneyPercent(lineTotal, cgstRate),
+              sgstAmount: moneyPercent(lineTotal, sgstRate),
+              igstAmount: moneyPercent(lineTotal, igstRate),
+            };
           }
-        }
+          return { lineTotal, tax };
+        });
 
-        const totalTax = moneyAdd(moneyAdd(totalCgst, totalSgst), totalIgst);
-        const rawSubTotal = moneySum(invoiceDetail.items.map((item) => item.line_total));
         const newDiscountPercent = updates.discountPercent ?? invoice.discount_percent ?? "0";
         const newDiscountAmount = updates.discountAmount ?? invoice.discount_amount ?? "0";
         const roundOff = updates.roundOffAmount ?? invoice.round_off_amount ?? "0";
 
-        const afterPercentDiscount = moneySubtract(
-          rawSubTotal,
-          moneyPercent(rawSubTotal, newDiscountPercent)
+        const discounted = applyInvoiceDiscountToLineTax(
+          baseLines,
+          newDiscountPercent,
+          newDiscountAmount
         );
-        const finalSubTotal = moneySubtract(afterPercentDiscount, newDiscountAmount);
+        const { finalSubTotal, totalCgst, totalSgst, totalIgst, totalTax } = discounted;
         const totalAmount = moneyAdd(moneyAdd(finalSubTotal, totalTax), roundOff);
+
+        // Keep line rows in step with the header so line tax always sums to the invoice tax.
+        await invoiceRepository.transaction(async (tx) => {
+          for (const [i, line] of invoiceDetail.items.entries()) {
+            const tax = discounted.lineTaxes[i];
+            await tx
+              .update(invoiceItems)
+              .set({
+                cgst_rate: tax.cgstRate,
+                sgst_rate: tax.sgstRate,
+                igst_rate: tax.igstRate,
+                cgst_amount: tax.cgstAmount,
+                sgst_amount: tax.sgstAmount,
+                igst_amount: tax.igstAmount,
+              })
+              .where(eq(invoiceItems.id, line.id));
+          }
+        });
 
         updateData.sub_total = finalSubTotal;
         updateData.cgst_amount = totalCgst;
