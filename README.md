@@ -7,7 +7,7 @@ Production-oriented **multi-tenant billing and invoicing** API: Express, TypeScr
 ```bash
 bun install
 cp .env.example .env   # set DATABASE_URL, JWT_SECRET, JWT_REFRESH_SECRET
-docker compose up -d   # PostgreSQL
+docker compose up -d   
 bun run db:generate && bun run db:migrate && bun run dev
 ```
 
