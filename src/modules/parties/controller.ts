@@ -50,7 +50,7 @@ export class PartyController {
 
   async listParties(req: Request, res: Response) {
     const query = ListPartiesQuerySchema.parse(req.query);
-    const parties = await partyService.listParties(getBusinessId(req), {
+    const result = await partyService.listParties(getBusinessId(req), {
       type: query.type,
       includeInactive: query.includeInactive,
       search: query.search,
@@ -59,7 +59,11 @@ export class PartyController {
     });
     return ResponseHelper.success(
       res,
-      { parties: parties.map((p) => toPartyResponseDto(p)), count: parties.length },
+      {
+        parties: result.parties.map((p) => toPartyResponseDto(p)),
+        count: result.parties.length,
+        total: result.total,
+      },
       "Parties retrieved successfully"
     );
   }
