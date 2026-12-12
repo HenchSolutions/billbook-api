@@ -20,7 +20,7 @@ export const ListAdminTransactionsQuerySchema = DateRangeSchema.and(
 
 export const ExtendBusinessValiditySchema = z.object({
   additionalDays: z.coerce.number().int().min(1).max(3650),
-  remarks: z.string().trim().min(1, "Remarks are required").max(4000),
+  remarks: z.string().trim().max(4000).default(""),
 });
 
 export const AdminLoginSchema = z.object({

@@ -101,7 +101,7 @@ export const swaggerPathsAdmin = {
     patch: {
       summary: "Extend business trial validity (admin)",
       description:
-        "Adds calendar days to the business validity end from **max(now, current validity end)**. **remarks** is mandatory for audit.",
+        "Adds calendar days to the business validity end from **max(now, current validity end)**. **remarks** is optional and stored for audit.",
       tags: ["Admin"],
       security: [{ BearerAuth: [] }],
       parameters: [
@@ -118,10 +118,10 @@ export const swaggerPathsAdmin = {
           "application/json": {
             schema: {
               type: "object" as const,
-              required: ["additionalDays", "remarks"],
+              required: ["additionalDays"],
               properties: {
                 additionalDays: { type: "integer" as const, minimum: 1, maximum: 3650 },
-                remarks: { type: "string" as const, minLength: 1 },
+                remarks: { type: "string" as const },
               },
             },
           },
