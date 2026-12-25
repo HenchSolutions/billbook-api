@@ -284,6 +284,28 @@ export class StockEntryRepository extends BaseRepository<typeof stockEntries> {
     return map;
   }
 
+  /** Locks the batch (as billing does), so a sale and an adjustment can't both take the last units. */
+  async lockAndGetQuantity(entryId: number, businessId: number, tx: DrizzleTx): Promise<string> {
+    await tx
+      .select({ id: stockEntries.id })
+      .from(stockEntries)
+      .where(and(eq(stockEntries.id, entryId), eq(stockEntries.business_id, businessId)))
+      .for("update");
+    const [row] = await tx
+      .select({
+        total: sql<string>`coalesce(sum(${stockLedger.quantity}), 0)::decimal(15,2)::text`,
+      })
+      .from(stockLedger)
+      .where(
+        and(
+          eq(stockLedger.business_id, businessId),
+          eq(stockLedger.reference_type, "STOCK_ENTRY"),
+          eq(stockLedger.reference_id, entryId)
+        )
+      );
+    return row.total;
+  }
+
   async getByIdAndBusiness(id: number, businessId: number) {
     return this.findOne([eq(stockEntries.id, id), eq(stockEntries.business_id, businessId)]);
   }

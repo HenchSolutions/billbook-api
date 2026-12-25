@@ -297,7 +297,7 @@ const PARTY_LEDGER_VENDOR_SCREEN: readonly PermissionKey[] = [
 /**
  * Everything the invoice UI typically calls besides `invoice.*`: full party surface,
  * item search/stock/category, quick item create/update, business context for numbering/PDF,
- * tax helpers, and credit-note flows launched from an invoice.
+ * and credit-note flows launched from an invoice. Reports and the GST summary have their own pages.
  */
 const INVOICE_PAGE_SUPPORT: readonly PermissionKey[] = [
   ...PARTY_MASTER_CAPS,
@@ -309,11 +309,9 @@ const INVOICE_PAGE_SUPPORT: readonly PermissionKey[] = [
   "item.update",
   "business.profile.view",
   "business.settings.view",
-  "tax.view",
   "credit_note.view",
   "credit_note.create",
   "credit_note.update",
-  "reports.view",
 ];
 
 /** Catalog master: items, units, categories (not stock movements). */

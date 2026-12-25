@@ -1,5 +1,6 @@
 import { ApiError, ErrorCode } from "../../constants/index.js";
 import type {
+  GSTInputDto,
   GSTSummaryResponseDto,
   GSTMonthlyBreakdownDto,
   ItemizedTaxReportResponseDto,
@@ -23,7 +24,21 @@ export class TaxService {
       });
     }
 
-    const gstData = await taxRepository.getGSTSummary(businessId, start, end);
+    const [output, input] = await Promise.all([
+      this.getGSTSide(businessId, start, end, "OUTPUT"),
+      this.getGSTSide(businessId, start, end, "INPUT"),
+    ]);
+
+    return { period: { startDate, endDate }, ...output, input };
+  }
+
+  private async getGSTSide(
+    businessId: number,
+    start: Date,
+    end: Date,
+    side: "OUTPUT" | "INPUT"
+  ): Promise<GSTInputDto> {
+    const gstData = await taxRepository.getGSTSummary(businessId, start, end, side);
 
     const monthlyBreakdown: GSTMonthlyBreakdownDto[] = gstData.map((row) => ({
       month:
@@ -41,7 +56,6 @@ export class TaxService {
     }));
 
     return {
-      period: { startDate, endDate },
       monthlyBreakdown,
       totalCgst: moneySum(monthlyBreakdown.map((r) => r.cgst)),
       totalSgst: moneySum(monthlyBreakdown.map((r) => r.sgst)),
@@ -68,7 +82,10 @@ export class TaxService {
     const invoices: ItemizedTaxItemDto[] = items.map((item) => ({
       invoiceId: item.invoiceId,
       invoiceNumber: item.invoiceNumber,
+      invoiceType: item.invoiceType,
+      partyName: item.partyName,
       invoiceDate: item.invoiceDate,
+      taxableAmount: toMoneyString(item.taxableAmount),
       cgstAmount: toMoneyString(item.cgstAmount),
       sgstAmount: toMoneyString(item.sgstAmount),
       igstAmount: toMoneyString(item.igstAmount),

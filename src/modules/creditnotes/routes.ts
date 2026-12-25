@@ -5,6 +5,7 @@ import {
   requirePermission,
 } from "../../middleware/auth.js";
 import { asyncHandler } from "../../middleware/error.js";
+import { idempotencyGuard } from "../../middleware/idempotency.js";
 import { creditNoteController } from "./controller.js";
 
 const router = Router();
@@ -14,6 +15,7 @@ router.use(authenticateUser, enforceBusinessScope);
 router.post(
   "/",
   requirePermission("credit_note.create"),
+  idempotencyGuard(),
   asyncHandler((req, res) => creditNoteController.createCreditNote(req, res))
 );
 

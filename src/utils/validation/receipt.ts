@@ -26,7 +26,7 @@ export const SetReceiptAllocationsSchema = z.object({
 });
 
 export const ListReceiptsQuerySchema = z.object({
-  page: z.string().regex(/^\d+$/).transform(Number).default("1"),
-  pageSize: z.string().regex(/^\d+$/).transform(Number).default("20"),
+  page: z.string().regex(/^\d+$/).transform(Number).prefault("1"),
+  pageSize: z.string().regex(/^\d+$/).transform(Number).prefault("20"),
   partyId: z.string().regex(/^\d+$/).transform(Number).optional(),
 });

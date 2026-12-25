@@ -17,10 +17,12 @@ import {
   invoiceItems,
   items,
   parties,
+  stockEntries,
   stockLedger,
 } from "../../db/schema/index.js";
 import { ICreateInvoiceItem, IInvoiceListFilters } from "../../types/index.js";
 import type { InvoiceItemRow, StockItemRow } from "../../types/invoice-processing.types.js";
+import type { DrizzleTx } from "../../utils/base-repository.js";
 import { assertBusinessValidityForDocuments } from "../../utils/business-validity.js";
 import { computeFinancialYear } from "../../utils/financial-year.js";
 import { resolveInvoiceNumberingFromSettings } from "../../utils/invoice-numbering.js";
@@ -31,6 +33,7 @@ import {
   moneyPercent,
   moneyNegate,
   moneyCompare,
+  moneyIsNegative,
   toMoneyString,
 } from "../../utils/money.js";
 import {
@@ -70,6 +73,20 @@ import {
   validateSaleReturnAgainstSourceInvoice,
 } from "./return-source-validation.js";
 import { applyInvoiceDiscountToLineTax, calculateInvoiceLineTax } from "./tax.js";
+
+function billTotal(subTotal: string, tax: string, roundOff: string): string {
+  // Rounding up goes to the next rupee at most. More would add money no item accounts for.
+  if (moneyCompare(roundOff, "1.00") > 0) {
+    throw new ApiError(400, "Round-off can add ₹1 at most.", { code: ErrorCode.BAD_REQUEST });
+  }
+  const total = moneyAdd(moneyAdd(subTotal, tax), roundOff);
+  if (moneyIsNegative(total)) {
+    throw new ApiError(400, "The round-off is more than the bill. Lower it and try again.", {
+      code: ErrorCode.BAD_REQUEST,
+    });
+  }
+  return total;
+}
 
 export class InvoiceService {
   private async resolveConsigneeSelection(
@@ -130,6 +147,49 @@ export class InvoiceService {
     ]);
     if (!invoice) throw new ApiError(404, "Invoice not found", { code: ErrorCode.NOT_FOUND });
     return invoice;
+  }
+
+  /** Lock the invoice and re-read it, so a second tab or a retry can't act on a stale status. */
+  private async lockInvoice(tx: DrizzleTx, invoiceId: number, businessId: number) {
+    const [invoice] = await tx
+      .select()
+      .from(invoices)
+      .where(and(eq(invoices.id, invoiceId), eq(invoices.business_id, businessId)))
+      .for("update");
+    if (!invoice) throw new ApiError(404, "Invoice not found", { code: ErrorCode.NOT_FOUND });
+    return invoice;
+  }
+
+  private async lockDraft(tx: DrizzleTx, invoiceId: number, businessId: number) {
+    const invoice = await this.lockInvoice(tx, invoiceId, businessId);
+    if (invoice.status !== INVOICE_STATUS_DRAFT) {
+      throw new ApiError(409, "This invoice is no longer a draft. Refresh to see its status.", {
+        code: ErrorCode.CONFLICT,
+      });
+    }
+    return invoice;
+  }
+
+  /** The draft to finalize, or null when another request finalized it first. */
+  private async lockDraftToFinalize(tx: DrizzleTx, invoiceId: number, businessId: number) {
+    const invoice = await this.lockInvoice(tx, invoiceId, businessId);
+    if (invoice.status === INVOICE_STATUS_FINAL) return null;
+    if (invoice.status !== INVOICE_STATUS_DRAFT) {
+      throw new ApiError(409, "Only draft invoices can be finalized", {
+        code: ErrorCode.CONFLICT,
+      });
+    }
+    return invoice;
+  }
+
+  /** Lock batches before reading what is left, in id order so two finalizes can't deadlock. */
+  private async lockStockEntries(tx: DrizzleTx, businessId: number, stockEntryIds: number[]) {
+    await tx
+      .select({ id: stockEntries.id })
+      .from(stockEntries)
+      .where(and(eq(stockEntries.business_id, businessId), inArray(stockEntries.id, stockEntryIds)))
+      .orderBy(stockEntries.id)
+      .for("update");
   }
 
   /**
@@ -346,7 +406,7 @@ export class InvoiceService {
     const finalLines = persistedLines.map((li, i) => ({ ...li, tax: discounted.lineTaxes[i] }));
     const appliedRoundOff = roundOffAmount ?? "0";
 
-    const totalAmount = moneyAdd(moneyAdd(finalSubTotal, totalTax), appliedRoundOff);
+    const totalAmount = billTotal(finalSubTotal, totalTax, appliedRoundOff);
 
     const isPurchaseDoc = isPurchaseDocumentInvoiceType(invoiceType);
     const vendorBillNo =
@@ -772,7 +832,7 @@ export class InvoiceService {
       );
       const { finalSubTotal, totalCgst, totalSgst, totalIgst, totalTax } = discounted;
       const finalLines = persistedLines.map((li, i) => ({ ...li, tax: discounted.lineTaxes[i] }));
-      const totalAmount = moneyAdd(moneyAdd(finalSubTotal, totalTax), appliedRoundOff);
+      const totalAmount = billTotal(finalSubTotal, totalTax, appliedRoundOff);
 
       const updatePayload: Record<string, unknown> = {
         updated_at: new Date(),
@@ -852,6 +912,7 @@ export class InvoiceService {
 
       const createdIp = getClientIpFromContext() ?? undefined;
       await invoiceRepository.transaction(async (tx) => {
+        await this.lockDraft(tx, invoiceId, businessId);
         await tx.delete(invoiceItems).where(eq(invoiceItems.invoice_id, invoiceId));
         await tx.insert(invoiceItems).values(
           finalLines.map((li) => ({
@@ -897,6 +958,7 @@ export class InvoiceService {
     }
 
     const updateData: Record<string, unknown> = { updated_at: new Date(), storage_path: null };
+    let updateLineTaxes: ((tx: DrizzleTx) => Promise<void>) | undefined;
     if (updates.partyId !== undefined) updateData.party_id = updates.partyId;
     if (updates.invoiceType !== undefined) updateData.invoice_type = updates.invoiceType;
     if (updates.invoiceDate !== undefined) updateData.invoice_date = new Date(updates.invoiceDate);
@@ -1050,10 +1112,10 @@ export class InvoiceService {
           newDiscountAmount
         );
         const { finalSubTotal, totalCgst, totalSgst, totalIgst, totalTax } = discounted;
-        const totalAmount = moneyAdd(moneyAdd(finalSubTotal, totalTax), roundOff);
+        const totalAmount = billTotal(finalSubTotal, totalTax, roundOff);
 
         // Keep line rows in step with the header so line tax always sums to the invoice tax.
-        await invoiceRepository.transaction(async (tx) => {
+        updateLineTaxes = async (tx) => {
           for (const [i, line] of invoiceDetail.items.entries()) {
             const tax = discounted.lineTaxes[i];
             await tx
@@ -1068,7 +1130,7 @@ export class InvoiceService {
               })
               .where(eq(invoiceItems.id, line.id));
           }
-        });
+        };
 
         updateData.sub_total = finalSubTotal;
         updateData.cgst_amount = totalCgst;
@@ -1120,7 +1182,11 @@ export class InvoiceService {
       updateData.business_bank_account_id = resolvedBankAccountId;
     }
 
-    const result = await invoiceRepository.update(invoiceId, updateData);
+    const result = await invoiceRepository.transaction(async (tx) => {
+      await this.lockDraft(tx, invoiceId, businessId);
+      await updateLineTaxes?.(tx);
+      return invoiceRepository.update(invoiceId, updateData, tx);
+    });
     if (!result) throw new ApiError(404, "Invoice not found", { code: ErrorCode.NOT_FOUND });
 
     await auditService.logAction(
@@ -1156,38 +1222,45 @@ export class InvoiceService {
     }
 
     if (invoice.invoice_type === INVOICE_TYPE_SALE_RETURN) {
-      const invoiceItemRows: InvoiceItemRow[] = await db
-        .select()
-        .from(invoiceItems)
-        .where(eq(invoiceItems.invoice_id, invoiceId));
+      const posted = await invoiceRepository.transaction(async (tx) => {
+        const invoice = await this.lockDraftToFinalize(tx, invoiceId, businessId);
+        if (!invoice) return false;
 
-      if (invoice.source_invoice_id != null) {
-        await validateSaleReturnAgainstSourceInvoice({
-          businessId,
-          partyId: invoice.party_id,
-          sourceInvoiceId: invoice.source_invoice_id,
-          lines: invoiceItemRows.map((r) => ({
-            quantity: toMoneyString(r.quantity),
-            stockEntryId: r.stock_entry_id,
-            sourceInvoiceItemId: r.source_invoice_item_id,
-            itemId: r.item_id,
-          })),
-        });
-      }
+        const invoiceItemRows: InvoiceItemRow[] = await tx
+          .select()
+          .from(invoiceItems)
+          .where(eq(invoiceItems.invoice_id, invoiceId));
 
-      const itemIds = [
-        ...new Set(invoiceItemRows.map((r) => r.item_id).filter((id): id is number => id != null)),
-      ];
-      const itemRows =
-        itemIds.length > 0
-          ? await db
-              .select({ id: items.id, type: items.type })
-              .from(items)
-              .where(and(eq(items.business_id, businessId), inArray(items.id, itemIds)))
-          : [];
-      const itemMap = new Map(itemRows.map((r) => [r.id, r]));
+        if (invoice.source_invoice_id != null) {
+          await validateSaleReturnAgainstSourceInvoice({
+            businessId,
+            partyId: invoice.party_id,
+            sourceInvoiceId: invoice.source_invoice_id,
+            tx,
+            subTotal: toMoneyString(invoice.sub_total),
+            lines: invoiceItemRows.map((r) => ({
+              quantity: toMoneyString(r.quantity),
+              stockEntryId: r.stock_entry_id,
+              sourceInvoiceItemId: r.source_invoice_item_id,
+              itemId: r.item_id,
+            })),
+          });
+        }
 
-      await invoiceRepository.transaction(async (tx) => {
+        const itemIds = [
+          ...new Set(
+            invoiceItemRows.map((r) => r.item_id).filter((id): id is number => id != null)
+          ),
+        ];
+        const itemRows =
+          itemIds.length > 0
+            ? await tx
+                .select({ id: items.id, type: items.type })
+                .from(items)
+                .where(and(eq(items.business_id, businessId), inArray(items.id, itemIds)))
+            : [];
+        const itemMap = new Map(itemRows.map((r) => [r.id, r]));
+
         await tx
           .update(invoices)
           .set({
@@ -1234,7 +1307,9 @@ export class InvoiceService {
             notes: `Sale return ${invoice.invoice_number}`,
           });
         }
+        return true;
       });
+      if (!posted) return this.getOwnedInvoice(invoiceId, businessId);
 
       const finalized = await invoiceRepository.getInvoiceWithItems(invoiceId);
       if (!finalized) throw new ApiError(404, "Invoice not found", { code: ErrorCode.NOT_FOUND });
@@ -1256,26 +1331,31 @@ export class InvoiceService {
     }
 
     if (invoice.invoice_type === INVOICE_TYPE_PURCHASE_RETURN) {
-      const prItemRows: InvoiceItemRow[] = await db
-        .select()
-        .from(invoiceItems)
-        .where(eq(invoiceItems.invoice_id, invoiceId));
-
-      if (invoice.source_invoice_id != null) {
-        await validatePurchaseReturnAgainstSourceInvoice({
-          businessId,
-          partyId: invoice.party_id,
-          sourceInvoiceId: invoice.source_invoice_id,
-          lines: prItemRows.map((r) => ({
-            quantity: toMoneyString(r.quantity),
-            stockEntryId: r.stock_entry_id,
-            sourceInvoiceItemId: r.source_invoice_item_id,
-            itemId: r.item_id,
-          })),
-        });
-      }
-
       const prTx = await invoiceRepository.transaction(async (tx) => {
+        const invoice = await this.lockDraftToFinalize(tx, invoiceId, businessId);
+        if (!invoice) return null;
+
+        const prItemRows: InvoiceItemRow[] = await tx
+          .select()
+          .from(invoiceItems)
+          .where(eq(invoiceItems.invoice_id, invoiceId));
+
+        if (invoice.source_invoice_id != null) {
+          await validatePurchaseReturnAgainstSourceInvoice({
+            businessId,
+            partyId: invoice.party_id,
+            sourceInvoiceId: invoice.source_invoice_id,
+            tx,
+            subTotal: toMoneyString(invoice.sub_total),
+            lines: prItemRows.map((r) => ({
+              quantity: toMoneyString(r.quantity),
+              stockEntryId: r.stock_entry_id,
+              sourceInvoiceItemId: r.source_invoice_item_id,
+              itemId: r.item_id,
+            })),
+          });
+        }
+
         const catalogIds = [
           ...new Set(prItemRows.map((r) => r.item_id).filter((id): id is number => id != null)),
         ];
@@ -1312,6 +1392,7 @@ export class InvoiceService {
         const requiredStockEntryIds = [...stockRequirements.keys()];
         const availableByEntry = new Map<number, string>();
         if (requiredStockEntryIds.length > 0) {
+          await this.lockStockEntries(tx, businessId, requiredStockEntryIds);
           const availabilityRows = await tx
             .select({
               stockEntryId: stockLedger.reference_id,
@@ -1393,6 +1474,7 @@ export class InvoiceService {
 
         return { stockItemIds: [...new Set(stockItemIds)] };
       });
+      if (!prTx) return this.getOwnedInvoice(invoiceId, businessId);
 
       const finalized = await invoiceRepository.getInvoiceWithItems(invoiceId);
       if (!finalized) throw new ApiError(404, "Invoice not found", { code: ErrorCode.NOT_FOUND });
@@ -1426,6 +1508,9 @@ export class InvoiceService {
       const createdIp = getClientIpFromContext() ?? undefined;
 
       const purchaseFinalize = await invoiceRepository.transaction(async (tx) => {
+        const invoice = await this.lockDraftToFinalize(tx, invoiceId, businessId);
+        if (!invoice) return null;
+
         const rows: InvoiceItemRow[] = await tx
           .select()
           .from(invoiceItems)
@@ -1532,6 +1617,7 @@ export class InvoiceService {
 
         return { appliedFromAdvance, stockItemIds: [...new Set(stockItemIds)] };
       });
+      if (!purchaseFinalize) return this.getOwnedInvoice(invoiceId, businessId);
 
       const finalized = await invoiceRepository.getInvoiceWithItems(invoiceId);
       if (!finalized) throw new ApiError(404, "Invoice not found", { code: ErrorCode.NOT_FOUND });
@@ -1559,6 +1645,9 @@ export class InvoiceService {
     }
 
     const txResult = await invoiceRepository.transaction(async (tx) => {
+      const invoice = await this.lockDraftToFinalize(tx, invoiceId, businessId);
+      if (!invoice) return null;
+
       const invoiceItemRows: InvoiceItemRow[] = await tx
         .select()
         .from(invoiceItems)
@@ -1612,6 +1701,7 @@ export class InvoiceService {
       const requiredStockEntryIds = [...stockRequirements.keys()];
       const availableByEntry = new Map<number, string>();
       if (requiredStockEntryIds.length > 0) {
+        await this.lockStockEntries(tx, businessId, requiredStockEntryIds);
         const availabilityRows = await tx
           .select({
             stockEntryId: stockLedger.reference_id,
@@ -1713,6 +1803,8 @@ export class InvoiceService {
       };
     });
 
+    if (!txResult) return this.getOwnedInvoice(invoiceId, businessId);
+
     const finalized = txResult.invoice;
     if (!finalized)
       throw new ApiError(500, "Finalize did not return invoice", { code: ErrorCode.BAD_REQUEST });
@@ -1759,7 +1851,10 @@ export class InvoiceService {
       });
     }
 
-    const cancelled = await invoiceRepository.deleteInvoice(invoiceId, reason);
+    const cancelled = await invoiceRepository.transaction(async (tx) => {
+      await this.lockDraft(tx, invoiceId, businessId);
+      return invoiceRepository.deleteInvoice(invoiceId, reason, tx);
+    });
     if (!cancelled) throw new ApiError(404, "Invoice not found", { code: ErrorCode.NOT_FOUND });
 
     await auditService.logAction(

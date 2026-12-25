@@ -40,6 +40,7 @@ export class TaxController {
           totalSgst: summary.totalSgst,
           totalIgst: summary.totalIgst,
         },
+        input: summary.input,
         monthlyBreakdown: summary.monthlyBreakdown,
         invoices: itemized.invoices,
         invoiceCount: itemized.count,

@@ -32,7 +32,7 @@ export class AuditController {
     const { resourceType, resourceId } = req.params;
     const result = await auditService.getAuditLogsByResource(
       getBusinessId(req),
-      resourceType,
+      String(resourceType),
       parsePathId(resourceId, "resourceId")
     );
     return ResponseHelper.success(res, result, "Audit logs for resource retrieved successfully");

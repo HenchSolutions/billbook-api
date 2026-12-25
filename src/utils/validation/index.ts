@@ -65,12 +65,15 @@ export {
   ListPartiesQuerySchema,
   PartyConsigneeSchema,
   PartySchema,
+  UpdatePartySchema,
+  PartyBalancesQuerySchema,
   PartyStatementQuerySchema,
 } from "./party.js";
 
 export {
   CategorySchema,
   ItemSchema,
+  UpdateItemSchema,
   ListItemsQuerySchema,
   ListStockEntriesQuerySchema,
   ListStockQuerySchema,

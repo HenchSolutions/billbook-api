@@ -43,12 +43,6 @@ export interface ItemDetailResponseDto extends ItemResponseDto {
   currentStock: number;
 }
 
-export interface ItemListResponseDto {
-  items: ItemResponseDto[];
-  count: number;
-  total: number;
-}
-
 export interface StockEntryResponseDto {
   id: number;
   businessId: number;
@@ -70,36 +64,6 @@ export interface StockEntryResponseDto {
   actualQuantity: string;
   createdAt: Date;
   updatedAt: Date;
-}
-
-/** Stock entry with item and category details for stock-wise list (each batch as a row). */
-export interface StockEntryWithItemDto extends Omit<
-  StockEntryResponseDto,
-  "quantityPurchased" | "quantityAdjusted" | "quantitySold" | "actualQuantity"
-> {
-  item: ItemResponseDto;
-  itemName: string;
-  hsnCode: string | null;
-  sacCode: string | null;
-  isTaxable: boolean;
-  taxType: string | null;
-  cgstRate: string | null;
-  sgstRate: string | null;
-  igstRate: string | null;
-  otherTaxName: string | null;
-  otherTaxRate: string | null;
-  /** STOCK = batch/inventory; SERVICE = rate entry. */
-  itemType: "STOCK" | "SERVICE";
-  unit: string;
-  categoryId: number | null;
-  categoryName: string | null;
-  supplierName: string | null;
-  supplierIsActive: boolean | null;
-  /** Null for SERVICE (no inventory). */
-  quantityPurchased: string | null;
-  quantityAdjusted: string | null;
-  quantitySold: string | null;
-  actualQuantity: string | null;
 }
 
 export interface StockListItemDto {
@@ -139,30 +103,6 @@ export interface StockListItemDto {
   supplierIsActive: boolean | null;
 }
 
-/** Stock Value summary: totals over all matching STOCK items. */
-export interface StockValueSummaryDto {
-  totalItems: number;
-  totalQuantity: string;
-  totalAmount: string;
-  totalPurchasedValue: string;
-}
-
-/** Low Stock summary: items below minimum stock level. */
-export interface LowStockSummaryDto {
-  totalItems: number;
-  totalQuantity: string;
-}
-
-export interface StockListResponseDto {
-  stock: StockListItemDto[];
-  count: number;
-  total: number;
-  summary: {
-    stockValue: StockValueSummaryDto;
-    lowStock: LowStockSummaryDto;
-  };
-}
-
 export interface StockMovementResponseDto {
   id: number;
   businessId: number;
@@ -174,11 +114,6 @@ export interface StockMovementResponseDto {
   notes: string | null;
   createdBy: number | null;
   createdAt: Date;
-}
-
-export interface StockLedgerResponseDto {
-  ledger: StockMovementResponseDto[];
-  count: number;
 }
 
 export function toItemResponseDto(item: ItemRow, categoryName?: string | null): ItemResponseDto {

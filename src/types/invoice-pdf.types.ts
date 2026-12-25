@@ -62,6 +62,8 @@ export interface InvoicePdfData {
   originalBillNumber?: string | null;
   originalBillDate?: Date | null;
   paymentTermsDays?: number | null;
+  /** Returns only: the bill being returned against. */
+  sourceInvoice?: { number: string; date: Date } | null;
   invoiceType?: string | null;
   partyCardTitle?: string;
   business: InvoicePdfBusiness;

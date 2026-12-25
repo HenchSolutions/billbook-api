@@ -7,6 +7,10 @@ let notoSansRegistered = false;
 export function registerNotoSansForPdf(): void {
   if (notoSansRegistered) return;
   const notoSansPath = fileURLToPath(new URL("../assets/fonts/NotoSans.ttf", import.meta.url));
-  Font.register({ family: "NotoSans", src: notoSansPath });
+  // One upright font file; without an italic entry any italic text makes the whole PDF fail.
+  Font.register({
+    family: "NotoSans",
+    fonts: [{ src: notoSansPath }, { src: notoSansPath, fontStyle: "italic" }],
+  });
   notoSansRegistered = true;
 }

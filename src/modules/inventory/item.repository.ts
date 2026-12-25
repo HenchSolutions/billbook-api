@@ -153,15 +153,6 @@ export class ItemRepository extends BaseRepository<typeof items> {
     return this.findOne(conditions);
   }
 
-  /** Fetch multiple items by ids and business (e.g. for invoice line items). Single query to avoid N+1. */
-  async getItemsByIdsAndBusiness(businessId: number, ids: number[]) {
-    if (ids.length === 0) return [];
-    return this.findMany({
-      where: and(eq(items.business_id, businessId), inArray(items.id, ids)),
-      limit: ids.length + 1,
-    });
-  }
-
   /** List items with optional category filter and search (name, description, category, HSN, SAC). activeOnly: false shows inactive items (item list). Paginated. */
   async getItemsByBusiness(
     businessId: number,

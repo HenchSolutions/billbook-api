@@ -1,4 +1,4 @@
-import { eq, and, desc, sql } from "drizzle-orm";
+import { eq, and, sql } from "drizzle-orm";
 import { db } from "../../db/client.js";
 import { creditNoteAllocations, creditNotes } from "../../db/schema/index.js";
 import { BaseRepository, type DrizzleTx } from "../../utils/base-repository.js";
@@ -47,15 +47,14 @@ export class CreditNoteRepository extends BaseRepository<typeof creditNotes> {
     );
   }
 
+  /** Counts deleted credit notes too: their numbers stay used, so handing one out again would fail. */
   async getNextCreditNoteNumber(businessId: number): Promise<string> {
     const result = await this.db
       .select({
-        maxNumber: sql`CAST(SUBSTRING(${creditNotes.credit_note_number}, '[0-9]+$') AS INTEGER)`,
+        maxNumber: sql`MAX(CAST(SUBSTRING(${creditNotes.credit_note_number}, '[0-9]+$') AS INTEGER))`,
       })
       .from(creditNotes)
-      .where(and(eq(creditNotes.business_id, businessId), eq(creditNotes.is_deleted, false)))
-      .orderBy(desc(creditNotes.id))
-      .limit(1);
+      .where(eq(creditNotes.business_id, businessId));
 
     const lastNumber = (result[0]?.maxNumber as number) || 0;
     return `CN-${String(lastNumber + 1).padStart(6, "0")}`;

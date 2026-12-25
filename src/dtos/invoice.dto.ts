@@ -152,13 +152,6 @@ export interface InvoiceDetailResponseDto extends InvoiceResponseDto {
   payments: InvoicePaymentLineDto[];
 }
 
-export interface InvoiceListResponseDto {
-  invoices: InvoiceResponseDto[];
-  page: number;
-  pageSize: number;
-  count: number;
-}
-
 export function toInvoiceItemResponseDto(item: InvoiceItemWithRelations): InvoiceItemResponseDto {
   return {
     id: item.id,

@@ -1,8 +1,15 @@
 import { z } from "zod";
 
+// Zod's own text for a missing field ("expected string, received undefined") is not for end users.
+z.config({ customError: (issue) => (issue.input === undefined ? "Required" : undefined) });
+
+/** Missing values keep the default "required" message. */
+const mustBeString = (fieldName: string) => (issue: { input?: unknown }) =>
+  issue.input === undefined ? undefined : `${fieldName} must be a string, not a number`;
+
 export const moneyString = (fieldName: string) =>
   z
-    .string({ invalid_type_error: `${fieldName} must be a string, not a number` })
+    .string({ error: mustBeString(fieldName) })
     .regex(
       /^-?\d+(\.\d{1,2})?$/,
       `${fieldName} must be a decimal string with up to 2 decimal places (e.g. "100.50")`
@@ -10,7 +17,7 @@ export const moneyString = (fieldName: string) =>
 
 export const positiveMoneyString = (fieldName: string) =>
   z
-    .string({ invalid_type_error: `${fieldName} must be a string, not a number` })
+    .string({ error: mustBeString(fieldName) })
     .regex(
       /^\d+(\.\d{1,2})?$/,
       `${fieldName} must be a non-negative decimal string with up to 2 decimal places (e.g. "100.50")`
@@ -18,7 +25,7 @@ export const positiveMoneyString = (fieldName: string) =>
 
 export const rateString = (fieldName: string) =>
   z
-    .string({ invalid_type_error: `${fieldName} must be a string, not a number` })
+    .string({ error: mustBeString(fieldName) })
     .regex(/^\d+(\.\d{1,2})?$/, `${fieldName} must be a non-negative decimal string (e.g. "18.00")`)
     .refine((v) => parseFloat(v) <= 100, { message: `${fieldName} must be ≤ 100` });
 
@@ -54,14 +61,14 @@ export const optionalNumericQuery = z
   });
 
 export const PaginationSchema = z.object({
-  page: z.string().regex(/^\d+$/).transform(Number).default("1"),
-  pageSize: z.string().regex(/^\d+$/).transform(Number).default("20"),
+  page: z.string().regex(/^\d+$/).transform(Number).prefault("1"),
+  pageSize: z.string().regex(/^\d+$/).transform(Number).prefault("20"),
 });
 
 export const DateRangeSchema = z
   .object({
-    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "startDate must be YYYY-MM-DD"),
-    endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "endDate must be YYYY-MM-DD"),
+    startDate: z.iso.date("startDate must be YYYY-MM-DD"),
+    endDate: z.iso.date("endDate must be YYYY-MM-DD"),
   })
   .refine(
     (data) => {

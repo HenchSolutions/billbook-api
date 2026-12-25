@@ -8,18 +8,32 @@ export interface GSTMonthlyBreakdownDto {
   invoiceCount: number;
 }
 
-export interface GSTSummaryResponseDto {
-  period: { startDate: string; endDate: string };
+/** GST paid on purchases, net of purchase returns. */
+export interface GSTInputDto {
   monthlyBreakdown: GSTMonthlyBreakdownDto[];
   totalCgst: string;
   totalSgst: string;
   totalIgst: string;
 }
 
+export interface GSTSummaryResponseDto {
+  period: { startDate: string; endDate: string };
+  /** Output tax: GST charged on sales, net of sale returns. */
+  monthlyBreakdown: GSTMonthlyBreakdownDto[];
+  totalCgst: string;
+  totalSgst: string;
+  totalIgst: string;
+  input: GSTInputDto;
+}
+
+/** Amounts on return documents are negative. */
 export interface ItemizedTaxItemDto {
   invoiceId: number;
   invoiceNumber: string;
+  invoiceType: string;
+  partyName: string | null;
   invoiceDate: Date | string;
+  taxableAmount: string;
   cgstAmount: string;
   sgstAmount: string;
   igstAmount: string;

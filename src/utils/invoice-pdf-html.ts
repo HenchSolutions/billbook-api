@@ -85,9 +85,16 @@ const INVOICE_TYPE_LABELS: Record<string, string> = {
   PURCHASE_RETURN: "Purchase Return",
 };
 
-function getInvoiceDocumentTitle(invoiceType?: string | null): string {
-  if (invoiceType && INVOICE_TYPE_LABELS[invoiceType]) return INVOICE_TYPE_LABELS[invoiceType];
-  return "Invoice";
+function getInvoiceDocumentTitle(data: InvoicePdfData): string {
+  // GST rules name a registered seller's taxed sale bill "Tax Invoice".
+  if (
+    data.invoiceType === "SALE_INVOICE" &&
+    data.business.gstin &&
+    !moneyIsZero(toMoneyString(data.totalTax ?? "0"))
+  ) {
+    return "Tax Invoice";
+  }
+  return INVOICE_TYPE_LABELS[data.invoiceType ?? ""] ?? "Invoice";
 }
 
 function escapeHtmlForInvoiceNotes(text: string): string {
@@ -146,16 +153,21 @@ function buildTemplatePayload(data: InvoicePdfData, css: string) {
   };
 
   return {
-    styles: css,
+    // SafeString: values are HTML-escaped by default, but CSS and prepared notes must print as they are.
+    styles: new Handlebars.SafeString(css),
     // Backward compatibility for templates that reference {{css}} instead of {{{styles}}}.
-    css,
-    documentTitle: getInvoiceDocumentTitle(data.invoiceType),
+    css: new Handlebars.SafeString(css),
+    documentTitle: getInvoiceDocumentTitle(data),
     invoiceTypeLabel: data.invoiceType ?? "INVOICE",
     invoiceNumber: data.invoiceNumber,
     invoiceDate: formatDate(data.invoiceDate),
     dueDate: formatDate(data.dueDate),
     isPaid: Boolean(data.isPaid),
     isPurchaseDoc,
+    isReturnDoc: data.invoiceType === "SALE_RETURN" || data.invoiceType === "PURCHASE_RETURN",
+    sourceInvoice: data.sourceInvoice
+      ? { number: data.sourceInvoice.number, date: formatDate(data.sourceInvoice.date) }
+      : null,
     business: businessCard,
     party: partyCard,
     fromCard: isPurchaseDoc
@@ -217,7 +229,7 @@ function buildTemplatePayload(data: InvoicePdfData, css: string) {
     balanceDue: formatMoney(data.balanceDue),
     notes: data.notes ?? "",
     hasNotes: Boolean((data.notes ?? "").trim()),
-    notesHtml: formatInvoiceNotesHtml(data.notes),
+    notesHtml: new Handlebars.SafeString(formatInvoiceNotesHtml(data.notes)),
     taxSummary: {
       cgst: {
         rate: cgstRate.value,
@@ -269,7 +281,7 @@ export function renderInvoiceHtml(
   const cacheKey = selectedTemplate.html;
   let compiled = templateCompileCache.get(cacheKey);
   if (!compiled) {
-    compiled = Handlebars.compile(selectedTemplate.html, { noEscape: true });
+    compiled = Handlebars.compile(selectedTemplate.html);
     templateCompileCache.set(cacheKey, compiled);
     if (templateCompileCache.size > 100) {
       const firstKey = templateCompileCache.keys().next().value;

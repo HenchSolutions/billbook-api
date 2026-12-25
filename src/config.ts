@@ -2,7 +2,10 @@ import { existsSync } from "fs";
 import { resolve } from "path";
 import dotenv from "dotenv";
 
-dotenv.config();
+dotenv.config({ quiet: true });
+
+// "Today", statement days and the financial year follow Indian time; hosts like Vercel run in UTC.
+process.env.TZ = "Asia/Kolkata";
 
 function parseEnvBool(raw: string | undefined, defaultValue: boolean): boolean {
   if (raw === undefined || raw.trim() === "") return defaultValue;

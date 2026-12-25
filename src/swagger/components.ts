@@ -618,7 +618,7 @@ export const swaggerComponents = {
     DashboardMetrics: {
       type: "object" as const,
       description:
-        "GET /api/business/dashboard `data`. **`monthSales` / `totalRevenue`** = FINAL **SALE_INVOICE − SALE_RETURN** only. **`summaryPurchase`** = FINAL **PURCHASE_INVOICE − PURCHASE_RETURN** plus **ADD_STOCK** manual purchase cost (quantity × purchase_price) in the same period. **`monthProfit`** / **`grossMarginPercent`** use those definitions. Chart `purchase` bars include invoice purchase net + ADD_STOCK per month. Query: `filter`, `startDate`+`endDate`. India → Asia/Kolkata else UTC.",
+        "GET /api/business/dashboard `data`. **`monthSales` / `totalRevenue`** = FINAL **SALE_INVOICE − SALE_RETURN** only. **`summaryPurchase`** = FINAL **PURCHASE_INVOICE − PURCHASE_RETURN** plus **ADD_STOCK** manual purchase cost (quantity × purchase_price) in the same period. **`monthProfit`** / **`grossMarginPercent`** use the cost of the goods sold, not `summaryPurchase`. Chart `purchase` bars include invoice purchase net + ADD_STOCK per month. Query: `filter`, `startDate`+`endDate`. India → Asia/Kolkata else UTC.",
       required: [
         "business",
         "filter",
@@ -735,7 +735,7 @@ export const swaggerComponents = {
         monthProfit: {
           type: "number" as const,
           description:
-            "SALE net − (purchase bills net + ADD_STOCK cost) − expense payouts for the period.",
+            "(SALE net without GST) − cost of the goods sold − expense payouts for the period. Unsold stock is not a cost.",
         },
         salesVsPurchaseByMonth: {
           type: "array" as const,
@@ -797,7 +797,7 @@ export const swaggerComponents = {
         grossMarginPercent: {
           type: "number" as const,
           description:
-            "(SALE net − total purchase cost) / SALE net × 100; purchase cost includes bills + ADD_STOCK.",
+            "(SALE net without GST − cost of the goods sold) / SALE net without GST × 100.",
         },
       },
     },
@@ -2128,7 +2128,7 @@ export const swaggerComponents = {
     },
     InvoicesListData: {
       type: "object" as const,
-      required: ["invoices", "page", "pageSize", "count"] as const,
+      required: ["invoices", "page", "pageSize", "count", "totals"] as const,
       properties: {
         invoices: {
           type: "array" as const,
@@ -2139,6 +2139,17 @@ export const swaggerComponents = {
         count: {
           type: "integer" as const,
           description: "Total number of matching invoices (for pagination)",
+        },
+        totals: {
+          type: "object" as const,
+          description:
+            "Sums over every match, not just this page. Counts FINAL invoices unless a status filter is set.",
+          properties: {
+            billed: { type: "string" as const, example: "944.00" },
+            collected: { type: "string" as const, example: "300.00" },
+            outstanding: { type: "string" as const, example: "644.00" },
+            overdueCount: { type: "integer" as const },
+          },
         },
       },
     },
@@ -2751,13 +2762,31 @@ export const swaggerComponents = {
         totalCgst: { type: "string" as const, example: "60000.00" },
         totalSgst: { type: "string" as const, example: "60000.00" },
         totalIgst: { type: "string" as const, example: "0.00" },
+        input: { $ref: "#/components/schemas/GSTInput" },
+      },
+    },
+    GSTInput: {
+      type: "object" as const,
+      description: "GST paid on purchases, net of purchase returns.",
+      properties: {
+        monthlyBreakdown: {
+          type: "array" as const,
+          items: { $ref: "#/components/schemas/GSTMonthlyBreakdown" },
+        },
+        totalCgst: { type: "string" as const, example: "40000.00" },
+        totalSgst: { type: "string" as const, example: "40000.00" },
+        totalIgst: { type: "string" as const, example: "0.00" },
       },
     },
     ItemizedTaxItem: {
       type: "object" as const,
+      description: "Amounts on return documents are negative.",
       properties: {
         invoiceId: { type: "integer" as const },
         invoiceNumber: { type: "string" as const, example: "INV-000001" },
+        invoiceType: { type: "string" as const, example: "SALE_INVOICE" },
+        partyName: { type: "string" as const, nullable: true },
+        taxableAmount: { type: "string" as const, example: "5000.00" },
         invoiceDate: { type: "string" as const, format: "date-time" },
         cgstAmount: { type: "string" as const, example: "450.00" },
         sgstAmount: { type: "string" as const, example: "450.00" },
@@ -2811,6 +2840,7 @@ export const swaggerComponents = {
           type: "array" as const,
           items: { $ref: "#/components/schemas/GSTMonthlyBreakdown" },
         },
+        input: { $ref: "#/components/schemas/GSTInput" },
         invoices: {
           type: "array" as const,
           items: { $ref: "#/components/schemas/ItemizedTaxItem" },

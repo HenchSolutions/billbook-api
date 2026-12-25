@@ -40,13 +40,21 @@ export const DEFAULT_INVOICE_HTML_TEMPLATE = String.raw`
 
       <section class="meta-grid">
         <div class="card meta-card">
-          <div class="label">Invoice Date</div>
+          <div class="label">{{#if isReturnDoc}}Date{{else}}Invoice Date{{/if}}</div>
           <div class="value">{{invoiceDate}}</div>
         </div>
-        <div class="card meta-card">
-          <div class="label">Due Date</div>
-          <div class="value">{{dueDate}}</div>
-        </div>
+        {{#if sourceInvoice}}
+          <div class="card meta-card">
+            <div class="label">Against Invoice</div>
+            <div class="value">{{sourceInvoice.number}}, {{sourceInvoice.date}}</div>
+          </div>
+        {{/if}}
+        {{#unless isReturnDoc}}
+          <div class="card meta-card">
+            <div class="label">Due Date</div>
+            <div class="value">{{dueDate}}</div>
+          </div>
+        {{/unless}}
       </section>
 
       <section class="party-grid">
@@ -162,7 +170,7 @@ export const DEFAULT_INVOICE_HTML_TEMPLATE = String.raw`
           <hr />
           <div class="row grand"><span>Total</span><strong>{{totalAmount}}</strong></div>
           <div class="row"><span>Paid</span><strong>{{paidAmount}}</strong></div>
-          <div class="row grand due"><span>Balance Due</span><strong>{{balanceDue}}</strong></div>
+          <div class="row grand due"><span>{{#if isReturnDoc}}Balance to adjust{{else}}Balance Due{{/if}}</span><strong>{{balanceDue}}</strong></div>
         </div>
       </section>
 

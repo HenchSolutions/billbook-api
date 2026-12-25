@@ -1,6 +1,12 @@
 import { and, desc, eq, gte, isNotNull, lte, sql } from "drizzle-orm";
 import type { InvoiceType } from "../../constants/enums.js";
-import { INVOICE_STATUS_FINAL } from "../../constants/invoice.js";
+import {
+  INVOICE_STATUS_FINAL,
+  INVOICE_TYPE_PURCHASE_INVOICE,
+  INVOICE_TYPE_PURCHASE_RETURN,
+  INVOICE_TYPE_SALE_INVOICE,
+  INVOICE_TYPE_SALE_RETURN,
+} from "../../constants/invoice.js";
 import { db } from "../../db/client.js";
 import {
   creditNotes,
@@ -21,6 +27,13 @@ function endOfDay(d: Date): Date {
   const x = new Date(d);
   x.setHours(23, 59, 59, 999);
   return x;
+}
+
+function netOfReturns(invoiceType: InvoiceType, returnType: InvoiceType) {
+  return sql<string>`coalesce(sum(case
+    when ${invoices.invoice_type} = ${invoiceType} then cast(${invoices.total_amount} as numeric)
+    when ${invoices.invoice_type} = ${returnType} then -cast(${invoices.total_amount} as numeric)
+    else 0 end), 0)::text`;
 }
 
 export class ReportingRepository {
@@ -207,6 +220,8 @@ export class ReportingRepository {
       .select({
         count: sql<number>`count(*)::int`,
         totalAmount: sql<string>`coalesce(sum(cast(${invoices.total_amount} as numeric)), 0)::text`,
+        salesAmount: netOfReturns(INVOICE_TYPE_SALE_INVOICE, INVOICE_TYPE_SALE_RETURN),
+        purchaseAmount: netOfReturns(INVOICE_TYPE_PURCHASE_INVOICE, INVOICE_TYPE_PURCHASE_RETURN),
       })
       .from(invoices)
       .where(
@@ -221,14 +236,16 @@ export class ReportingRepository {
     return {
       count: Number(rows[0]?.count ?? 0),
       totalAmount: rows[0]?.totalAmount ?? "0",
+      salesAmount: rows[0]?.salesAmount ?? "0",
+      purchaseAmount: rows[0]?.purchaseAmount ?? "0",
     };
   }
 
   /**
-   * Open receivable lines (FINAL sale-side invoices with balance due) for aging.
-   * `debit_credit_indicator = D` = amounts owed to the business.
+   * Open receivable lines for aging: FINAL sale invoices dated up to `asOf` with a balance due.
+   * Sale returns are owed to the customer, so they are not receivables.
    */
-  async getReceivablesAgingLines(businessId: number, limit: number) {
+  async getReceivablesAgingLines(businessId: number, asOf: Date) {
     return db
       .select({
         id: invoices.id,
@@ -249,12 +266,12 @@ export class ReportingRepository {
           eq(invoices.business_id, businessId),
           eq(invoices.is_deleted, false),
           eq(invoices.status, INVOICE_STATUS_FINAL),
-          eq(invoices.debit_credit_indicator, "D"),
+          eq(invoices.invoice_type, INVOICE_TYPE_SALE_INVOICE),
+          lte(invoices.invoice_date, endOfDay(asOf)),
           sql`(cast(${invoices.total_amount} as numeric) - cast(coalesce(${invoices.paid_amount}, 0) as numeric)) > 0.005`
         )
       )
-      .orderBy(desc(invoices.invoice_date), desc(invoices.id))
-      .limit(limit);
+      .orderBy(desc(invoices.invoice_date), desc(invoices.id));
   }
 
   /**

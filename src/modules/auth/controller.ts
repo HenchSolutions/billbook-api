@@ -9,7 +9,7 @@ import {
 } from "../../dtos/index.js";
 import { getCookie, REFRESH_TOKEN_COOKIE_NAME } from "../../utils/cookie.js";
 import { getClientIp } from "../../utils/request-context.js";
-import { getUser, getUserId } from "../../utils/request.helpers.js";
+import { getUser } from "../../utils/request.helpers.js";
 import { ResponseHelper } from "../../utils/response.helper.js";
 import {
   AdminLoginSchema,
@@ -206,13 +206,13 @@ export class AuthController {
   }
 
   /**
-   * Logout — invalidates the user's refresh token in the DB.
+   * Logout — signs this device out; the user's other devices stay signed in.
    * WHY: Server-side invalidation ensures a stolen refresh token cannot be
    * used after the user logs out, unlike purely stateless JWT logout.
    */
   async logout(req: Request, res: Response) {
-    const userId = getUserId(req);
-    await authService.logout(userId);
+    const { userId, sessionId } = getUser(req);
+    await authService.logout(userId, sessionId);
     return ResponseHelper.success(
       res,
       null,
@@ -222,7 +222,7 @@ export class AuthController {
 
   /**
    * Refresh token rotation — validates old token against DB, issues new pair,
-   * and invalidates the old token. Detects token reuse and revokes all tokens.
+   * and invalidates the old token. Detects token reuse and signs that device out.
    * Accepts refreshToken in body { refreshToken } or in cookie "refreshToken" (so frontend can POST with credentials and no body).
    */
   async refreshToken(req: Request, res: Response) {

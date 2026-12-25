@@ -240,7 +240,8 @@ export class InvoiceCommunicationsService {
         "CREATE",
         "INVOICE_COMMUNICATION",
         comm.id,
-        { invoiceId, action, channel },
+        // WhatsApp is only opened on the user's device; whether they pressed send is unknown.
+        { invoiceId, action: channel === "WHATSAPP" ? "OPENED" : action, channel },
         actorRole
       );
 

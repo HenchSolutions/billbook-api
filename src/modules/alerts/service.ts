@@ -30,12 +30,11 @@ export async function checkLowStockAlert(businessId: number, itemId: number): Pr
     return;
   }
 
-  const alreadyHas = await alertRepository.hasUnreadLowStockForItem(businessId, itemId);
-  if (alreadyHas) return;
-
   const qtyStr = formatQuantityForDisplay(currentStock);
   const minStr = formatQuantityForDisplay(threshold);
   const message = `Low stock: ${item.name} (current: ${qtyStr}, minimum stock: ${minStr})`;
+  if (await alertRepository.updateUnreadLowStockMessage(businessId, itemId, message)) return;
+
   await alertRepository.create({
     businessId,
     itemId,

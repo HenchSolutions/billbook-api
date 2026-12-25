@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import jwt, { Secret, SignOptions } from "jsonwebtoken";
 import { config } from "../config.js";
 import { ApiError, ErrorCode } from "../constants/index.js";
@@ -15,6 +16,8 @@ export const createTokenPair = (payload: IJWTPayload): ITokenPair => {
     payload,
     config.jwtRefreshSecret as Secret,
     {
+      // Two tokens issued in the same second would otherwise be identical.
+      jwtid: randomUUID(),
       expiresIn: config.jwtRefreshExpiry,
     } as SignOptions
   );
@@ -25,6 +28,10 @@ export const createTokenPair = (payload: IJWTPayload): ITokenPair => {
     expiresIn: config.jwtExpiry,
   };
 };
+
+/** For a token this API has just signed; doesn't check the signature. */
+export const getTokenExpiry = (token: string): Date =>
+  new Date((jwt.decode(token) as { exp: number }).exp * 1000);
 
 export const verifyAccessToken = (token: string): IJWTPayload => {
   try {

@@ -9,7 +9,7 @@ import { ACCESS_TOKEN_COOKIE_NAME, getCookie } from "../utils/cookie.js";
 import { verifyAccessToken } from "../utils/jwt.js";
 import { loadStaffPermissionKeysForBusiness } from "../utils/permission-scope.js";
 
-function getAccessTokenFromRequest(req: Request): string | null {
+export function getAccessTokenFromRequest(req: Request): string | null {
   const authHeader = req.headers.authorization;
   if (authHeader && authHeader.startsWith("Bearer ")) {
     return authHeader.slice(7).trim() || null;

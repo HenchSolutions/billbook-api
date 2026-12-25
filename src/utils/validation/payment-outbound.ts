@@ -16,7 +16,7 @@ export const CreateOutboundPaymentSchema = z
     /** Required for SALE_RETURN_REFUND. Optional for PARTY_PAYMENT when settling a PURCHASE_INVOICE (partial payments allowed). */
     invoiceId: z.number().int().positive().optional(),
     /** Required for EXPENSE (counterparty label) */
-    payeeName: z.string().min(1).max(200).optional(),
+    payeeName: z.string().trim().min(1).max(200).optional(),
     expenseCategory: z.string().max(80).optional(),
     paidAt: z.string().datetime().optional(),
   })
@@ -36,8 +36,8 @@ export const CreateOutboundPaymentSchema = z
   });
 
 export const ListOutboundPaymentsQuerySchema = z.object({
-  page: z.string().regex(/^\d+$/).transform(Number).default("1"),
-  pageSize: z.string().regex(/^\d+$/).transform(Number).default("20"),
+  page: z.string().regex(/^\d+$/).transform(Number).prefault("1"),
+  pageSize: z.string().regex(/^\d+$/).transform(Number).prefault("20"),
   category: z.enum(OUTBOUND_PAYMENT_CATEGORIES).optional(),
   partyId: z.string().regex(/^\d+$/).transform(Number).optional(),
 });

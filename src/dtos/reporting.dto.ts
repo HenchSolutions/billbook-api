@@ -188,7 +188,13 @@ export interface DashboardResponseDto {
   /** null for both dates when filter=overall. */
   period: { startDate: string | null; endDate: string | null };
   receipts: { count: number; totalAmount: string };
-  invoices: { count: number; totalAmount: string };
+  /** `salesAmount` and `purchaseAmount` are net of returns. */
+  invoices: {
+    count: number;
+    totalAmount: string;
+    salesAmount: string;
+    purchaseAmount: string;
+  };
   payouts: { count: number; totalAmount: string };
   /** Point-in-time from party ledger: sum of positive running balances. */
   debt: { totalReceivable: string; debtorCount: number };

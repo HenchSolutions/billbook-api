@@ -68,6 +68,8 @@ export class OutboundPaymentService {
     let saleReturnInvoicePaidAmountAfter: string | undefined;
     /** Purchase bill balance after this supplier payment (partial payments supported). */
     let purchaseInvoicePaidAmountAfter: string | undefined;
+    /** `paid_amount` the checks below were made against; compared again once the row is locked. */
+    let checkedPaidAmount: string | undefined;
     const createdIp = getClientIpFromContext() ?? undefined;
 
     if (input.category === "SALE_RETURN_REFUND") {
@@ -113,6 +115,7 @@ export class OutboundPaymentService {
         });
       }
       saleReturnInvoicePaidAmountAfter = after;
+      checkedPaidAmount = alreadySettled;
       partyId = pid;
       invoiceId = invId;
     } else if (input.category === "PARTY_PAYMENT") {
@@ -173,13 +176,27 @@ export class OutboundPaymentService {
           });
         }
         invoiceId = invId;
-        purchaseInvoicePaidAmountAfter = moneyAdd(toMoneyString(inv.paid_amount), input.amount);
+        checkedPaidAmount = toMoneyString(inv.paid_amount);
+        purchaseInvoicePaidAmountAfter = moneyAdd(checkedPaidAmount, input.amount);
       }
     } else {
       partyId = null;
     }
 
     const row = await db.transaction(async (tx) => {
+      if (invoiceId != null && checkedPaidAmount != null) {
+        const [locked] = await tx
+          .select({ paid: invoices.paid_amount })
+          .from(invoices)
+          .where(eq(invoices.id, invoiceId))
+          .for("update");
+        if (moneyCompare(toMoneyString(locked.paid), checkedPaidAmount) !== 0) {
+          throw new ApiError(409, "This was just settled by someone else. Refresh and check it.", {
+            code: ErrorCode.CONFLICT,
+          });
+        }
+      }
+
       const [p] = await tx
         .insert(payments)
         .values({

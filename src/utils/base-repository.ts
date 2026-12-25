@@ -66,13 +66,6 @@ export abstract class BaseRepository<T extends PgTable> {
     return result[0] as InferSelectModel<T>;
   }
 
-  async createMany(values: InferInsertModel<T>[], tx?: DrizzleTx): Promise<InferSelectModel<T>[]> {
-    if (values.length === 0) return [];
-    const exec = this.executor(tx);
-    const result = await exec.insert(this.table).values(values).returning();
-    return result as InferSelectModel<T>[];
-  }
-
   async findById(id: number | string): Promise<InferSelectModel<T> | undefined> {
     return this.findOne(eq(this.primaryKey, id));
   }
@@ -104,10 +97,6 @@ export abstract class BaseRepository<T extends PgTable> {
     }
 
     return query.limit(limit).offset(offset);
-  }
-
-  async findByColumn(column: PgColumn, value: unknown): Promise<InferSelectModel<T>[]> {
-    return this.findMany({ where: eq(column, value) });
   }
 
   async update(
@@ -146,12 +135,6 @@ export abstract class BaseRepository<T extends PgTable> {
       exec.delete(this.table).where(eq(this.primaryKey, id)) as any
     ).returning();
     return result[0];
-  }
-
-  async deleteWhere(where: SQL, tx?: DrizzleTx): Promise<InferSelectModel<T>[]> {
-    const exec = this.executor(tx);
-    const result = await (exec.delete(this.table).where(where) as any).returning();
-    return result;
   }
 
   async count(where?: SQL | SQL[]): Promise<number> {

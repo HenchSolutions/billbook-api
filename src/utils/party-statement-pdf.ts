@@ -1,9 +1,9 @@
-import { fileURLToPath } from "node:url";
 import type { DocumentProps } from "@react-pdf/renderer";
-import { Document, Font, Page, Text, View, pdf } from "@react-pdf/renderer";
+import { Document, Page, Text, View, pdf } from "@react-pdf/renderer";
 import React from "react";
 import { partyStatementPdfStyles as styles } from "../templates/pdf/party-statement/styles.js";
 import { buildFormattedAddress } from "./format-address.js";
+import { registerNotoSansForPdf } from "./pdf-fonts.js";
 
 interface StatementPdfBusiness {
   name: string;
@@ -30,10 +30,9 @@ interface StatementPdfParty {
 }
 
 export interface StatementPdfEntry {
-  createdAt: Date;
+  entryDate: Date;
   entryType: string;
-  referenceType?: string | null;
-  referenceId?: number | null;
+  documentNumber?: string | null;
   debitAmount?: string | null;
   creditAmount?: string | null;
   runningBalance: string;
@@ -49,23 +48,20 @@ export interface PartyStatementPdfData {
   entries: StatementPdfEntry[];
 }
 
-let fontsRegistered = false;
-
-function registerFontsOnce() {
-  if (fontsRegistered) return;
-
-  const notoSansPath = fileURLToPath(new URL("../assets/fonts/NotoSans.ttf", import.meta.url));
-  Font.register({ family: "NotoSans", src: notoSansPath });
-  fontsRegistered = true;
-}
-
 function formatDate(value?: Date | null): string {
   if (!value) return "-";
   const yyyy = value.getFullYear();
   const mm = String(value.getMonth() + 1).padStart(2, "0");
   const dd = String(value.getDate()).padStart(2, "0");
-  return `${yyyy}-${mm}-${dd}`;
+  return `${dd}/${mm}/${yyyy}`;
 }
+
+const ENTRY_LABELS: Record<string, string> = {
+  OPENING_BALANCE: "Opening balance",
+  INVOICE: "Invoice",
+  PAYMENT: "Payment",
+  CREDIT_NOTE: "Credit note",
+};
 
 function formatAmount(value: string | null | undefined): string {
   const raw = (value ?? "0").toString();
@@ -99,7 +95,8 @@ function chunkEntries(entries: StatementPdfEntry[]): StatementPdfEntry[][] {
     current.push(e);
   }
 
-  if (current.length) chunks.push(current);
+  // A quiet period still needs its page: opening and closing balance.
+  if (current.length || !chunks.length) chunks.push(current);
   return chunks;
 }
 
@@ -130,7 +127,9 @@ function StatementDocument({ data }: { data: PartyStatementPdfData }) {
         el(
           Text,
           { style: styles.headerSub },
-          `Period: ${formatDate(data.period.startDate)} to ${formatDate(data.period.endDate)}`
+          data.period.startDate.getFullYear() <= 1970
+            ? `Up to ${formatDate(data.period.endDate)}`
+            : `Period: ${formatDate(data.period.startDate)} to ${formatDate(data.period.endDate)}`
         )
       );
 
@@ -214,17 +213,18 @@ function StatementDocument({ data }: { data: PartyStatementPdfData }) {
       );
 
       const tableRows = pageEntries.map((e, i) => {
-        const ref = e.referenceType
-          ? `${e.referenceType}${e.referenceId != null ? `#${e.referenceId}` : ""}`
-          : "—";
         const rowStyle = i % 2 === 1 ? [styles.tableRow, styles.tableRowAlt] : styles.tableRow;
 
         return el(
           View,
           { key: i, style: rowStyle },
-          el(Text, { style: [styles.cellText, styles.colDate] }, formatDate(e.createdAt)),
-          el(Text, { style: [styles.cellText, styles.colType] }, e.entryType),
-          el(Text, { style: [styles.cellText, styles.colRef] }, ref),
+          el(Text, { style: [styles.cellText, styles.colDate] }, formatDate(e.entryDate)),
+          el(
+            Text,
+            { style: [styles.cellText, styles.colType] },
+            ENTRY_LABELS[e.entryType] ?? e.entryType
+          ),
+          el(Text, { style: [styles.cellText, styles.colRef] }, e.documentNumber ?? "—"),
           el(
             Text,
             { style: [styles.cellNum, styles.colDebit] },
@@ -313,7 +313,7 @@ async function normalizePdfOutput(out: unknown): Promise<Uint8Array> {
 }
 
 export async function renderPartyStatementPdf(data: PartyStatementPdfData): Promise<Uint8Array> {
-  registerFontsOnce();
+  registerNotoSansForPdf();
 
   const instance = pdf(
     React.createElement(StatementDocument, { data }) as unknown as React.ReactElement<DocumentProps>

@@ -7,8 +7,8 @@ import { ApiError, ErrorCode } from "../constants/index.js";
  * path like `/next` was mistakenly registered after `/:id`) produce **400** with a
  * clear message instead of passing `NaN` into SQL (22P02) or wrong handlers.
  */
-export function parsePathId(raw: string | undefined, paramName: string): number {
-  if (raw === undefined || raw === "") {
+export function parsePathId(raw: string | string[] | undefined, paramName: string): number {
+  if (typeof raw !== "string" || raw === "") {
     throw new ApiError(400, `Missing ${paramName}`, { code: ErrorCode.BAD_REQUEST });
   }
   if (!/^\d+$/.test(raw)) {

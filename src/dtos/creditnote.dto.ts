@@ -51,11 +51,6 @@ export interface CreditNoteDetailDto extends CreditNoteResponseDto {
   allocations: CreditNoteAllocationDetailDto[];
 }
 
-export interface CreditNoteListResponseDto {
-  creditNotes: CreditNoteResponseDto[];
-  count: number;
-}
-
 function toCreditNotePartySummary(invoice: CreditNoteInvoiceWithParty | null | undefined) {
   const partyId = invoice?.party_id;
   if (partyId == null) return null;

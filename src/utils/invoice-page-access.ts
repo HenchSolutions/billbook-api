@@ -16,13 +16,6 @@ export const INVOICE_PAGE_TO_TYPE = {
   "page.invoices.purchase_return": INVOICE_TYPE_PURCHASE_RETURN,
 } as const satisfies Record<string, InvoiceType>;
 
-export const INVOICE_LANE_PAGE_KEYS = [
-  "page.invoices.sales",
-  "page.invoices.purchases",
-  "page.invoices.sales_return",
-  "page.invoices.purchase_return",
-] as const;
-
 function isUnrestrictedInvoiceRole(role: string | undefined): boolean {
   return role === "OWNER" || role === "ADMIN";
 }

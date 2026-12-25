@@ -1,4 +1,6 @@
 import { Request, Response, NextFunction } from "express";
+import { verifyAccessToken } from "../utils/jwt.js";
+import { getAccessTokenFromRequest } from "./auth.js";
 
 interface RateLimitEntry {
   count: number;
@@ -17,12 +19,30 @@ setInterval(() => {
   }
 }, CLEANUP_INTERVAL_MS).unref();
 
+/** The signed-in user, only if the token is genuine: a made-up token must not get its own allowance. */
+function getVerifiedUserId(req: Request): number | null {
+  const token = getAccessTokenFromRequest(req);
+  if (!token) return null;
+  try {
+    return verifyAccessToken(token).userId;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * In-memory limiter. Each `bucket` counts separately, so normal use can't lock people out of sign-in.
+ * With `maxPerUser`, signed-in requests count per user instead of per IP address.
+ */
 export const rateLimit = (
-  windowMs: number = 15 * 60 * 1000, // 15 minutes
-  maxRequests: number = 100
+  windowMs: number,
+  maxPerIp: number,
+  { bucket, maxPerUser }: { bucket: string; maxPerUser?: number }
 ) => {
   return (req: Request, res: Response, next: NextFunction) => {
-    const key = req.ip ?? "unknown";
+    const userId = maxPerUser != null ? getVerifiedUserId(req) : null;
+    const maxRequests = userId != null && maxPerUser != null ? maxPerUser : maxPerIp;
+    const key = `${bucket}:${userId != null ? `user:${userId}` : `ip:${req.ip ?? "unknown"}`}`;
     const now = Date.now();
 
     let entry = store.get(key);

@@ -43,11 +43,6 @@ export interface PartyResponseDto {
   consignees: PartyConsigneeResponseDto[];
 }
 
-export interface PartyListResponseDto {
-  parties: PartyResponseDto[];
-  count: number;
-}
-
 export function toPartyConsigneeResponseDto(row: PartyConsigneeRow): PartyConsigneeResponseDto {
   return {
     id: row.id,

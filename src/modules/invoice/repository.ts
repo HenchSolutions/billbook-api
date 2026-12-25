@@ -90,11 +90,21 @@ export class InvoiceRepository extends BaseRepository<typeof invoices> {
     }
 
     const whereClause = and(...conditions);
+    // Drafts and cancelled bills are not money owed, so they only count when filtered for.
+    const counted = eq(invoices.status, filters?.status ?? INVOICE_STATUS_FINAL);
+    const due = sql`greatest(${invoices.total_amount} - coalesce(${invoices.paid_amount}, 0), 0)`;
+    const totalsSelection = {
+      total: count(),
+      billed: sql<string>`coalesce(sum(${invoices.total_amount}) filter (where ${counted}), 0.00)::text`,
+      collected: sql<string>`coalesce(sum(${invoices.paid_amount}) filter (where ${counted}), 0.00)::text`,
+      outstanding: sql<string>`coalesce(sum(${due}) filter (where ${counted} and ${invoices.status} <> ${INVOICE_STATUS_CANCELLED}), 0.00)::text`,
+      overdueCount: sql<number>`(count(*) filter (where ${invoices.status} = ${INVOICE_STATUS_FINAL} and ${invoices.due_date}::date < current_date and ${due} > 0))::int`,
+    };
     const limit = filters?.limit ?? 100;
     const offset = filters?.offset ?? 0;
 
     if (searchTerm != null) {
-      const [rows, totalResult] = await Promise.all([
+      const [rows, [totals]] = await Promise.all([
         db
           .select({
             invoice: invoices,
@@ -107,16 +117,16 @@ export class InvoiceRepository extends BaseRepository<typeof invoices> {
           .limit(limit)
           .offset(offset),
         db
-          .select({ total: count() })
+          .select(totalsSelection)
           .from(invoices)
           .innerJoin(parties, eq(invoices.party_id, parties.id))
           .where(whereClause),
       ]);
       const invoicesWithParty = rows.map((r) => ({ ...r.invoice, party: r.party }));
-      return { invoices: invoicesWithParty, total: totalResult[0]?.total ?? 0 };
+      return { invoices: invoicesWithParty, ...totals };
     }
 
-    const [rows, totalResult] = await Promise.all([
+    const [rows, [totals]] = await Promise.all([
       db.query.invoices.findMany({
         where: whereClause,
         with: { party: true },
@@ -124,10 +134,10 @@ export class InvoiceRepository extends BaseRepository<typeof invoices> {
         limit,
         offset,
       }),
-      db.select({ total: count() }).from(invoices).where(whereClause),
+      db.select(totalsSelection).from(invoices).where(whereClause),
     ]);
 
-    return { invoices: rows, total: totalResult[0]?.total ?? 0 };
+    return { invoices: rows, ...totals };
   }
 
   async finalizeInvoice(id: number, tx?: DrizzleTx, opts?: { updatedIp?: string }) {

@@ -7,8 +7,8 @@ const reportFormatSchema = z.enum(["json", "csv"]).optional().default("json");
 /** Date range + optional row cap for register exports (default 2000, max 5000). */
 export const ReportRegisterQuerySchema = z
   .object({
-    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "startDate must be YYYY-MM-DD"),
-    endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "endDate must be YYYY-MM-DD"),
+    startDate: z.iso.date("startDate must be YYYY-MM-DD"),
+    endDate: z.iso.date("endDate must be YYYY-MM-DD"),
     limit: limitQuery(2000, 5000),
     format: reportFormatSchema,
   })
@@ -33,8 +33,8 @@ export const ReportRegisterQuerySchema = z
 /** Invoice register supports optional invoiceType pre-filter (applied server-side before limit). */
 export const InvoiceRegisterQuerySchema = z
   .object({
-    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "startDate must be YYYY-MM-DD"),
-    endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "endDate must be YYYY-MM-DD"),
+    startDate: z.iso.date("startDate must be YYYY-MM-DD"),
+    endDate: z.iso.date("endDate must be YYYY-MM-DD"),
     limit: limitQuery(2000, 5000),
     format: reportFormatSchema,
     invoiceType: z.enum(INVOICE_TYPES).optional(),
@@ -67,10 +67,7 @@ export const DebtRegisterQuerySchema = z.object({
 export const ReceivablesAgingQuerySchema = z.object({
   limit: limitQuery(2000, 5000),
   format: reportFormatSchema,
-  asOf: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, "asOf must be YYYY-MM-DD")
-    .optional(),
+  asOf: z.iso.date("asOf must be YYYY-MM-DD").optional(),
 });
 
 /**
@@ -82,14 +79,8 @@ export const ReceivablesAgingQuerySchema = z.object({
 export const DashboardQuerySchema = z
   .object({
     filter: z.enum(["monthly", "overall"]).optional(),
-    startDate: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/, "startDate must be YYYY-MM-DD")
-      .optional(),
-    endDate: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/, "endDate must be YYYY-MM-DD")
-      .optional(),
+    startDate: z.iso.date("startDate must be YYYY-MM-DD").optional(),
+    endDate: z.iso.date("endDate must be YYYY-MM-DD").optional(),
   })
   .refine(
     (data) => {

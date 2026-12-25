@@ -16,9 +16,9 @@ export const PartyConsigneeSchema = z.object({
   sortOrder: z.number().int().optional(),
 });
 
-export const PartySchema = z.object({
-  name: z.string().min(1, "Party name is required"),
-  type: z.enum(PARTY_TYPES).default("CUSTOMER"),
+const PartyFields = z.object({
+  name: z.string().trim().min(1, "Party name is required"),
+  type: z.enum(PARTY_TYPES),
   gstin: z.string().optional().nullable(),
   email: z.string().email().optional(),
   phone: z.string().optional(),
@@ -26,10 +26,25 @@ export const PartySchema = z.object({
   city: z.string().optional(),
   state: z.string().optional(),
   postalCode: z.string().optional(),
-  openingBalance: moneyString("openingBalance").default("0"),
+  openingBalance: moneyString("openingBalance"),
   isActive: z.boolean().optional(),
   contactPersonName: z.string().optional().nullable(),
   contactPersonMobile: z.string().optional().nullable(),
+});
+
+export const PartySchema = PartyFields.extend({
+  type: PartyFields.shape.type.default("CUSTOMER"),
+  openingBalance: PartyFields.shape.openingBalance.default("0"),
+});
+/** Built from the fields without defaults: `partial()` would fill them in and overwrite saved values. */
+export const UpdatePartySchema = PartyFields.partial();
+
+/** `?ids=1,2,3`: the parties on one list page. */
+export const PartyBalancesQuerySchema = z.object({
+  ids: z
+    .string()
+    .regex(/^\d{1,9}(,\d{1,9}){0,199}$/, "ids must be 1 to 200 party ids separated by commas")
+    .transform((s) => s.split(",").map(Number)),
 });
 
 export const ListPartiesQuerySchema = z.object({
@@ -51,14 +66,8 @@ export const ListPartiesQuerySchema = z.object({
 
 export const PartyStatementQuerySchema = z
   .object({
-    startDate: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/, "startDate must be YYYY-MM-DD")
-      .optional(),
-    endDate: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/, "endDate must be YYYY-MM-DD")
-      .optional(),
+    startDate: z.iso.date("startDate must be YYYY-MM-DD").optional(),
+    endDate: z.iso.date("endDate must be YYYY-MM-DD").optional(),
     format: z.enum(REPORT_FORMATS).optional().default("json"),
   })
   .superRefine((data, ctx) => {
@@ -69,7 +78,7 @@ export const PartyStatementQuerySchema = z
       });
       if (!parsed.success) {
         for (const issue of parsed.error.issues) {
-          ctx.addIssue(issue);
+          ctx.addIssue({ ...issue });
         }
       }
     }

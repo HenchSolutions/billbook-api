@@ -42,9 +42,7 @@ export type ReturnLineForValidation = {
 };
 
 export type SourceInvoiceType =
-  | typeof INVOICE_TYPE_SALE_INVOICE
-  | typeof INVOICE_TYPE_PURCHASE_INVOICE;
+  typeof INVOICE_TYPE_SALE_INVOICE | typeof INVOICE_TYPE_PURCHASE_INVOICE;
 
 export type ReturnInvoiceType =
-  | typeof INVOICE_TYPE_SALE_RETURN
-  | typeof INVOICE_TYPE_PURCHASE_RETURN;
+  typeof INVOICE_TYPE_SALE_RETURN | typeof INVOICE_TYPE_PURCHASE_RETURN;

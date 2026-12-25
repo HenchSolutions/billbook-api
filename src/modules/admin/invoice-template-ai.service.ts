@@ -563,6 +563,7 @@ export async function transformInvoiceTemplateWithAi(
     try {
       const started = Date.now();
       const result = await callOpenAiTemplateTransformForModel(src, model);
+      if (!result) throw new Error("Model returned no usable output");
       const latencyMs = Date.now() - started;
 
       const candidate = normalizeAiResult(result);

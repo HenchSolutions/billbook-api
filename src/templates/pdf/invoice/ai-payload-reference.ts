@@ -4,10 +4,11 @@
  */
 export const INVOICE_TEMPLATE_PAYLOAD_REFERENCE = `
 AVAILABLE VARIABLES (all money and date values are pre-formatted strings — NEVER add helpers):
-  documentTitle  ← dynamic: "Invoice" (sale) | "Purchase Invoice" | "Credit Note" | "Purchase Return" — NEVER hardcode
+  documentTitle  ← dynamic: "Tax Invoice" / "Invoice" (sale) | "Purchase Invoice" | "Credit Note" | "Purchase Return" — NEVER hardcode
+  sourceInvoice.{number, date}  ← returns only: the bill returned against, use {{#if sourceInvoice}}
   invoiceNumber
   invoiceDate ("1 Apr 2026"), dueDate
-  isPaid:bool, isPurchaseDoc:bool
+  isPaid:bool, isPurchaseDoc:bool, isReturnDoc:bool (credit note / purchase return: no due date)
 
   business.{name, website, gstinOrDash, contactOrDash, addressOrDash, logoUrl, signatureUrl, showAddressInHeader}
     logoUrl / signatureUrl = absolute URLs (signed when stored as bucket paths) when rendered; null/empty when unset — use {{#if business.logoUrl}} / {{#if business.signatureUrl}}

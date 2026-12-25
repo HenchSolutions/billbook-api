@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { ApiError, ErrorCode } from "../../constants/index.js";
+import { formatIsoDateInTimeZone } from "../../utils/business-timezone.js";
+import { moneyAdd, moneyIsNegative } from "../../utils/money.js";
 import {
   CategorySchema,
   ItemSchema,
@@ -10,6 +12,7 @@ import {
 } from "../../utils/validation/index.js";
 import { checkLowStockAlert } from "../alerts/service.js";
 import { auditService } from "../audit/service.js";
+import { partyRepository } from "../parties/repository.js";
 import {
   categoryRepository,
   itemRepository,
@@ -38,6 +41,7 @@ export class InventoryService {
       });
     }
 
+    await this.assertOwnCategory(data.categoryId, businessId);
     const item = await itemRepository.createItem({
       businessId,
       name,
@@ -139,6 +143,7 @@ export class InventoryService {
       }
     }
 
+    await this.assertOwnCategory(updates.categoryId, businessId);
     const isActiveDefined = updates.isActive !== undefined;
     const isActive = isActiveDefined ? updates.isActive : item.is_active;
 
@@ -294,6 +299,21 @@ export class InventoryService {
     return deleted;
   }
 
+  private async assertOwnCategory(categoryId: number | null | undefined, businessId: number) {
+    if (categoryId == null) return;
+    if (!(await categoryRepository.getByIdAndBusiness(categoryId, businessId))) {
+      throw new ApiError(404, "Category not found", { code: ErrorCode.NOT_FOUND });
+    }
+  }
+
+  private async assertOwnSupplier(supplierId: number | null | undefined, businessId: number) {
+    if (supplierId == null) return;
+    const supplier = await partyRepository.getPartyByIdAndBusiness(supplierId, businessId, {
+      includeInactive: true,
+    });
+    if (!supplier) throw new ApiError(404, "Supplier not found", { code: ErrorCode.NOT_FOUND });
+  }
+
   async adjustStock(
     businessId: number,
     itemId: number,
@@ -320,15 +340,30 @@ export class InventoryService {
     }
 
     const beforeQuantity = await itemRepository.getCurrentStock(itemId, businessId);
-    const movement = await itemRepository.recordStockMovement({
-      businessId,
-      itemId,
-      movementType: "ADJUSTMENT",
-      quantity,
-      referenceType: "STOCK_ENTRY",
-      referenceId: stockEntryId,
-      notes: reason,
-      createdBy: userId,
+    const movement = await stockEntryRepository.transaction(async (tx) => {
+      const left = await stockEntryRepository.lockAndGetQuantity(stockEntryId, businessId, tx);
+      if (moneyIsNegative(moneyAdd(left, quantity))) {
+        throw new ApiError(
+          400,
+          `Only ${left} left in this batch, so it can't go down by that much.`,
+          {
+            code: ErrorCode.BAD_REQUEST,
+          }
+        );
+      }
+      return itemRepository.recordStockMovement(
+        {
+          businessId,
+          itemId,
+          movementType: "ADJUSTMENT",
+          quantity,
+          referenceType: "STOCK_ENTRY",
+          referenceId: stockEntryId,
+          notes: reason,
+          createdBy: userId,
+        },
+        tx
+      );
     });
     const afterQuantity = await itemRepository.getCurrentStock(itemId, businessId);
 
@@ -372,6 +407,8 @@ export class InventoryService {
     const item = await itemRepository.getItemByIdAndBusiness(data.itemId, businessId);
     if (!item) throw new ApiError(404, "Item not found", { code: ErrorCode.NOT_FOUND });
 
+    await this.assertOwnSupplier(data.supplierId, businessId);
+
     if (item.type === "SERVICE" && data.quantity != null && data.quantity !== "1") {
       throw new ApiError(400, "quantity must be 1 for SERVICE items", {
         code: ErrorCode.BAD_REQUEST,
@@ -390,7 +427,7 @@ export class InventoryService {
       quantity = data.quantity;
     }
 
-    const purchaseDate = data.purchaseDate ?? new Date().toISOString().slice(0, 10);
+    const purchaseDate = data.purchaseDate ?? formatIsoDateInTimeZone(new Date(), "Asia/Kolkata");
     const entry = await stockEntryRepository.transaction(async (tx) =>
       stockEntryRepository.createStockEntry(
         {
@@ -457,6 +494,7 @@ export class InventoryService {
     const existing = await stockEntryRepository.getByIdAndBusiness(entryId, businessId);
     if (!existing) throw new ApiError(404, "Stock entry not found", { code: ErrorCode.NOT_FOUND });
 
+    await this.assertOwnSupplier(updates.supplierId, businessId);
     const existingPurchaseDate = existing.purchase_date;
 
     const updated = await stockEntryRepository.updateByIdAndBusiness(entryId, businessId, {

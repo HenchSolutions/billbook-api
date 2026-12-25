@@ -16,6 +16,7 @@ router.use(authenticateUser, enforceBusinessScope);
 router.post(
   "/",
   requirePermission("party.create"),
+  idempotencyGuard(),
   asyncHandler((req, res) => partyController.createParty(req, res))
 );
 
@@ -23,6 +24,16 @@ router.get(
   "/",
   requirePermission("party.view"),
   asyncHandler((req, res) => partyController.listParties(req, res))
+);
+
+router.get(
+  "/balances",
+  requireAnyPermission(
+    "party.ledger.customer.view",
+    "party.ledger.vendor.view",
+    "party.ledger.view"
+  ),
+  asyncHandler((req, res) => partyController.getPartyBalances(req, res))
 );
 
 router.get(

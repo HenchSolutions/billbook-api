@@ -11,9 +11,9 @@ export const StrongPasswordSchema = z
 export const RequestSignupOtpSchema = z.object({
   email: z.string().email("Invalid email address").toLowerCase(),
   password: StrongPasswordSchema,
-  firstName: z.string().min(1).optional(),
-  lastName: z.string().min(1).optional(),
-  businessName: z.string().min(1, "Business name is required"),
+  firstName: z.string().trim().min(1).optional(),
+  lastName: z.string().trim().min(1).optional(),
+  businessName: z.string().trim().min(1, "Business name is required"),
   phone: z.string().min(7).max(15).optional(),
 });
 
@@ -21,9 +21,9 @@ export const VerifySignupOtpSchema = z.object({
   email: z.string().email("Invalid email address").toLowerCase(),
   otp: z.string().regex(/^\d{6}$/, "OTP must be 6 digits"),
   password: StrongPasswordSchema,
-  firstName: z.string().min(1).optional(),
-  lastName: z.string().min(1).optional(),
-  businessName: z.string().min(1, "Business name is required"),
+  firstName: z.string().trim().min(1).optional(),
+  lastName: z.string().trim().min(1).optional(),
+  businessName: z.string().trim().min(1, "Business name is required"),
   phone: z.string().min(7).max(15).optional(),
 });
 

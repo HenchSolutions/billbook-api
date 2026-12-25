@@ -12,6 +12,11 @@ import {
 } from "../../constants/index.js";
 import { moneyString, optionalNumericQuery, positiveMoneyString, rateString } from "./common.js";
 
+/** A real calendar day (31 February is refused), with or without a time. */
+const documentDate = z.union([z.iso.datetime(), z.iso.date()], {
+  error: "Enter a real date as YYYY-MM-DD",
+});
+
 /**
  * Single line shape for create/update invoice.
  * Sale: `stockEntryId` required (enforced below). `unitPrice` optional (defaults from entry).
@@ -20,7 +25,9 @@ import { moneyString, optionalNumericQuery, positiveMoneyString, rateString } fr
 export const InvoiceLineItemInputSchema = z.object({
   stockEntryId: z.number().int().positive().optional(),
   itemId: z.number().int().positive().optional(),
-  quantity: positiveMoneyString("quantity"),
+  quantity: positiveMoneyString("quantity").refine((v) => parseFloat(v) > 0, {
+    message: "Quantity must be more than 0",
+  }),
   unitPrice: positiveMoneyString("unitPrice").optional(),
   sellingPrice: positiveMoneyString("sellingPrice").optional(),
   discountPercent: rateString("discountPercent").optional().default("0"),
@@ -40,21 +47,21 @@ export type InvoiceLineItemInput = z.infer<typeof InvoiceLineItemInputSchema>;
 export function validateInvoiceLineItemsForType(
   invoiceType: InvoiceType,
   rows: InvoiceLineItemInput[]
-): z.ZodIssue[] {
-  const issues: z.ZodIssue[] = [];
+): z.core.$ZodIssueCustom[] {
+  const issues: z.core.$ZodIssueCustom[] = [];
   const isPurchase = isPurchaseDocumentInvoiceType(invoiceType);
   rows.forEach((row, i) => {
     if (!isPurchase) {
       if (row.stockEntryId == null) {
         issues.push({
-          code: z.ZodIssueCode.custom,
+          code: "custom",
           message: "stockEntryId is required for sale invoices",
           path: ["items", i, "stockEntryId"],
         });
       }
       if (row.itemId != null && invoiceType === INVOICE_TYPE_SALE_INVOICE) {
         issues.push({
-          code: z.ZodIssueCode.custom,
+          code: "custom",
           message:
             "itemId is not used on sale invoices (use stockEntryId). On SALE_RETURN it is allowed to match the source sale line.",
           path: ["items", i, "itemId"],
@@ -62,14 +69,14 @@ export function validateInvoiceLineItemsForType(
       }
       if (row.sellingPrice != null) {
         issues.push({
-          code: z.ZodIssueCode.custom,
+          code: "custom",
           message: "sellingPrice is only valid on purchase invoice lines",
           path: ["items", i, "sellingPrice"],
         });
       }
       if (invoiceType === INVOICE_TYPE_SALE_INVOICE && row.sourceInvoiceItemId != null) {
         issues.push({
-          code: z.ZodIssueCode.custom,
+          code: "custom",
           message: "sourceInvoiceItemId is only valid on SALE_RETURN lines",
           path: ["items", i, "sourceInvoiceItemId"],
         });
@@ -77,7 +84,7 @@ export function validateInvoiceLineItemsForType(
     } else {
       if (row.stockEntryId != null && invoiceType !== INVOICE_TYPE_PURCHASE_RETURN) {
         issues.push({
-          code: z.ZodIssueCode.custom,
+          code: "custom",
           message:
             "stockEntryId is only supported on PURCHASE_RETURN lines (to match the source purchase batch); omit on PURCHASE_INVOICE",
           path: ["items", i, "stockEntryId"],
@@ -85,21 +92,21 @@ export function validateInvoiceLineItemsForType(
       }
       if (!row.itemName?.trim()) {
         issues.push({
-          code: z.ZodIssueCode.custom,
+          code: "custom",
           message: "itemName is required for purchase invoice lines",
           path: ["items", i, "itemName"],
         });
       }
       if (row.unitPrice == null) {
         issues.push({
-          code: z.ZodIssueCode.custom,
+          code: "custom",
           message: "unitPrice is required for purchase invoice lines",
           path: ["items", i, "unitPrice"],
         });
       }
       if (row.sourceInvoiceItemId != null && invoiceType !== INVOICE_TYPE_PURCHASE_RETURN) {
         issues.push({
-          code: z.ZodIssueCode.custom,
+          code: "custom",
           message: "sourceInvoiceItemId is only valid on PURCHASE_RETURN lines",
           path: ["items", i, "sourceInvoiceItemId"],
         });
@@ -128,15 +135,8 @@ export const CreateInvoiceSchema = z
     partyId: z.number().int().positive(),
     consigneeId: z.number().int().positive().nullable().optional(),
     invoiceType: InvoiceTypeSchema.default(INVOICE_TYPE_SALE_INVOICE),
-    invoiceDate: z
-      .string()
-      .datetime()
-      .or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)),
-    dueDate: z
-      .string()
-      .datetime()
-      .or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/))
-      .optional(),
+    invoiceDate: documentDate,
+    dueDate: documentDate.optional(),
     items: z.array(InvoiceLineItemInputSchema).min(1, "At least one item required"),
     discountAmount: positiveMoneyString("discountAmount").optional().default("0"),
     discountPercent: rateString("discountPercent").optional().default("0"),
@@ -149,12 +149,7 @@ export const CreateInvoiceSchema = z
     /** Vendor's original bill no. (free text); only for purchase documents. */
     originalBillNumber: z.string().trim().max(100).optional(),
     /** Vendor's original bill date. */
-    originalBillDate: z
-      .string()
-      .datetime()
-      .or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/))
-      .optional()
-      .nullable(),
+    originalBillDate: documentDate.optional().nullable(),
     /** Payment terms in days (vendor); informational alongside dueDate. */
     paymentTermsDays: z.number().int().min(0).max(3650).optional().nullable(),
     /** SALE_INVOICE only: which saved business bank account to print on the PDF for payment. */
@@ -167,7 +162,7 @@ export const CreateInvoiceSchema = z
       data.invoiceType !== INVOICE_TYPE_PURCHASE_RETURN
     ) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         message: "sourceInvoiceId is only valid when invoiceType is SALE_RETURN or PURCHASE_RETURN",
         path: ["sourceInvoiceId"],
       });
@@ -182,7 +177,7 @@ export const CreateInvoiceSchema = z
       data.invoiceType !== INVOICE_TYPE_PURCHASE_RETURN
     ) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         message:
           "originalBillNumber, originalBillDate, and paymentTermsDays are only valid for PURCHASE_INVOICE or PURCHASE_RETURN",
         path: ["originalBillNumber"],
@@ -190,13 +185,13 @@ export const CreateInvoiceSchema = z
     }
     if (data.businessBankAccountId != null && data.invoiceType !== INVOICE_TYPE_SALE_INVOICE) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         message: "businessBankAccountId is only valid when invoiceType is SALE_INVOICE",
         path: ["businessBankAccountId"],
       });
     }
     for (const issue of validateInvoiceLineItemsForType(data.invoiceType, data.items)) {
-      ctx.addIssue(issue);
+      ctx.addIssue({ ...issue });
     }
   });
 
@@ -226,17 +221,8 @@ export const UpdateInvoiceSchema = z.object({
   partyId: z.number().int().positive().optional(),
   consigneeId: z.number().int().positive().nullable().optional(),
   invoiceType: InvoiceTypeSchema.optional(),
-  invoiceDate: z
-    .string()
-    .datetime()
-    .or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/))
-    .optional(),
-  dueDate: z
-    .string()
-    .datetime()
-    .or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/))
-    .nullable()
-    .optional(),
+  invoiceDate: documentDate.optional(),
+  dueDate: documentDate.nullable().optional(),
   notes: z.string().optional(),
   discountAmount: positiveMoneyString("discountAmount").optional(),
   discountPercent: rateString("discountPercent").optional(),
@@ -244,12 +230,7 @@ export const UpdateInvoiceSchema = z.object({
   sellingPriceMarginPercent: positiveMoneyString("sellingPriceMarginPercent").optional(),
   sourceInvoiceId: z.number().int().positive().nullable().optional(),
   originalBillNumber: z.string().trim().max(100).nullable().optional(),
-  originalBillDate: z
-    .string()
-    .datetime()
-    .or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/))
-    .nullable()
-    .optional(),
+  originalBillDate: documentDate.nullable().optional(),
   paymentTermsDays: z.number().int().min(0).max(3650).nullable().optional(),
   /** SALE_INVOICE only; omit or use null to clear. */
   businessBankAccountId: z.number().int().positive().nullable().optional(),
@@ -259,20 +240,14 @@ export const UpdateInvoiceSchema = z.object({
 
 export const ListInvoicesQuerySchema = z
   .object({
-    page: z.string().regex(/^\d+$/).transform(Number).default("1"),
-    pageSize: z.string().regex(/^\d+$/).transform(Number).default("20"),
+    page: z.string().regex(/^\d+$/).transform(Number).prefault("1"),
+    pageSize: z.string().regex(/^\d+$/).transform(Number).prefault("20"),
     status: z.enum(INVOICE_STATUSES).optional(),
     invoiceType: InvoiceTypeSchema.optional(),
     partyId: optionalNumericQuery,
     search: z.string().optional(),
-    startDate: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/)
-      .optional(),
-    endDate: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/)
-      .optional(),
+    startDate: z.iso.date("Enter a real date as YYYY-MM-DD").optional(),
+    endDate: z.iso.date("Enter a real date as YYYY-MM-DD").optional(),
   })
   .refine((data) => !(data.startDate && !data.endDate), {
     message: "endDate is required when startDate is provided",
@@ -290,11 +265,7 @@ export const NextInvoiceNumberQuerySchema = z.object({
     .string()
     .regex(/^\d{4}-\d{4}$/, "Use format YYYY-YYYY e.g. 2025-2026")
     .optional(),
-  invoiceDate: z
-    .string()
-    .datetime()
-    .or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/))
-    .optional(),
+  invoiceDate: documentDate.optional(),
   /** Which document type to preview (uses that type's prefix/sequence from business settings). */
   invoiceType: InvoiceTypeSchema.optional(),
 });

@@ -14,6 +14,7 @@ import { parsePathId } from "../../utils/route-params.js";
 import {
   CategorySchema,
   ItemSchema,
+  UpdateItemSchema,
   ListItemsQuerySchema,
   ListStockEntriesQuerySchema,
   ListStockQuerySchema,
@@ -76,7 +77,7 @@ export class InventoryController {
 
   async updateItem(req: Request, res: Response) {
     const { itemId } = req.params;
-    const validated = ItemSchema.partial().parse(req.body);
+    const validated = UpdateItemSchema.parse(req.body);
     const updated = await inventoryService.updateItem(
       parsePathId(itemId, "itemId"),
       getBusinessId(req),

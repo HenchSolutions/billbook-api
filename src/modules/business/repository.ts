@@ -17,10 +17,8 @@ import {
   invoices,
   creditNotes,
   creditNoteAllocations,
-  items,
   parties,
   invoiceItems,
-  partyLedgerEntries,
   businessTransactions,
   payments,
   receipts,
@@ -89,6 +87,27 @@ function endOfDay(d: Date): Date {
   const x = new Date(d);
   x.setHours(23, 59, 59, 999);
   return x;
+}
+
+type DashboardPeriod =
+  | { kind: "monthly"; tz: DashboardTz }
+  | { kind: "overall" }
+  | { kind: "range"; start: Date; end: Date };
+
+function finalSalesInPeriod(businessId: number, period: DashboardPeriod) {
+  return and(
+    eq(invoices.business_id, businessId),
+    eq(invoices.status, INVOICE_STATUS_FINAL),
+    eq(invoices.is_deleted, false),
+    inArray(invoices.invoice_type, [INVOICE_TYPE_SALE_INVOICE, INVOICE_TYPE_SALE_RETURN]),
+    period.kind === "monthly" ? zonedMonthMatch(invoices.invoice_date, period.tz) : undefined,
+    period.kind === "range"
+      ? and(
+          gte(invoices.invoice_date, startOfDay(period.start)),
+          lte(invoices.invoice_date, endOfDay(period.end))
+        )
+      : undefined
+  );
 }
 
 export class BusinessRepository extends BaseRepository<typeof businesses> {
@@ -188,165 +207,6 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
     return row ? { ownerEmail: row.ownerEmail, businessName: row.businessName } : null;
   }
 
-  async getBusinessMetrics(businessId: number) {
-    const invoiceMetrics = await db
-      .select({
-        totalInvoices: sql<number>`COUNT(DISTINCT ${invoices.id})`,
-        totalAmount: sql<string>`SUM(CAST(${invoices.total_amount} AS numeric))`,
-        totalPaid: sql<string>`SUM(
-          CASE
-            WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_INVOICE} THEN CAST(${invoices.paid_amount} AS numeric)
-            WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_RETURN} THEN -CAST(${invoices.paid_amount} AS numeric)
-            ELSE 0
-          END
-        )`,
-      })
-      .from(invoices)
-      .where(
-        and(
-          eq(invoices.business_id, businessId),
-          eq(invoices.status, INVOICE_STATUS_FINAL),
-          eq(invoices.is_deleted, false),
-          inArray(invoices.invoice_type, INVOICE_TYPES_SALES_DASHBOARD)
-        )
-      );
-
-    const itemMetrics = await db
-      .select({
-        totalItems: sql<number>`COUNT(DISTINCT ${items.id})`,
-      })
-      .from(items)
-      .where(and(eq(items.business_id, businessId), eq(items.is_active, true)));
-
-    const partyMetrics = await db
-      .select({
-        totalParties: sql<number>`COUNT(DISTINCT ${parties.id})`,
-      })
-      .from(parties)
-      .where(and(eq(parties.business_id, businessId), eq(parties.is_active, true)));
-
-    return {
-      invoices: invoiceMetrics[0],
-      items: itemMetrics[0],
-      parties: partyMetrics[0],
-    };
-  }
-
-  async getLedgerBalanceAggregates(businessId: number) {
-    const result = await db.execute(sql`
-      WITH latest AS (
-        SELECT DISTINCT ON (party_id)
-          party_id,
-          running_balance
-        FROM party_ledger_entries
-        WHERE business_id = ${businessId}
-        ORDER BY party_id, created_at DESC, id DESC
-      )
-      SELECT
-        COALESCE(SUM(CASE WHEN running_balance > 0 THEN running_balance ELSE 0 END), 0) AS receivables,
-        COALESCE(SUM(CASE WHEN running_balance < 0 THEN -running_balance ELSE 0 END), 0) AS advances,
-        COALESCE(SUM(running_balance), 0) AS net
-      FROM latest;
-    `);
-
-    type SqlRow = { receivables: unknown; advances: unknown; net: unknown };
-    const hasRows = (v: unknown): v is { rows: SqlRow[] } =>
-      !!v && typeof v === "object" && "rows" in v && Array.isArray((v as { rows: unknown }).rows);
-
-    const asArray = (v: unknown): SqlRow[] => (Array.isArray(v) ? (v as SqlRow[]) : []);
-
-    const row: SqlRow | undefined = (hasRows(result) ? result.rows : asArray(result))[0];
-    return {
-      totalReceivables: row?.receivables?.toString?.() ?? "0",
-      totalAdvanceBalance: row?.advances?.toString?.() ?? "0",
-      netOutstanding: row?.net?.toString?.() ?? "0",
-    };
-  }
-
-  /** Sum of PAYMENT ledger credits (receipts, invoice payments, party advance). */
-  async getTotalPaidFromLedger(businessId: number) {
-    const result = await db
-      .select({
-        totalPaid: sql<string>`COALESCE(SUM(CAST(${partyLedgerEntries.credit_amount} AS numeric)), 0)`,
-      })
-      .from(partyLedgerEntries)
-      .where(
-        and(
-          eq(partyLedgerEntries.business_id, businessId),
-          eq(partyLedgerEntries.entry_type, "PAYMENT")
-        )
-      );
-
-    return result[0]?.totalPaid ?? "0";
-  }
-
-  async getNetRevenueTotals(businessId: number) {
-    const [inv, cn] = await Promise.all([
-      db
-        .select({
-          totalInvoices: sql<number>`COUNT(DISTINCT ${invoices.id})`,
-          invoiced: sql<string>`COALESCE(SUM(
-            CASE
-              WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_INVOICE} THEN CAST(${invoices.total_amount} AS numeric)
-              WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_RETURN} THEN -CAST(${invoices.total_amount} AS numeric)
-              ELSE 0
-            END
-          ), 0)`,
-        })
-        .from(invoices)
-        .where(
-          and(
-            eq(invoices.business_id, businessId),
-            eq(invoices.status, INVOICE_STATUS_FINAL),
-            eq(invoices.is_deleted, false),
-            inArray(invoices.invoice_type, INVOICE_TYPES_SALES_DASHBOARD)
-          )
-        ),
-      db
-        .select({
-          credited: sql<string>`COALESCE(SUM(CAST(${creditNotes.amount} AS numeric)), 0)`,
-        })
-        .from(creditNotes)
-        .where(
-          and(
-            eq(creditNotes.business_id, businessId),
-            eq(creditNotes.status, INVOICE_STATUS_FINAL),
-            eq(creditNotes.is_deleted, false)
-          )
-        ),
-    ]);
-
-    return {
-      totalInvoices: inv[0]?.totalInvoices ?? 0,
-      totalInvoiced: inv[0]?.invoiced ?? "0",
-      totalCredited: cn[0]?.credited ?? "0",
-    };
-  }
-
-  async getCreditNotesByMonth(businessId: number, months: number = 12) {
-    const monthsAgo = new Date();
-    monthsAgo.setMonth(monthsAgo.getMonth() - months);
-
-    const credited = await db
-      .select({
-        month: sql<string>`TO_CHAR(${creditNotes.updated_at}, 'YYYY-MM')`,
-        credited: sql<string>`SUM(CAST(${creditNotes.amount} AS numeric))`,
-      })
-      .from(creditNotes)
-      .where(
-        and(
-          eq(creditNotes.business_id, businessId),
-          eq(creditNotes.status, INVOICE_STATUS_FINAL),
-          eq(creditNotes.is_deleted, false),
-          gte(creditNotes.updated_at, monthsAgo)
-        )
-      )
-      .groupBy(sql`TO_CHAR(${creditNotes.updated_at}, 'YYYY-MM')`)
-      .orderBy(sql`TO_CHAR(${creditNotes.updated_at}, 'YYYY-MM')`);
-
-    return credited;
-  }
-
   async getRevenueByMonth(businessId: number, months: number = 12) {
     const monthsAgo = new Date();
     monthsAgo.setMonth(monthsAgo.getMonth() - months);
@@ -410,31 +270,6 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
       .orderBy(sql`TO_CHAR(${invoices.invoice_date}, 'YYYY-MM')`);
 
     return revenue;
-  }
-
-  async getCreditNotesByMonthInDateRange(businessId: number, startDate: Date, endDate: Date) {
-    const start = startOfDay(startDate);
-    const end = endOfDay(endDate);
-
-    const credited = await db
-      .select({
-        month: sql<string>`TO_CHAR(${creditNotes.updated_at}, 'YYYY-MM')`,
-        credited: sql<string>`SUM(CAST(${creditNotes.amount} AS numeric))`,
-      })
-      .from(creditNotes)
-      .where(
-        and(
-          eq(creditNotes.business_id, businessId),
-          eq(creditNotes.status, INVOICE_STATUS_FINAL),
-          eq(creditNotes.is_deleted, false),
-          gte(creditNotes.updated_at, start),
-          lte(creditNotes.updated_at, end)
-        )
-      )
-      .groupBy(sql`TO_CHAR(${creditNotes.updated_at}, 'YYYY-MM')`)
-      .orderBy(sql`TO_CHAR(${creditNotes.updated_at}, 'YYYY-MM')`);
-
-    return credited;
   }
 
   async getPurchaseByMonthInDateRange(businessId: number, startDate: Date, endDate: Date) {
@@ -522,114 +357,6 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
       .orderBy(sql`TO_CHAR(${stockEntries.purchase_date}, 'YYYY-MM')`);
   }
 
-  /** Allocations grouped by calendar month (`created_at`), trailing window (chart). */
-  async getCreditNoteAllocationsByMonth(businessId: number, months: number = 12) {
-    const monthsAgo = new Date();
-    monthsAgo.setMonth(monthsAgo.getMonth() - months);
-
-    return db
-      .select({
-        month: sql<string>`TO_CHAR(${creditNoteAllocations.created_at}, 'YYYY-MM')`,
-        allocated: sql<string>`SUM(CAST(${creditNoteAllocations.amount} AS numeric))`,
-      })
-      .from(creditNoteAllocations)
-      .innerJoin(creditNotes, eq(creditNoteAllocations.credit_note_id, creditNotes.id))
-      .where(
-        and(
-          eq(creditNotes.business_id, businessId),
-          eq(creditNotes.status, INVOICE_STATUS_FINAL),
-          eq(creditNotes.is_deleted, false),
-          gte(creditNoteAllocations.created_at, monthsAgo)
-        )
-      )
-      .groupBy(sql`TO_CHAR(${creditNoteAllocations.created_at}, 'YYYY-MM')`)
-      .orderBy(sql`TO_CHAR(${creditNoteAllocations.created_at}, 'YYYY-MM')`);
-  }
-
-  async getCreditNoteAllocationsByMonthInDateRange(
-    businessId: number,
-    startDate: Date,
-    endDate: Date
-  ) {
-    const start = startOfDay(startDate);
-    const end = endOfDay(endDate);
-
-    return db
-      .select({
-        month: sql<string>`TO_CHAR(${creditNoteAllocations.created_at}, 'YYYY-MM')`,
-        allocated: sql<string>`SUM(CAST(${creditNoteAllocations.amount} AS numeric))`,
-      })
-      .from(creditNoteAllocations)
-      .innerJoin(creditNotes, eq(creditNoteAllocations.credit_note_id, creditNotes.id))
-      .where(
-        and(
-          eq(creditNotes.business_id, businessId),
-          eq(creditNotes.status, INVOICE_STATUS_FINAL),
-          eq(creditNotes.is_deleted, false),
-          gte(creditNoteAllocations.created_at, start),
-          lte(creditNoteAllocations.created_at, end)
-        )
-      )
-      .groupBy(sql`TO_CHAR(${creditNoteAllocations.created_at}, 'YYYY-MM')`)
-      .orderBy(sql`TO_CHAR(${creditNoteAllocations.created_at}, 'YYYY-MM')`);
-  }
-
-  async getTopItems(businessId: number, limit: number = 5) {
-    // `line_total` is before the invoice-level (promo / bill) discount; scale it to the invoice's net
-    // taxable `sub_total` so item revenue adds up to what was actually billed.
-    const lineRevenue = sql`ROUND((
-      CAST(${invoiceItems.line_total} AS numeric) * CAST(${invoices.sub_total} AS numeric)
-      / NULLIF((
-        SELECT SUM(CAST(ii.line_total AS numeric)) FROM invoice_items ii WHERE ii.invoice_id = ${invoices.id}
-      ), 0)
-    ), 2)`;
-    const topItems = await db
-      .select({
-        itemId: items.id,
-        itemName: items.name,
-        totalRevenue: sql<string>`SUM(
-          CASE
-            WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_INVOICE} THEN ${lineRevenue}
-            WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_RETURN} THEN -${lineRevenue}
-            ELSE 0
-          END
-        )`,
-        totalQuantity: sql<string>`SUM(
-          CASE
-            WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_INVOICE} THEN CAST(${invoiceItems.quantity} AS numeric)
-            WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_RETURN} THEN -CAST(${invoiceItems.quantity} AS numeric)
-            ELSE 0
-          END
-        )`,
-      })
-      .from(invoiceItems)
-      .innerJoin(invoices, eq(invoiceItems.invoice_id, invoices.id))
-      .innerJoin(items, eq(invoiceItems.item_id, items.id))
-      .where(
-        and(
-          eq(invoices.business_id, businessId),
-          eq(invoices.status, INVOICE_STATUS_FINAL),
-          eq(invoices.is_deleted, false),
-          inArray(invoices.invoice_type, INVOICE_TYPES_SALES_DASHBOARD)
-        )
-      )
-      .groupBy(items.id, items.name)
-      .orderBy(
-        desc(
-          sql`SUM(
-            CASE
-              WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_INVOICE} THEN ${lineRevenue}
-              WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_RETURN} THEN -${lineRevenue}
-              ELSE 0
-            END
-          )`
-        )
-      )
-      .limit(limit);
-
-    return topItems;
-  }
-
   async getTopCustomers(businessId: number, limit: number = 5) {
     const topCustomers = await db
       .select({
@@ -669,81 +396,6 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
       .limit(limit);
 
     return topCustomers;
-  }
-
-  async getInvoiceStatusBreakdown(businessId: number) {
-    const statusBreakdown = await db
-      .select({
-        status: invoices.status,
-        count: sql<number>`COUNT(DISTINCT ${invoices.id})`,
-        totalAmount: sql<string>`SUM(CAST(${invoices.total_amount} AS numeric))`,
-      })
-      .from(invoices)
-      .where(
-        and(
-          eq(invoices.business_id, businessId),
-          eq(invoices.is_deleted, false),
-          inArray(invoices.invoice_type, INVOICE_TYPES_SALES_DASHBOARD)
-        )
-      )
-      .groupBy(invoices.status);
-
-    return statusBreakdown;
-  }
-
-  async getPaymentStatusBreakdown(businessId: number) {
-    const paymentStatus = await db
-      .select({
-        status: sql<string>`CASE 
-          WHEN ${invoices.paid_amount} >= ${invoices.total_amount} THEN 'PAID'
-          WHEN ${invoices.paid_amount} > 0 THEN 'PARTIAL'
-          ELSE 'UNPAID'
-        END`,
-        count: sql<number>`COUNT(DISTINCT ${invoices.id})`,
-        totalAmount: sql<string>`SUM(CAST(${invoices.total_amount} AS numeric))`,
-        totalPaid: sql<string>`SUM(CAST(${invoices.paid_amount} AS numeric))`,
-      })
-      .from(invoices)
-      .where(
-        and(
-          eq(invoices.business_id, businessId),
-          eq(invoices.status, INVOICE_STATUS_FINAL),
-          eq(invoices.is_deleted, false),
-          inArray(invoices.invoice_type, INVOICE_TYPES_SALES_DASHBOARD)
-        )
-      ).groupBy(sql`CASE 
-        WHEN ${invoices.paid_amount} >= ${invoices.total_amount} THEN 'PAID'
-        WHEN ${invoices.paid_amount} > 0 THEN 'PARTIAL'
-        ELSE 'UNPAID'
-      END`);
-
-    return paymentStatus;
-  }
-
-  async getRecentInvoices(businessId: number, limit: number = 10) {
-    const recentInvoices = await db
-      .select({
-        id: invoices.id,
-        invoiceNumber: invoices.invoice_number,
-        invoiceDate: invoices.invoice_date,
-        partyName: parties.name,
-        totalAmount: invoices.total_amount,
-        paidAmount: invoices.paid_amount,
-        status: invoices.status,
-      })
-      .from(invoices)
-      .innerJoin(parties, eq(invoices.party_id, parties.id))
-      .where(
-        and(
-          eq(invoices.business_id, businessId),
-          eq(invoices.is_deleted, false),
-          inArray(invoices.invoice_type, INVOICE_TYPES_SALES_DASHBOARD)
-        )
-      )
-      .orderBy(desc(invoices.invoice_date))
-      .limit(limit);
-
-    return recentInvoices;
   }
 
   async getTotalPayablesAmount(businessId: number): Promise<string> {
@@ -945,23 +597,6 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
     return rows[0]?.net ?? "0";
   }
 
-  async getCreditNotesTotalForZonedMonth(businessId: number, tz: DashboardTz): Promise<string> {
-    const rows = await db
-      .select({
-        sum: sql<string>`COALESCE(SUM(CAST(${creditNotes.amount} AS numeric)), 0)::text`,
-      })
-      .from(creditNotes)
-      .where(
-        and(
-          eq(creditNotes.business_id, businessId),
-          eq(creditNotes.status, INVOICE_STATUS_FINAL),
-          eq(creditNotes.is_deleted, false),
-          zonedMonthMatchTs(creditNotes.updated_at, tz)
-        )
-      );
-    return rows[0]?.sum ?? "0";
-  }
-
   async getPurchaseNetForZonedMonth(businessId: number, tz: DashboardTz): Promise<string> {
     const rows = await db
       .select({
@@ -984,6 +619,64 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
         )
       );
     return rows[0]?.net ?? "0";
+  }
+
+  /** GST inside the period's net sales: collected for the government, so not the shop's income. */
+  async getNetSalesTax(businessId: number, period: DashboardPeriod): Promise<string> {
+    const rows = await db
+      .select({
+        net: sql<string>`COALESCE(SUM(
+          CASE WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_RETURN} THEN -1 ELSE 1 END
+          * CAST(${invoices.total_tax} AS numeric)
+        ), 0)::text`,
+      })
+      .from(invoices)
+      .where(finalSalesInPeriod(businessId, period));
+    return rows[0]?.net ?? "0";
+  }
+
+  /**
+   * What the goods sold in the period cost the shop, less goods that came back. Each sale line knows
+   * its batch: a batch from a purchase bill costs what the bill charged after its discounts, one
+   * added by hand costs its purchase price. A batch without a price counts as zero.
+   */
+  async getCostOfGoodsSold(
+    businessId: number,
+    period: DashboardPeriod,
+    opts: { includeGst: boolean }
+  ): Promise<string> {
+    const tax = opts.includeGst
+      ? sql`+ COALESCE(pl.cgst_amount, 0) + COALESCE(pl.sgst_amount, 0) + COALESCE(pl.igst_amount, 0)`
+      : sql``;
+    const rows = await db
+      .select({
+        cost: sql<string>`COALESCE(SUM(
+          CASE WHEN ${invoices.invoice_type} = ${INVOICE_TYPE_SALE_RETURN} THEN -1 ELSE 1 END
+          * ${invoiceItems.quantity}
+          * COALESCE(
+            (
+              SELECT (pl.line_total * COALESCE(
+                  bill.sub_total / NULLIF((
+                    SELECT SUM(bl.line_total) FROM invoice_items bl WHERE bl.invoice_id = bill.id
+                  ), 0), 1) ${tax}
+                ) / NULLIF(pl.quantity, 0)
+              FROM invoice_items pl
+              JOIN invoices bill ON bill.id = pl.invoice_id
+              WHERE pl.stock_entry_id = ${stockEntries.id}
+                AND bill.invoice_type = ${INVOICE_TYPE_PURCHASE_INVOICE}
+                AND bill.status = ${INVOICE_STATUS_FINAL}
+              LIMIT 1
+            ),
+            ${stockEntries.purchase_price},
+            0
+          )
+        ), 0)::decimal(15,2)::text`,
+      })
+      .from(invoiceItems)
+      .innerJoin(invoices, eq(invoiceItems.invoice_id, invoices.id))
+      .innerJoin(stockEntries, eq(invoiceItems.stock_entry_id, stockEntries.id))
+      .where(finalSalesInPeriod(businessId, period));
+    return rows[0]?.cost ?? "0";
   }
 
   async getExpenseOutboundTotalForZonedMonth(businessId: number, tz: DashboardTz): Promise<string> {
@@ -1032,31 +725,6 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
         )
       );
     return rows[0]?.net ?? "0";
-  }
-
-  /** Credit notes in range by `updated_at` (matches monthly KPI logic). */
-  async getCreditNotesTotalForDateRange(
-    businessId: number,
-    startDate: Date,
-    endDate: Date
-  ): Promise<string> {
-    const start = startOfDay(startDate);
-    const end = endOfDay(endDate);
-    const rows = await db
-      .select({
-        sum: sql<string>`COALESCE(SUM(CAST(${creditNotes.amount} AS numeric)), 0)::text`,
-      })
-      .from(creditNotes)
-      .where(
-        and(
-          eq(creditNotes.business_id, businessId),
-          eq(creditNotes.status, INVOICE_STATUS_FINAL),
-          eq(creditNotes.is_deleted, false),
-          gte(creditNotes.updated_at, start),
-          lte(creditNotes.updated_at, end)
-        )
-      );
-    return rows[0]?.sum ?? "0";
   }
 
   async getPurchaseNetForDateRange(
@@ -1368,90 +1036,6 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
         )
       );
     return rows[0]?.net ?? "0";
-  }
-
-  /** All-time sum of FINAL credit notes. */
-  async getCreditNotesAllTime(businessId: number): Promise<string> {
-    const rows = await db
-      .select({
-        sum: sql<string>`COALESCE(SUM(CAST(${creditNotes.amount} AS numeric)), 0)::text`,
-      })
-      .from(creditNotes)
-      .where(
-        and(
-          eq(creditNotes.business_id, businessId),
-          eq(creditNotes.status, INVOICE_STATUS_FINAL),
-          eq(creditNotes.is_deleted, false)
-        )
-      );
-    return rows[0]?.sum ?? "0";
-  }
-
-  /**
-   * Sum of credit-note allocations (settlements applied to sale invoices).
-   * Adds back against gross − CN so allocated credits are not double-counted as revenue reductions.
-   */
-  async getCreditNoteAllocationsSumAllTime(businessId: number): Promise<string> {
-    const rows = await db
-      .select({
-        sum: sql<string>`COALESCE(SUM(CAST(${creditNoteAllocations.amount} AS numeric)), 0)::text`,
-      })
-      .from(creditNoteAllocations)
-      .innerJoin(creditNotes, eq(creditNoteAllocations.credit_note_id, creditNotes.id))
-      .where(
-        and(
-          eq(creditNotes.business_id, businessId),
-          eq(creditNotes.status, INVOICE_STATUS_FINAL),
-          eq(creditNotes.is_deleted, false)
-        )
-      );
-    return rows[0]?.sum ?? "0";
-  }
-
-  async getCreditNoteAllocationsSumForZonedMonth(
-    businessId: number,
-    tz: DashboardTz
-  ): Promise<string> {
-    const rows = await db
-      .select({
-        sum: sql<string>`COALESCE(SUM(CAST(${creditNoteAllocations.amount} AS numeric)), 0)::text`,
-      })
-      .from(creditNoteAllocations)
-      .innerJoin(creditNotes, eq(creditNoteAllocations.credit_note_id, creditNotes.id))
-      .where(
-        and(
-          eq(creditNotes.business_id, businessId),
-          eq(creditNotes.status, INVOICE_STATUS_FINAL),
-          eq(creditNotes.is_deleted, false),
-          zonedMonthMatchTs(creditNoteAllocations.created_at, tz)
-        )
-      );
-    return rows[0]?.sum ?? "0";
-  }
-
-  async getCreditNoteAllocationsSumForDateRange(
-    businessId: number,
-    startDate: Date,
-    endDate: Date
-  ): Promise<string> {
-    const start = startOfDay(startDate);
-    const end = endOfDay(endDate);
-    const rows = await db
-      .select({
-        sum: sql<string>`COALESCE(SUM(CAST(${creditNoteAllocations.amount} AS numeric)), 0)::text`,
-      })
-      .from(creditNoteAllocations)
-      .innerJoin(creditNotes, eq(creditNoteAllocations.credit_note_id, creditNotes.id))
-      .where(
-        and(
-          eq(creditNotes.business_id, businessId),
-          eq(creditNotes.status, INVOICE_STATUS_FINAL),
-          eq(creditNotes.is_deleted, false),
-          gte(creditNoteAllocations.created_at, start),
-          lte(creditNoteAllocations.created_at, end)
-        )
-      );
-    return rows[0]?.sum ?? "0";
   }
 
   /** All-time sum of EXPENSE outbound payments. */

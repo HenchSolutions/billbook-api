@@ -4,7 +4,7 @@ import { StrongPasswordSchema } from "./auth.js";
 import { MAX_REPORT_DATE_RANGE_MONTHS } from "./common.js";
 
 export const BusinessTypeValueSchema = z.object({
-  name: z.string().min(1, "Name is required").max(100).trim(),
+  name: z.string().trim().min(1, "Name is required").max(100),
 });
 
 const ALLOWED_TRANSFER_MODES = ["NEFT", "RTGS", "IMPS", "UPI"] as const;
@@ -16,8 +16,8 @@ function normalizeNullableTextInput(value: unknown): unknown {
 }
 
 const BusinessProfileInputSchema = z.object({
-  name: z.string().min(1, "Business name is required"),
-  country: z.string().min(1, "Country is required").default("India"),
+  name: z.string().trim().min(1, "Business name is required"),
+  country: z.string().trim().min(1, "Country is required").default("India"),
   phone: z.string().optional().nullable(),
   businessType: z.string().optional().nullable(),
   industryType: z.string().optional().nullable(),
@@ -42,7 +42,7 @@ const BusinessProfileInputSchema = z.object({
     .array(
       z.object({
         key: z.string().min(1, "Key is required"),
-        value: z.string().min(1, "Value is required"),
+        value: z.string().trim().min(1, "Value is required"),
       })
     )
     .optional()
@@ -76,8 +76,8 @@ export const BusinessProfileSchema = BusinessProfileInputSchema;
 export const CreateStaffSchema = z.object({
   email: z.string().email("Invalid email address").toLowerCase(),
   password: StrongPasswordSchema.optional(),
-  firstName: z.string().min(1).max(100).trim().optional(),
-  lastName: z.string().min(1).max(100).trim().optional(),
+  firstName: z.string().trim().min(1).max(100).optional(),
+  lastName: z.string().trim().min(1).max(100).optional(),
   roleGroupId: z.number().int().positive("roleGroupId is required"),
 });
 
@@ -98,14 +98,8 @@ export const BusinessDashboardQuerySchema = z
   .object({
     /** `custom` is accepted when the client echoes API-style filters; requires `startDate` + `endDate`. */
     filter: z.enum(["monthly", "overall", "custom"]).optional(),
-    startDate: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/, "startDate must be YYYY-MM-DD")
-      .optional(),
-    endDate: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/, "endDate must be YYYY-MM-DD")
-      .optional(),
+    startDate: z.iso.date("startDate must be YYYY-MM-DD").optional(),
+    endDate: z.iso.date("endDate must be YYYY-MM-DD").optional(),
   })
   .refine((data) => data.filter !== "custom" || (!!data.startDate && !!data.endDate), {
     message: "startDate and endDate are required when filter is custom",

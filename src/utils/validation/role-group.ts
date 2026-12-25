@@ -2,7 +2,7 @@ import { z } from "zod";
 import { isValidRoleGroupStoredKey } from "../../constants/permissions.js";
 
 export const CreateRoleGroupSchema = z.object({
-  name: z.string().min(1, "Name is required").max(120).trim(),
+  name: z.string().trim().min(1, "Name is required").max(120),
   description: z.string().max(2000).trim().optional().nullable(),
   isActive: z.boolean().optional(),
   permissionKeys: z
@@ -13,7 +13,7 @@ export const CreateRoleGroupSchema = z.object({
 });
 
 export const UpdateRoleGroupSchema = z.object({
-  name: z.string().min(1).max(120).trim().optional(),
+  name: z.string().trim().min(1).max(120).optional(),
   description: z.string().max(2000).trim().optional().nullable(),
   isActive: z.boolean().optional(),
   permissionKeys: z

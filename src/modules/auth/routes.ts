@@ -7,7 +7,7 @@ import { authController } from "./controller.js";
 
 const router = Router();
 
-const authRateLimit = rateLimit(15 * 60 * 1000, config.isDev ? 200 : 50);
+const authRateLimit = rateLimit(15 * 60 * 1000, config.isDev ? 200 : 50, { bucket: "auth" });
 
 router.post(
   "/signup/request-otp",

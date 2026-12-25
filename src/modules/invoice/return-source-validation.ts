@@ -15,13 +15,15 @@ import type {
   ReturnLineForValidation,
   SourceInvoiceType,
 } from "../../types/invoice-processing.types.js";
+import type { DrizzleTx } from "../../utils/base-repository.js";
 import { moneyAdd, moneyCompare, moneySubtract, toMoneyString } from "../../utils/money.js";
 
 async function sumFinalReturnQuantityForSourceLine(
   sourceInvoiceItemId: number,
-  returnInvoiceType: ReturnInvoiceType
+  returnInvoiceType: ReturnInvoiceType,
+  exec: DrizzleTx | typeof db
 ): Promise<string> {
-  const [row] = await db
+  const [row] = await exec
     .select({
       t: sql<string>`coalesce(sum(cast(${invoiceItems.quantity} as numeric)), 0)::text`,
     })
@@ -79,6 +81,7 @@ export async function batchSumFinalReturnQuantityBySourceItemIds(
 /**
  * When a return document references a source invoice, cumulative return quantities
  * per original line cannot exceed that line's quantity (across all finalized returns of this return type).
+ * Pass `tx` when finalizing: it locks the source invoice, so two returns can't both claim the same goods.
  */
 export async function validateReturnAgainstSourceInvoice(opts: {
   businessId: number;
@@ -87,13 +90,17 @@ export async function validateReturnAgainstSourceInvoice(opts: {
   expectedSourceType: SourceInvoiceType;
   returnInvoiceType: ReturnInvoiceType;
   lines: ReturnLineForValidation[];
+  /** The return's value before GST. When given, it can't be more than the original bill charged. */
+  subTotal?: string;
+  tx?: DrizzleTx;
 }): Promise<void> {
   const { businessId, partyId, sourceInvoiceId, expectedSourceType, returnInvoiceType, lines } =
     opts;
+  const exec = opts.tx ?? db;
 
   const docNoun = expectedSourceType === INVOICE_TYPE_SALE_INVOICE ? "sale" : "purchase";
 
-  const [src] = await db
+  const sourceQuery = exec
     .select()
     .from(invoices)
     .where(
@@ -103,6 +110,7 @@ export async function validateReturnAgainstSourceInvoice(opts: {
         eq(invoices.is_deleted, false)
       )
     );
+  const [src] = await (opts.tx ? sourceQuery.for("update") : sourceQuery);
   if (!src) {
     throw new ApiError(404, `Source ${docNoun} invoice not found`, { code: ErrorCode.NOT_FOUND });
   }
@@ -139,7 +147,7 @@ export async function validateReturnAgainstSourceInvoice(opts: {
   const sourceItemIds = [
     ...new Set(lines.map((l) => l.sourceInvoiceItemId).filter((x): x is number => x != null)),
   ];
-  const sourceRows = await db
+  const sourceRows = await exec
     .select()
     .from(invoiceItems)
     .where(inArray(invoiceItems.id, sourceItemIds));
@@ -170,7 +178,8 @@ export async function validateReturnAgainstSourceInvoice(opts: {
 
     const priorReturned = await sumFinalReturnQuantityForSourceLine(
       sourceItemId,
-      returnInvoiceType
+      returnInvoiceType,
+      exec
     );
     const totalAfter = moneyAdd(priorReturned, returnQty);
     if (moneyCompare(totalAfter, origQty) > 0) {
@@ -207,6 +216,29 @@ export async function validateReturnAgainstSourceInvoice(opts: {
     }
   }
 
+  if (opts.subTotal != null) {
+    const [{ gross }] = await exec
+      .select({ gross: sql<string>`coalesce(sum(${invoiceItems.line_total}), 0)::text` })
+      .from(invoiceItems)
+      .where(eq(invoiceItems.invoice_id, sourceInvoiceId));
+    let charged = 0;
+    for (const [sourceItemId, returnQty] of returnQtyBySource) {
+      const line = sourceById.get(sourceItemId);
+      if (!line) continue;
+      charged += (Number(line.line_total) * Number(returnQty)) / Number(line.quantity);
+    }
+    // The bill's own discount came off every line, so it comes off the returned share too.
+    if (Number(gross) > 0) charged *= Number(src.sub_total) / Number(gross);
+    // ₹1 leaves room for paise rounding.
+    if (Number(opts.subTotal) > charged + 1) {
+      throw new ApiError(
+        400,
+        `The original bill charged ₹${charged.toFixed(2)} before GST for these goods, so the return can't be ₹${opts.subTotal}. Lower the price or add the bill's discount.`,
+        { code: ErrorCode.BAD_REQUEST }
+      );
+    }
+  }
+
   const catalogItemIds = [
     ...new Set(
       [...sourceById.values()].map((r) => r.item_id).filter((id): id is number => id != null)
@@ -214,7 +246,7 @@ export async function validateReturnAgainstSourceInvoice(opts: {
   ];
   const typeByItemId = new Map<number, string>();
   if (catalogItemIds.length > 0) {
-    const itemRows = await db
+    const itemRows = await exec
       .select({ id: items.id, type: items.type })
       .from(items)
       .where(and(eq(items.business_id, businessId), inArray(items.id, catalogItemIds)));
@@ -325,6 +357,9 @@ export async function validateSaleReturnAgainstSourceInvoice(opts: {
   partyId: number;
   sourceInvoiceId: number;
   lines: ReturnLineForValidation[];
+  /** The return's value before GST. When given, it can't be more than the original bill charged. */
+  subTotal?: string;
+  tx?: DrizzleTx;
 }): Promise<void> {
   return validateReturnAgainstSourceInvoice({
     ...opts,
@@ -338,6 +373,9 @@ export async function validatePurchaseReturnAgainstSourceInvoice(opts: {
   partyId: number;
   sourceInvoiceId: number;
   lines: ReturnLineForValidation[];
+  /** The return's value before GST. When given, it can't be more than the original bill charged. */
+  subTotal?: string;
+  tx?: DrizzleTx;
 }): Promise<void> {
   return validateReturnAgainstSourceInvoice({
     ...opts,

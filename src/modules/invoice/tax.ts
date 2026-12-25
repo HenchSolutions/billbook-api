@@ -146,14 +146,12 @@ export function applyInvoiceDiscountToLineTax(
     discountPercent,
     discountAmount
   );
-  const lineTaxes = lines.map(
-    (l, i): ITaxBreakdown => ({
-      ...l.tax,
-      cgstAmount: moneyPercent(taxableValues[i], l.tax.cgstRate),
-      sgstAmount: moneyPercent(taxableValues[i], l.tax.sgstRate),
-      igstAmount: moneyPercent(taxableValues[i], l.tax.igstRate),
-    })
-  );
+  const lineTaxes = lines.map((l, i): ITaxBreakdown => ({
+    ...l.tax,
+    cgstAmount: moneyPercent(taxableValues[i], l.tax.cgstRate),
+    sgstAmount: moneyPercent(taxableValues[i], l.tax.sgstRate),
+    igstAmount: moneyPercent(taxableValues[i], l.tax.igstRate),
+  }));
 
   return {
     finalSubTotal: moneySum(taxableValues),

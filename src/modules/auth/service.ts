@@ -1,11 +1,11 @@
-import { randomBytes } from "crypto";
+import { randomBytes, randomUUID } from "crypto";
 import { config } from "../../config.js";
 import { ADMIN_ORGANIZATION_CODE } from "../../constants/admin.js";
 import { ApiError, ErrorCode } from "../../constants/index.js";
 import { IJWTPayload, ITokenPair } from "../../types/index.js";
 import { emailService } from "../../utils/email.js";
 import { hashPassword, hashToken, verifyPassword } from "../../utils/hash.js";
-import { createTokenPair, verifyRefreshToken } from "../../utils/jwt.js";
+import { createTokenPair, getTokenExpiry, verifyRefreshToken } from "../../utils/jwt.js";
 import { otpService } from "../../utils/otp.js";
 import { authRepository } from "./repository.js";
 
@@ -20,11 +20,34 @@ const PASSWORD_RESET_VERIFY_FAILED_MSG =
 const PASSWORD_RESET_SEND_FAILED_MSG =
   "We could not send a verification code. Check your email and organization code, then try again.";
 
+const MAX_OTP_ATTEMPTS = 5;
+
+/** False for a wrong code, and for any code once it has had too many tries. */
+async function isCorrectOtp(
+  otpRecord: NonNullable<Awaited<ReturnType<typeof authRepository.getValidOtp>>>,
+  otp: string
+): Promise<boolean> {
+  const attempts = await authRepository.countOtpAttempt(otpRecord);
+  return attempts <= MAX_OTP_ATTEMPTS && otpRecord.otp === otp;
+}
+
 export class AuthService {
+  /** Signs in this device, leaving the user's other devices signed in. */
+  private async startSession(payload: IJWTPayload): Promise<ITokenPair> {
+    const sessionId = randomUUID();
+    const tokens = createTokenPair({ ...payload, sessionId });
+    await authRepository.createSession({
+      id: sessionId,
+      user_id: payload.userId,
+      refresh_token_hash: hashToken(tokens.refreshToken),
+      expires_at: getTokenExpiry(tokens.refreshToken),
+    });
+    return tokens;
+  }
+
   /**
    * Rotate a refresh token: validate the old token against DB, issue a new pair,
-   * and store the new refresh token hash. The old token is implicitly invalidated
-   * because we overwrite the stored hash.
+   * and store the new hash on the same device's session.
    * WHY: Token rotation limits the blast radius of a leaked refresh token.
    */
   async rotateRefreshToken(oldRefreshToken: string): Promise<{ tokens: ITokenPair }> {
@@ -37,44 +60,55 @@ export class AuthService {
       });
     }
 
-    const incomingHash = hashToken(oldRefreshToken);
-    if (user.refresh_token_hash !== incomingHash) {
-      // Token is valid JWT but doesn't match DB — likely a reuse of a rotated-out token.
-      // Invalidate all refresh tokens for this user as a security precaution.
-      await authRepository.clearRefreshTokenHash(user.id);
+    const revoke = async (sessionId: string | undefined): Promise<never> => {
+      if (sessionId) await authRepository.deleteSession(user.id, sessionId);
       throw new ApiError(401, "Refresh token has been revoked", {
         code: ErrorCode.INVALID_CREDENTIALS,
       });
+    };
+
+    const incomingHash = hashToken(oldRefreshToken);
+    const session = await authRepository.getSessionByTokenHash(user.id, incomingHash);
+    if (!session) {
+      // Valid JWT that isn't in the DB: likely reuse of a rotated-out token, so sign that device out.
+      return revoke(payload.sessionId);
     }
 
     const membership = await authRepository.getBusinessUser(payload.businessId, payload.userId, {
       activeMembershipOnly: true,
     });
     if (!membership) {
-      await authRepository.clearRefreshTokenHash(payload.userId);
-      throw new ApiError(401, "Refresh token has been revoked", {
-        code: ErrorCode.INVALID_CREDENTIALS,
-      });
+      return revoke(session.id);
     }
 
-    const newPayload: IJWTPayload = {
+    const tokens = createTokenPair({
       userId: payload.userId,
       email: payload.email,
       businessId: payload.businessId,
       role: membership.role as "OWNER" | "STAFF" | "ADMIN",
-    };
-    const newTokens = createTokenPair(newPayload);
+      sessionId: session.id,
+    });
 
-    await authRepository.storeRefreshTokenHash(user.id, hashToken(newTokens.refreshToken));
+    const rotated = await authRepository.rotateSessionToken(
+      session.id,
+      incomingHash,
+      hashToken(tokens.refreshToken),
+      getTokenExpiry(tokens.refreshToken)
+    );
+    if (!rotated) {
+      return revoke(session.id);
+    }
 
-    return { tokens: newTokens };
+    return { tokens };
   }
 
   /**
-   * Invalidate the user's refresh token on logout.
+   * Sign this device out. Tokens issued before sessions existed don't name their device,
+   * so those sign out everywhere.
    */
-  async logout(userId: number): Promise<void> {
-    await authRepository.clearRefreshTokenHash(userId);
+  async logout(userId: number, sessionId: string | undefined): Promise<void> {
+    if (sessionId) await authRepository.deleteSession(userId, sessionId);
+    else await authRepository.deleteAllSessions(userId);
   }
 
   async getBusinessById(businessId: number) {
@@ -160,8 +194,8 @@ export class AuthService {
       });
     }
 
-    if (otpRecord.otp !== otp) {
-      throw new ApiError(400, "Invalid OTP", {
+    if (!(await isCorrectOtp(otpRecord, otp))) {
+      throw new ApiError(400, "Wrong code. After 5 tries you need to request a new one.", {
         code: ErrorCode.INVALID_OTP,
       });
     }
@@ -197,9 +231,7 @@ export class AuthService {
       businessId: business.id,
       role: "OWNER",
     };
-    const tokens = createTokenPair(payload);
-
-    await authRepository.storeRefreshTokenHash(user.id, hashToken(tokens.refreshToken));
+    const tokens = await this.startSession(payload);
 
     await emailService.sendWelcomeEmail({
       email: user.email,
@@ -339,8 +371,8 @@ export class AuthService {
         });
       }
 
-      if (otpRecord.otp !== otp) {
-        throw new ApiError(400, "Invalid OTP", {
+      if (!(await isCorrectOtp(otpRecord, otp))) {
+        throw new ApiError(400, "Wrong code. After 5 tries you need to request a new one.", {
           code: ErrorCode.INVALID_OTP,
         });
       }
@@ -383,9 +415,7 @@ export class AuthService {
       businessId: business.id,
       role: businessUser.role as "OWNER" | "STAFF" | "ADMIN",
     };
-    const tokens = createTokenPair(payload);
-
-    await authRepository.storeRefreshTokenHash(user.id, hashToken(tokens.refreshToken));
+    const tokens = await this.startSession(payload);
 
     await authRepository.updateLastLoginAt(user.id);
     await authRepository.insertLoginLog(user.id, {
@@ -462,8 +492,7 @@ export class AuthService {
       businessId: business.id,
       role: "ADMIN",
     };
-    const tokens = createTokenPair(payload);
-    await authRepository.storeRefreshTokenHash(user.id, hashToken(tokens.refreshToken));
+    const tokens = await this.startSession(payload);
     await authRepository.updateLastLoginAt(user.id);
     await authRepository.insertLoginLog(user.id, {
       ipAddress: opts?.ipAddress,
@@ -565,7 +594,7 @@ export class AuthService {
       });
     }
 
-    if (otpRecord.otp !== otp) {
+    if (!(await isCorrectOtp(otpRecord, otp))) {
       throw new ApiError(400, PASSWORD_RESET_VERIFY_FAILED_MSG, {
         code: ErrorCode.PASSWORD_RESET_FAILED,
       });
@@ -630,7 +659,7 @@ export class AuthService {
     const passwordHash = await hashPassword(newPassword);
     await authRepository.updateUserPasswordHash(user.id, passwordHash);
 
-    await authRepository.clearRefreshTokenHash(user.id);
+    await authRepository.deleteAllSessions(user.id);
 
     await authRepository.markPasswordResetTokenUsed(tokenRow.id);
   }

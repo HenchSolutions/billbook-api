@@ -16,6 +16,13 @@ export interface ResolvedInvoicePdfTemplate {
   template: InvoiceHtmlTemplateDefinition;
 }
 
+const BUILT_IN_TEMPLATE: ResolvedInvoicePdfTemplate = {
+  templateVersionId: null,
+  templateId: "platform-default",
+  version: "1",
+  template: { html: DEFAULT_INVOICE_HTML_TEMPLATE, css: DEFAULT_INVOICE_CSS_TEMPLATE },
+};
+
 async function materializeTemplate(version: {
   id: number;
   version: number;
@@ -29,14 +36,13 @@ async function materializeTemplate(version: {
     version.transformed_css_storage_path
       ? readTextFile(version.transformed_css_storage_path)
       : null,
-  ]);
+  ]).catch((error: unknown) => {
+    console.error(`Invoice template version ${version.id} could not be loaded`, error);
+    return [null, null];
+  });
 
-  if (!html) {
-    throw new ApiError(500, "Unable to load assigned invoice template HTML", {
-      code: ErrorCode.BAD_REQUEST,
-      templateVersionId: version.id,
-    });
-  }
+  // A lost design file must not stop a shop from printing bills.
+  if (!html) return BUILT_IN_TEMPLATE;
 
   return {
     templateVersionId: version.id,
@@ -69,17 +75,7 @@ export async function resolveInvoicePdfTemplate(
   businessId: number
 ): Promise<ResolvedInvoicePdfTemplate> {
   const assignment = await getAssignment(businessId);
-  if (!assignment) {
-    return {
-      templateVersionId: null,
-      templateId: "platform-default",
-      version: "1",
-      template: {
-        html: DEFAULT_INVOICE_HTML_TEMPLATE,
-        css: DEFAULT_INVOICE_CSS_TEMPLATE,
-      },
-    };
-  }
+  if (!assignment) return BUILT_IN_TEMPLATE;
 
   const version = assignment.templateVersion;
   if (!version) {

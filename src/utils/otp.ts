@@ -1,3 +1,5 @@
+import { randomInt } from "crypto";
+
 /**
  * OTP utility for generating and validating one-time passwords
  */
@@ -7,7 +9,7 @@ export class OtpService {
    * Generate a random 6-digit OTP
    */
   generateOtp(): string {
-    return Math.floor(100000 + Math.random() * 900000).toString();
+    return randomInt(100000, 1000000).toString();
   }
 
   /**

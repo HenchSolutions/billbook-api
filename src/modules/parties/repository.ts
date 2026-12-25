@@ -150,25 +150,6 @@ export class PartyRepository extends BaseRepository<typeof parties> {
 
     return { parties: rows, total: countResult[0]?.count ?? 0 };
   }
-
-  /** Set active state. Inactive parties are hidden from normal lists and lookups. */
-  async setPartyActiveState(
-    id: number,
-    isActive: boolean,
-    tx?: DrizzleTx,
-    opts?: { updatedBy?: number; updatedIp?: string }
-  ) {
-    return this.update(
-      id,
-      {
-        is_active: isActive,
-        updated_at: new Date(),
-        updated_by: opts?.updatedBy ?? undefined,
-        updated_ip: opts?.updatedIp ?? undefined,
-      },
-      tx
-    );
-  }
 }
 
 export const partyRepository = new PartyRepository();

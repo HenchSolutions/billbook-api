@@ -1,4 +1,4 @@
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, lt, or } from "drizzle-orm";
 import { db } from "../../db/client.js";
 import {
   users,
@@ -7,10 +7,14 @@ import {
   otpTokens,
   passwordResetTokens,
   userLoginLog,
+  userSessions,
 } from "../../db/schema/index.js";
 import { CodeGenerator } from "../../utils/code-generator.js";
 import { seedDefaultBusinessSettings } from "../business/settings.repository.js";
 import { seedDefaultRoleGroupForBusiness } from "../role-groups/seed.js";
+
+/** One row per try at a code; `email` holds the code's row id. */
+const OTP_ATTEMPT_PURPOSE = "ATTEMPT";
 
 interface CreateUserData {
   email: string;
@@ -62,37 +66,50 @@ export class AuthRepository {
     return result[0];
   }
 
-  async getUserBusinesses(userId: number) {
-    const result = await db.select().from(businessUsers).where(eq(businessUsers.user_id, userId));
-
-    return result;
-  }
-
   async getBusinessById(businessId: number) {
     const result = await db.select().from(businesses).where(eq(businesses.id, businessId)).limit(1);
     return result[0] ?? null;
   }
 
-  /**
-   * Store the SHA-256 hash of a refresh token for a user.
-   * WHY: One active refresh token per user — storing the new hash
-   * implicitly invalidates any previous token.
-   */
-  async storeRefreshTokenHash(userId: number, tokenHash: string) {
+  /** Signs in one more device; other devices stay signed in. */
+  async createSession(session: typeof userSessions.$inferInsert) {
     await db
-      .update(users)
-      .set({ refresh_token_hash: tokenHash, updated_at: new Date() })
-      .where(eq(users.id, userId));
+      .delete(userSessions)
+      .where(
+        and(eq(userSessions.user_id, session.user_id), lt(userSessions.expires_at, new Date()))
+      );
+    await db.insert(userSessions).values(session);
   }
 
-  /**
-   * Clear the refresh token hash (used on logout or token invalidation).
-   */
-  async clearRefreshTokenHash(userId: number) {
+  async getSessionByTokenHash(userId: number, tokenHash: string) {
+    const result = await db
+      .select()
+      .from(userSessions)
+      .where(and(eq(userSessions.user_id, userId), eq(userSessions.refresh_token_hash, tokenHash)))
+      .limit(1);
+    return result[0] ?? null;
+  }
+
+  /** False if the old token was already swapped, so one token can't be used twice at once. */
+  async rotateSessionToken(id: string, oldHash: string, newHash: string, expiresAt: Date) {
+    const result = await db
+      .update(userSessions)
+      .set({ refresh_token_hash: newHash, expires_at: expiresAt, updated_at: new Date() })
+      .where(and(eq(userSessions.id, id), eq(userSessions.refresh_token_hash, oldHash)))
+      .returning({ id: userSessions.id });
+    return result.length > 0;
+  }
+
+  /** Signs one device out. */
+  async deleteSession(userId: number, sessionId: string) {
     await db
-      .update(users)
-      .set({ refresh_token_hash: null, updated_at: new Date() })
-      .where(eq(users.id, userId));
+      .delete(userSessions)
+      .where(and(eq(userSessions.user_id, userId), eq(userSessions.id, sessionId)));
+  }
+
+  /** Signs the user out on every device. */
+  async deleteAllSessions(userId: number) {
+    await db.delete(userSessions).where(eq(userSessions.user_id, userId));
   }
 
   async updateUserPasswordHash(userId: number, passwordHash: string) {
@@ -207,12 +224,35 @@ export class AuthRepository {
   }
 
   /**
+   * Save one try at a code and return how many it has had, this one included. Saved before the code
+   * is checked, so guesses sent at the same moment are all counted.
+   */
+  async countOtpAttempt(otpRecord: typeof otpTokens.$inferSelect): Promise<number> {
+    const attempt = and(
+      eq(otpTokens.purpose, OTP_ATTEMPT_PURPOSE),
+      eq(otpTokens.email, `${otpRecord.id}`)
+    );
+    await db.insert(otpTokens).values({
+      email: `${otpRecord.id}`,
+      otp: "",
+      purpose: OTP_ATTEMPT_PURPOSE,
+      expires_at: otpRecord.expires_at,
+    });
+    return db.$count(otpTokens, attempt);
+  }
+
+  /**
    * Clear OTP after verification
    */
   async clearOtp(email: string, purpose: "SIGNUP" | "LOGIN" | "RESET_PASSWORD") {
     await db
       .delete(otpTokens)
-      .where(and(eq(otpTokens.email, email.toLowerCase()), eq(otpTokens.purpose, purpose)));
+      .where(
+        or(
+          and(eq(otpTokens.email, email.toLowerCase()), eq(otpTokens.purpose, purpose)),
+          and(eq(otpTokens.purpose, OTP_ATTEMPT_PURPOSE), lt(otpTokens.expires_at, new Date()))
+        )
+      );
   }
 
   /** Ensure only one active password-reset token per user. */

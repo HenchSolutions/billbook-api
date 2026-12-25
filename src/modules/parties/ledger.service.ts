@@ -1,9 +1,16 @@
 /** Party ledger: append-only entries; running_balance = previous + debit − credit per (business, party). */
 
-import { and, asc, desc, eq, gte, lt, lte, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { ApiError, ErrorCode } from "../../constants/index.js";
 import { db } from "../../db/client.js";
-import { partyLedgerEntries, parties, receipts } from "../../db/schema/index.js";
+import {
+  creditNotes,
+  invoices,
+  parties,
+  partyLedgerEntries,
+  payments,
+  receipts,
+} from "../../db/schema/index.js";
 import type {
   PartyBalanceResponse,
   PartyLedgerEntryRow,
@@ -15,9 +22,9 @@ import type { DrizzleTx } from "../../utils/base-repository.js";
 import {
   moneyAdd,
   moneyCompare,
-  moneyIsNegative,
   moneyNegate,
   moneySubtract,
+  moneySum,
   toMoneyString,
 } from "../../utils/money.js";
 import { recordBusinessTransactionForLedgerEntry } from "../business-transactions/recorder.js";
@@ -33,16 +40,37 @@ function diffDays(from: Date, to: Date): number {
   return Math.max(0, Math.floor(ms / (24 * 60 * 60 * 1000)));
 }
 
+/** Opening balance first, then by calendar day; entries of one day stay in the order they were saved. */
+export function orderEntriesByDocumentDate(
+  entries: (Omit<PartyLedgerEntryRow, "runningBalance"> & { isOpening: boolean })[]
+): PartyLedgerEntryRow[] {
+  const earliest = new Date(Math.min(...entries.map((e) => e.entryDate.getTime())));
+  let balance = "0.00";
+  return entries
+    .map(({ isOpening, ...e }) => ({
+      ...e,
+      order: isOpening ? 0 : normalizeDateStartOfDay(e.entryDate).getTime(),
+      entryDate: isOpening ? earliest : e.entryDate,
+    }))
+    .sort((a, b) => a.order - b.order || a.id - b.id)
+    .map(({ order: _order, ...e }) => {
+      balance = moneySubtract(moneyAdd(balance, e.debitAmount ?? "0"), e.creditAmount ?? "0");
+      return { ...e, runningBalance: balance };
+    });
+}
+
 export class PartyLedgerService {
   private executor(tx?: DrizzleTx) {
     return tx ?? db;
   }
 
-  /** Get the latest running balance for a party. */
-  async getCurrentBalance(businessId: number, partyId: number, tx?: DrizzleTx): Promise<string> {
+  private async getLatestEntry(businessId: number, partyId: number, tx?: DrizzleTx) {
     const exec = this.executor(tx);
     const rows = await exec
-      .select({ running: partyLedgerEntries.running_balance })
+      .select({
+        running: partyLedgerEntries.running_balance,
+        createdAt: partyLedgerEntries.created_at,
+      })
       .from(partyLedgerEntries)
       .where(
         and(
@@ -52,51 +80,13 @@ export class PartyLedgerService {
       )
       .orderBy(desc(partyLedgerEntries.created_at), desc(partyLedgerEntries.id))
       .limit(1);
-
-    return toMoneyString(rows[0]?.running ?? "0");
+    return rows[0];
   }
 
-  /**
-   * Ensure the first OPENING_BALANCE entry exists for a party.
-   * This is used for new parties created after the migration.
-   */
-  async ensureOpeningBalanceEntry(
-    businessId: number,
-    partyId: number,
-    openingBalance: string,
-    tx: DrizzleTx
-  ) {
-    const existing = await tx
-      .select({ id: partyLedgerEntries.id })
-      .from(partyLedgerEntries)
-      .where(
-        and(
-          eq(partyLedgerEntries.business_id, businessId),
-          eq(partyLedgerEntries.party_id, partyId),
-          eq(partyLedgerEntries.entry_type, "OPENING_BALANCE"),
-          eq(partyLedgerEntries.reference_type, "PARTY"),
-          eq(partyLedgerEntries.reference_id, partyId)
-        )
-      )
-      .limit(1);
-
-    if (existing.length) return;
-
-    await this.appendEntry(
-      {
-        businessId,
-        partyId,
-        entryType: "OPENING_BALANCE",
-        referenceType: "PARTY",
-        referenceId: partyId,
-        debitAmount: moneyIsNegative(openingBalance) ? null : toMoneyString(openingBalance),
-        creditAmount: moneyIsNegative(openingBalance)
-          ? toMoneyString(moneyNegate(openingBalance))
-          : null,
-        createdAt: new Date(),
-      },
-      tx
-    );
+  /** Get the latest running balance for a party. */
+  async getCurrentBalance(businessId: number, partyId: number, tx?: DrizzleTx): Promise<string> {
+    const latest = await this.getLatestEntry(businessId, partyId, tx);
+    return toMoneyString(latest?.running ?? "0");
   }
 
   /**
@@ -128,7 +118,13 @@ export class PartyLedgerService {
       sql`SELECT ${parties.id} FROM ${parties} WHERE ${parties.id} = ${args.partyId} AND ${parties.business_id} = ${args.businessId} FOR UPDATE`
     );
 
-    const prev = await this.getCurrentBalance(args.businessId, args.partyId, tx);
+    const latest = await this.getLatestEntry(args.businessId, args.partyId, tx);
+    const prev = toMoneyString(latest?.running ?? "0");
+    // Callers pass app-server or database time. If those clocks differ, an entry dated before the
+    // previous one would drop out of the balance, so never go back in time.
+    const requestedAt = args.createdAt ?? new Date();
+    const entryAt =
+      latest?.createdAt && latest.createdAt > requestedAt ? latest.createdAt : requestedAt;
     const afterDebit = debit ? moneyAdd(prev, debit) : prev;
     const next = credit ? moneySubtract(afterDebit, credit) : afterDebit;
 
@@ -143,12 +139,12 @@ export class PartyLedgerService {
         debit_amount: debit,
         credit_amount: credit,
         running_balance: next,
-        created_at: args.createdAt ?? new Date(),
+        created_at: entryAt,
       })
       .returning();
 
     const row = inserted[0];
-    const createdAt = row.created_at ?? args.createdAt ?? new Date();
+    const createdAt = row.created_at ?? entryAt;
 
     await recordBusinessTransactionForLedgerEntry(tx, {
       partyLedgerEntryId: row.id,
@@ -163,6 +159,83 @@ export class PartyLedgerService {
     });
 
     return row;
+  }
+
+  /**
+   * A party's entries in the order an account reads: by the date on the document, not the day it was
+   * typed in, with the balance recalculated in that order. Stored balances stay in save order, and
+   * the last balance is the same either way.
+   */
+  private async getEntriesByDocumentDate(
+    businessId: number,
+    partyId: number
+  ): Promise<PartyLedgerEntryRow[]> {
+    const rows = await db
+      .select({
+        entry: partyLedgerEntries,
+        invoiceDate: invoices.invoice_date,
+        receivedAt: receipts.received_at,
+        receiptMethod: receipts.payment_method,
+        documentNumber: sql<
+          string | null
+        >`COALESCE(${invoices.invoice_number}, ${receipts.receipt_number}, ${payments.payment_number}, ${creditNotes.credit_note_number})`,
+      })
+      .from(partyLedgerEntries)
+      .leftJoin(
+        invoices,
+        and(
+          eq(partyLedgerEntries.reference_type, "INVOICE"),
+          eq(partyLedgerEntries.reference_id, invoices.id),
+          eq(invoices.business_id, businessId)
+        )
+      )
+      .leftJoin(
+        receipts,
+        and(
+          eq(partyLedgerEntries.reference_type, "RECEIPT"),
+          eq(partyLedgerEntries.reference_id, receipts.id),
+          eq(receipts.business_id, businessId)
+        )
+      )
+      .leftJoin(
+        payments,
+        and(
+          eq(partyLedgerEntries.reference_type, "OUTBOUND_PAYMENT"),
+          eq(partyLedgerEntries.reference_id, payments.id),
+          eq(payments.business_id, businessId)
+        )
+      )
+      .leftJoin(
+        creditNotes,
+        and(
+          inArray(partyLedgerEntries.reference_type, ["CREDIT_NOTE", "CREDIT_NOTE_VOID"]),
+          eq(partyLedgerEntries.reference_id, creditNotes.id),
+          eq(creditNotes.business_id, businessId)
+        )
+      )
+      .where(
+        and(
+          eq(partyLedgerEntries.party_id, partyId),
+          eq(partyLedgerEntries.business_id, businessId)
+        )
+      );
+
+    return orderEntriesByDocumentDate(
+      rows.map(({ entry: e, invoiceDate, receivedAt, receiptMethod, documentNumber }) => ({
+        id: e.id,
+        businessId: e.business_id,
+        partyId: e.party_id,
+        entryType: e.entry_type as PartyLedgerEntryType,
+        referenceId: e.reference_id ?? null,
+        referenceType: e.reference_type ?? null,
+        documentNumber,
+        isOpening: e.reference_type === "PARTY" || receiptMethod === "OPENING_BALANCE",
+        entryDate: invoiceDate ?? receivedAt ?? e.created_at,
+        debitAmount: e.debit_amount ?? null,
+        creditAmount: e.credit_amount ?? null,
+        createdAt: e.created_at,
+      }))
+    );
   }
 
   /**
@@ -185,29 +258,7 @@ export class PartyLedgerService {
       throw new ApiError(404, "Party not found", { code: ErrorCode.NOT_FOUND });
     }
 
-    const entries = await db
-      .select()
-      .from(partyLedgerEntries)
-      .where(
-        and(
-          eq(partyLedgerEntries.party_id, partyId),
-          eq(partyLedgerEntries.business_id, businessId)
-        )
-      )
-      .orderBy(asc(partyLedgerEntries.created_at), asc(partyLedgerEntries.id));
-
-    const mapped: PartyLedgerEntryRow[] = entries.map((e) => ({
-      id: e.id,
-      businessId: e.business_id,
-      partyId: e.party_id,
-      entryType: e.entry_type as PartyLedgerEntryType,
-      referenceId: e.reference_id ?? null,
-      referenceType: e.reference_type ?? null,
-      debitAmount: e.debit_amount ?? null,
-      creditAmount: e.credit_amount ?? null,
-      runningBalance: toMoneyString(e.running_balance),
-      createdAt: e.created_at,
-    }));
+    const mapped = await this.getEntriesByDocumentDate(businessId, partyId);
 
     const openingBalance = mapped.length ? toMoneyString(mapped[0].runningBalance) : "0.00";
     const currentBalance = mapped.length
@@ -248,6 +299,28 @@ export class PartyLedgerService {
     };
   }
 
+  /** Latest running balance of each party; a party without ledger entries is left out. */
+  async getCurrentBalances(businessId: number, partyIds: number[]) {
+    const rows = await db
+      .selectDistinctOn([partyLedgerEntries.party_id], {
+        partyId: partyLedgerEntries.party_id,
+        currentBalance: partyLedgerEntries.running_balance,
+      })
+      .from(partyLedgerEntries)
+      .where(
+        and(
+          eq(partyLedgerEntries.business_id, businessId),
+          inArray(partyLedgerEntries.party_id, partyIds)
+        )
+      )
+      .orderBy(
+        partyLedgerEntries.party_id,
+        desc(partyLedgerEntries.created_at),
+        desc(partyLedgerEntries.id)
+      );
+    return rows.map((r) => ({ ...r, currentBalance: toMoneyString(r.currentBalance) }));
+  }
+
   /**
    * Statement range helper:
    * - openingBalance: last running balance before startDate
@@ -259,73 +332,20 @@ export class PartyLedgerService {
     const end = new Date(endDate);
     end.setHours(23, 59, 59, 999);
 
-    const openingRow = await db
-      .select({ running: partyLedgerEntries.running_balance })
-      .from(partyLedgerEntries)
-      .where(
-        and(
-          eq(partyLedgerEntries.business_id, businessId),
-          eq(partyLedgerEntries.party_id, partyId),
-          lt(partyLedgerEntries.created_at, start)
-        )
-      )
-      .orderBy(desc(partyLedgerEntries.created_at), desc(partyLedgerEntries.id))
-      .limit(1);
-
-    const openingBalance = toMoneyString(openingRow[0]?.running ?? "0");
-
-    const rangeEntries = await db
-      .select()
-      .from(partyLedgerEntries)
-      .where(
-        and(
-          eq(partyLedgerEntries.business_id, businessId),
-          eq(partyLedgerEntries.party_id, partyId),
-          gte(partyLedgerEntries.created_at, start),
-          lte(partyLedgerEntries.created_at, end)
-        )
-      )
-      .orderBy(asc(partyLedgerEntries.created_at), asc(partyLedgerEntries.id));
-
-    const mapped: PartyLedgerEntryRow[] = rangeEntries.map((e) => ({
-      id: e.id,
-      businessId: e.business_id,
-      partyId: e.party_id,
-      entryType: e.entry_type as PartyLedgerEntryType,
-      referenceId: e.reference_id ?? null,
-      referenceType: e.reference_type ?? null,
-      debitAmount: e.debit_amount ?? null,
-      creditAmount: e.credit_amount ?? null,
-      runningBalance: toMoneyString(e.running_balance),
-      createdAt: e.created_at,
-    }));
-
+    const all = await this.getEntriesByDocumentDate(businessId, partyId);
+    const openingBalance = all.filter((e) => e.entryDate < start).pop()?.runningBalance ?? "0.00";
+    const mapped = all.filter((e) => e.entryDate >= start && e.entryDate <= end);
     const closingBalance = mapped.length
       ? mapped[mapped.length - 1].runningBalance
       : openingBalance;
-
-    const totals = await db
-      .select({
-        debit: sql<string>`COALESCE(SUM(CAST(${partyLedgerEntries.debit_amount} AS numeric)), 0)`,
-        credit: sql<string>`COALESCE(SUM(CAST(${partyLedgerEntries.credit_amount} AS numeric)), 0)`,
-      })
-      .from(partyLedgerEntries)
-      .where(
-        and(
-          eq(partyLedgerEntries.business_id, businessId),
-          eq(partyLedgerEntries.party_id, partyId),
-          gte(partyLedgerEntries.created_at, start),
-          lte(partyLedgerEntries.created_at, end)
-        )
-      );
 
     return {
       openingBalance,
       closingBalance,
       entries: mapped,
       totals: {
-        debit: toMoneyString(totals[0]?.debit ?? 0),
-        credit: toMoneyString(totals[0]?.credit ?? 0),
+        debit: moneySum(mapped.map((e) => e.debitAmount ?? "0")),
+        credit: moneySum(mapped.map((e) => e.creditAmount ?? "0")),
       },
       period: {
         startDate: start,

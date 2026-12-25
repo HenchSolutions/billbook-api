@@ -384,7 +384,7 @@ export class BusinessService {
       );
 
       if (!input.isActive) {
-        await authRepository.clearRefreshTokenHash(row.userId);
+        await authRepository.deleteAllSessions(row.userId);
       }
     }
 
@@ -556,6 +556,7 @@ export class BusinessService {
     const effectiveFilter: BusinessDashboardResponseDto["filter"] =
       period.kind === "range" ? "custom" : period.kind === "overall" ? "overall" : "monthly";
 
+    const salesPeriod = period.kind === "monthly" ? { kind: period.kind, tz } : period;
     const isOverall = period.kind === "overall";
     const isRange = period.kind === "range";
 
@@ -577,6 +578,8 @@ export class BusinessService {
       ledgerActivityRows,
       stockPulse,
       stockEntryCostStr,
+      salesTaxStr,
+      costOfGoodsSoldStr,
     ] = await Promise.all([
       isRange
         ? businessRepository.getRevenueByMonthInDateRange(businessId, period.start, period.end)
@@ -633,6 +636,11 @@ export class BusinessService {
         : isOverall
           ? businessRepository.getStockEntryCostAllTime(businessId)
           : businessRepository.getStockEntryCostForZonedMonth(businessId, tz),
+      businessRepository.getNetSalesTax(businessId, salesPeriod),
+      // An unregistered shop can't claim back the GST it paid, so for it that GST is a cost.
+      businessRepository.getCostOfGoodsSold(businessId, salesPeriod, {
+        includeGst: !business.gstin,
+      }),
     ]);
 
     const byMonth = new Map<string, { month: string; revenue: number; invoiceCount: number }>();
@@ -655,10 +663,12 @@ export class BusinessService {
     /** Purchase bills net + manual ADD_STOCK cost (aligned with historical dashboard behaviour). */
     const purchaseNet = Number(purchaseInvoicesStr || 0) + Number(stockEntryCostStr || 0);
     const expenseNum = Number(expenseStr || 0);
-    const periodProfit = invoiceSalesNet - purchaseNet - expenseNum;
-    const marginNumerator = invoiceSalesNet - purchaseNet;
+    /** GST passes through the shop, so it is left out of margin and profit. */
+    const salesExTax = invoiceSalesNet - Number(salesTaxStr);
+    const marginNumerator = salesExTax - Number(costOfGoodsSoldStr);
+    const periodProfit = Math.round(100 * (marginNumerator - expenseNum)) / 100;
     const grossMarginPercent =
-      invoiceSalesNet !== 0 ? Math.round((10000 * marginNumerator) / invoiceSalesNet) / 100 : 0;
+      salesExTax !== 0 ? Math.round((10000 * marginNumerator) / salesExTax) / 100 : 0;
 
     const purchaseAmountByYm = new Map(
       purchaseByMonthRows.map((r) => [r.month, Number(r.purchase || 0)])

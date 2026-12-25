@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { toCreditNoteDetailDto, toCreditNoteResponseDto } from "../../dtos/index.js";
 import { getBusinessId, getUserId, getUser } from "../../utils/request.helpers.js";
 import { ResponseHelper } from "../../utils/response.helper.js";
+import { retryOnNumberClash } from "../../utils/retry-number-clash.js";
 import { parsePathId } from "../../utils/route-params.js";
 import {
   CreditNoteSchema,
@@ -15,13 +16,15 @@ export class CreditNoteController {
   async createCreditNote(req: Request, res: Response) {
     const validated = CreditNoteSchema.parse(req.body);
 
-    const creditNote = await creditNoteService.createCreditNote(
-      getBusinessId(req),
-      getUserId(req),
-      validated.invoiceId,
-      validated.amount,
-      validated.reason,
-      getUser(req).role
+    const creditNote = await retryOnNumberClash(() =>
+      creditNoteService.createCreditNote(
+        getBusinessId(req),
+        getUserId(req),
+        validated.invoiceId,
+        validated.amount,
+        validated.reason,
+        getUser(req).role
+      )
     );
 
     const detail = await creditNoteService.getCreditNote(creditNote.id, getBusinessId(req));

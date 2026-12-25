@@ -13,6 +13,10 @@ export interface PartyLedgerEntryRow {
   debitAmount: string | null;
   creditAmount: string | null;
   runningBalance: string;
+  /** Number printed on the bill, receipt, payment or credit note. */
+  documentNumber: string | null;
+  /** Date on the document; `createdAt` is when it was saved. */
+  entryDate: Date;
   createdAt: Date;
 }
 

@@ -7,7 +7,12 @@ import {
   INVOICE_TYPE_SALE_RETURN,
 } from "../../constants/index.js";
 import { db } from "../../db/client.js";
-import { creditNoteAllocations, creditNotes, invoices } from "../../db/schema/index.js";
+import {
+  creditNoteAllocations,
+  creditNotes,
+  invoices,
+  partyLedgerEntries,
+} from "../../db/schema/index.js";
 import type { CreditNoteAllocationInput } from "../../types/credit-note.types.js";
 import { assertBusinessValidityForDocuments } from "../../utils/business-validity.js";
 import {
@@ -162,18 +167,21 @@ export class CreditNoteService {
         tx
       );
 
-      await partyLedgerService.appendEntry(
-        {
-          businessId,
-          partyId: inv.party_id,
-          entryType: "CREDIT_NOTE",
-          referenceType: "CREDIT_NOTE",
-          referenceId: created.id,
-          creditAmount: amount,
-          createdAt: created.created_at ?? new Date(),
-        },
-        tx
-      );
+      // A finalized sale return already credited the party; its credit note only settles that credit.
+      if (inv.invoice_type !== INVOICE_TYPE_SALE_RETURN) {
+        await partyLedgerService.appendEntry(
+          {
+            businessId,
+            partyId: inv.party_id,
+            entryType: "CREDIT_NOTE",
+            referenceType: "CREDIT_NOTE",
+            referenceId: created.id,
+            creditAmount: amount,
+            createdAt: created.created_at ?? new Date(),
+          },
+          tx
+        );
+      }
 
       if (inv.invoice_type === INVOICE_TYPE_SALE_RETURN) {
         const total = toMoneyString(inv.total_amount);
@@ -182,7 +190,7 @@ export class CreditNoteService {
         if (moneyCompare(newPaid, total) > 0) {
           throw new ApiError(
             400,
-            "Credit note would exceed sale return total after concurrent update",
+            "This return was just settled by someone else. Refresh and check it.",
             {
               code: ErrorCode.BAD_REQUEST,
             }
@@ -431,7 +439,7 @@ export class CreditNoteService {
   }
 
   /**
-   * Delete a credit note only when nothing is allocated. Reverses the party ledger credit from create.
+   * Delete a credit note only when nothing is allocated. Reverses the party ledger credit from create, if any.
    */
   async deleteCreditNote(
     creditNoteId: number,
@@ -460,7 +468,19 @@ export class CreditNoteService {
     await creditNoteRepository.transaction(async (tx) => {
       await tx.execute(sql`SELECT id FROM invoices WHERE id = ${cn.invoice_id} FOR UPDATE`);
 
-      if (cn.status === "FINAL") {
+      // Only undo a credit that was posted: credit notes for sale returns no longer post one.
+      const [posted] = await tx
+        .select({ id: partyLedgerEntries.id })
+        .from(partyLedgerEntries)
+        .where(
+          and(
+            eq(partyLedgerEntries.business_id, businessId),
+            eq(partyLedgerEntries.reference_type, "CREDIT_NOTE"),
+            eq(partyLedgerEntries.reference_id, creditNoteId)
+          )
+        )
+        .limit(1);
+      if (posted) {
         await partyLedgerService.appendEntry(
           {
             businessId,

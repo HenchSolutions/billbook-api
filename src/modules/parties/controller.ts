@@ -8,12 +8,15 @@ import {
 import { getClientIp } from "../../utils/request-context.js";
 import { getBusinessId, getUserId, getUser } from "../../utils/request.helpers.js";
 import { ResponseHelper } from "../../utils/response.helper.js";
+import { retryOnNumberClash } from "../../utils/retry-number-clash.js";
 import { parsePathId } from "../../utils/route-params.js";
 import { getSignedUrl, uploadFile } from "../../utils/storage.js";
 import {
   ListPartiesQuerySchema,
+  PartyBalancesQuerySchema,
   PartyConsigneeSchema,
   PartySchema,
+  UpdatePartySchema,
   PartyStatementQuerySchema,
   RecordPaymentSchema,
 } from "../../utils/validation/index.js";
@@ -25,12 +28,10 @@ export class PartyController {
   async createParty(req: Request, res: Response) {
     const validated = PartySchema.parse(req.body);
 
-    const party = await partyService.createParty(
-      getBusinessId(req),
-      getUserId(req),
-      validated,
-      getUser(req).role,
-      { createdIp: getClientIp(req) }
+    const party = await retryOnNumberClash(() =>
+      partyService.createParty(getBusinessId(req), getUserId(req), validated, getUser(req).role, {
+        createdIp: getClientIp(req),
+      })
     );
 
     return ResponseHelper.created(res, toPartyResponseDto(party), "Party created successfully");
@@ -70,7 +71,7 @@ export class PartyController {
 
   async updateParty(req: Request, res: Response) {
     const { partyId } = req.params;
-    const validated = PartySchema.partial().parse(req.body);
+    const validated = UpdatePartySchema.parse(req.body);
     const updated = await partyService.updateParty(
       parsePathId(partyId, "partyId"),
       getBusinessId(req),
@@ -145,12 +146,17 @@ export class PartyController {
     return ResponseHelper.success(res, ledger, "Party ledger retrieved successfully");
   }
 
+  async getPartyBalances(req: Request, res: Response) {
+    const { ids } = PartyBalancesQuerySchema.parse(req.query);
+    const balances = await partyLedgerService.getCurrentBalances(getBusinessId(req), ids);
+    return ResponseHelper.success(res, { balances }, "Party balances retrieved successfully");
+  }
+
   async getPartyBalance(req: Request, res: Response) {
     const { partyId } = req.params;
-    const balance = await partyLedgerService.getPartyBalance(
-      parsePathId(partyId, "partyId"),
-      getBusinessId(req)
-    );
+    const id = parsePathId(partyId, "partyId");
+    await partyService.getParty(id, getBusinessId(req));
+    const balance = await partyLedgerService.getPartyBalance(id, getBusinessId(req));
     return ResponseHelper.success(res, balance, "Party balance retrieved successfully");
   }
 
@@ -158,15 +164,17 @@ export class PartyController {
     const { partyId } = req.params;
     const validated = RecordPaymentSchema.parse(req.body);
 
-    const receipt = await partyService.recordAdvancePayment(
-      getBusinessId(req),
-      parsePathId(partyId, "partyId"),
-      getUserId(req),
-      validated.amount,
-      validated.paymentMethod,
-      validated.referenceNumber,
-      validated.notes,
-      getUser(req).role
+    const receipt = await retryOnNumberClash(() =>
+      partyService.recordAdvancePayment(
+        getBusinessId(req),
+        parsePathId(partyId, "partyId"),
+        getUserId(req),
+        validated.amount,
+        validated.paymentMethod,
+        validated.referenceNumber,
+        validated.notes,
+        getUser(req).role
+      )
     );
 
     const allocSum = sumReceiptInvoiceAllocationAmounts(receipt.allocations ?? []);
@@ -248,10 +256,9 @@ export class PartyController {
         closingBalance: statement.closingBalance,
         totals: statement.totals,
         entries: statement.entries.map((e) => ({
-          createdAt: e.createdAt,
+          entryDate: e.entryDate,
           entryType: e.entryType,
-          referenceType: e.referenceType,
-          referenceId: e.referenceId,
+          documentNumber: e.documentNumber,
           debitAmount: e.debitAmount,
           creditAmount: e.creditAmount,
           runningBalance: e.runningBalance,

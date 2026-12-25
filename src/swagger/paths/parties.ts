@@ -284,6 +284,26 @@ export const swaggerPathsParties = {
       },
     },
   },
+  "/api/parties/balances": {
+    get: {
+      summary: "Get current balances of several parties",
+      tags: ["Parties"],
+      security: [{ BearerAuth: [] }],
+      parameters: [
+        {
+          name: "ids",
+          in: "query" as const,
+          required: true,
+          description: "1 to 200 party ids separated by commas",
+          schema: { type: "string" as const, example: "1,2,3" },
+        },
+      ],
+      responses: {
+        "200": { description: "balances: [{ partyId, currentBalance }]" },
+        "400": { $ref: "#/components/responses/ValidationError" },
+      },
+    },
+  },
   "/api/parties/{partyId}/balance": {
     get: {
       summary: "Get party balance (receivable vs advance)",

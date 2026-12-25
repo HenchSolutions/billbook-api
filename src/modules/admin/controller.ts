@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { ApiError, ErrorCode } from "../../constants/index.js";
 import { getUserId } from "../../utils/request.helpers.js";
 import { ResponseHelper } from "../../utils/response.helper.js";
+import { parsePathId } from "../../utils/route-params.js";
 import {
   AssignInvoiceTemplateSchema,
   ExtendBusinessValiditySchema,
@@ -34,10 +35,7 @@ export class AdminController {
   }
 
   async extendValidity(req: Request, res: Response) {
-    const businessId = Number.parseInt(req.params.businessId ?? "", 10);
-    if (!Number.isFinite(businessId) || businessId < 1) {
-      throw new ApiError(400, "Invalid business id", { code: ErrorCode.BAD_REQUEST });
-    }
+    const businessId = parsePathId(req.params.businessId, "businessId");
     const body = ExtendBusinessValiditySchema.parse(req.body);
     const result = await adminService.extendBusinessValidity(
       businessId,
@@ -72,20 +70,14 @@ export class AdminController {
   }
 
   async publishInvoiceTemplate(req: Request, res: Response) {
-    const templateId = Number.parseInt(req.params.templateId ?? "", 10);
-    if (!Number.isFinite(templateId) || templateId < 1) {
-      throw new ApiError(400, "Invalid template id", { code: ErrorCode.BAD_REQUEST });
-    }
+    const templateId = parsePathId(req.params.templateId, "templateId");
     const body = PublishInvoiceTemplateSchema.parse(req.body ?? {});
     const result = await invoiceTemplateAdminService.publishTemplate(templateId, body.versionId);
     return ResponseHelper.success(res, result, "Invoice template published");
   }
 
   async reoptimizeInvoiceTemplate(req: Request, res: Response) {
-    const templateId = Number.parseInt(req.params.templateId ?? "", 10);
-    if (!Number.isFinite(templateId) || templateId < 1) {
-      throw new ApiError(400, "Invalid template id", { code: ErrorCode.BAD_REQUEST });
-    }
+    const templateId = parsePathId(req.params.templateId, "templateId");
     const body = ReoptimizeInvoiceTemplateSchema.parse(req.body ?? {});
     const result = await invoiceTemplateAdminService.reoptimizeTemplate(
       templateId,
@@ -107,49 +99,27 @@ export class AdminController {
   }
 
   async getInvoiceTemplatePreview(req: Request, res: Response) {
-    const templateId = Number.parseInt(req.params.templateId ?? "", 10);
-    const versionId = Number.parseInt(req.params.versionId ?? "", 10);
-    if (
-      !Number.isFinite(templateId) ||
-      templateId < 1 ||
-      !Number.isFinite(versionId) ||
-      versionId < 1
-    ) {
-      throw new ApiError(400, "Invalid template/version id", { code: ErrorCode.BAD_REQUEST });
-    }
+    const templateId = parsePathId(req.params.templateId, "templateId");
+    const versionId = parsePathId(req.params.versionId, "versionId");
     const result = await invoiceTemplateAdminService.getPreviewUrl(templateId, versionId);
     return ResponseHelper.success(res, result, "Invoice template preview URL retrieved");
   }
 
   async deleteInvoiceTemplate(req: Request, res: Response) {
-    const templateId = Number.parseInt(req.params.templateId ?? "", 10);
-    if (!Number.isFinite(templateId) || templateId < 1) {
-      throw new ApiError(400, "Invalid template id", { code: ErrorCode.BAD_REQUEST });
-    }
+    const templateId = parsePathId(req.params.templateId, "templateId");
     const result = await invoiceTemplateAdminService.deleteTemplate(templateId);
     return ResponseHelper.success(res, result, "Invoice template deleted");
   }
 
   async getInvoiceTemplateCompare(req: Request, res: Response) {
-    const templateId = Number.parseInt(req.params.templateId ?? "", 10);
-    const versionId = Number.parseInt(req.params.versionId ?? "", 10);
-    if (
-      !Number.isFinite(templateId) ||
-      templateId < 1 ||
-      !Number.isFinite(versionId) ||
-      versionId < 1
-    ) {
-      throw new ApiError(400, "Invalid template/version id", { code: ErrorCode.BAD_REQUEST });
-    }
+    const templateId = parsePathId(req.params.templateId, "templateId");
+    const versionId = parsePathId(req.params.versionId, "versionId");
     const result = await invoiceTemplateAdminService.getCompareUrls(templateId, versionId);
     return ResponseHelper.success(res, result, "Invoice template compare URLs retrieved");
   }
 
   async unassignInvoiceTemplate(req: Request, res: Response) {
-    const templateId = Number.parseInt(req.params.templateId ?? "", 10);
-    if (!Number.isFinite(templateId) || templateId < 1) {
-      throw new ApiError(400, "Invalid template id", { code: ErrorCode.BAD_REQUEST });
-    }
+    const templateId = parsePathId(req.params.templateId, "templateId");
     const result = await invoiceTemplateAdminService.unassignTemplate(templateId);
     return ResponseHelper.success(res, result, "Invoice template assignments removed");
   }

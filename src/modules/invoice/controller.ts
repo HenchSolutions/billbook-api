@@ -9,6 +9,7 @@ import {
 import { toMoneyString } from "../../utils/money.js";
 import { getBusinessId, getUserId, getUser } from "../../utils/request.helpers.js";
 import { ResponseHelper } from "../../utils/response.helper.js";
+import { retryOnNumberClash } from "../../utils/retry-number-clash.js";
 import { parsePathId } from "../../utils/route-params.js";
 import {
   CancelInvoiceSchema,
@@ -30,26 +31,28 @@ export class InvoiceController {
     const validated = CreateInvoiceSchema.parse(req.body);
     assertStaffInvoiceDocumentAccess(req, validated.invoiceType as InvoiceType);
 
-    const invoice = await invoiceService.createInvoice(
-      getBusinessId(req),
-      validated.partyId,
-      validated.consigneeId ?? null,
-      validated.invoiceType,
-      validated.invoiceDate,
-      validated.dueDate,
-      validated.items,
-      validated.discountAmount,
-      validated.discountPercent,
-      validated.roundOffAmount,
-      validated.notes,
-      validated.sellingPriceMarginPercent,
-      validated.sourceInvoiceId,
-      validated.originalBillNumber,
-      validated.originalBillDate,
-      validated.paymentTermsDays,
-      validated.businessBankAccountId,
-      getUserId(req),
-      getUser(req).role
+    const invoice = await retryOnNumberClash(() =>
+      invoiceService.createInvoice(
+        getBusinessId(req),
+        validated.partyId,
+        validated.consigneeId ?? null,
+        validated.invoiceType,
+        validated.invoiceDate,
+        validated.dueDate,
+        validated.items,
+        validated.discountAmount,
+        validated.discountPercent,
+        validated.roundOffAmount,
+        validated.notes,
+        validated.sellingPriceMarginPercent,
+        validated.sourceInvoiceId,
+        validated.originalBillNumber,
+        validated.originalBillDate,
+        validated.paymentTermsDays,
+        validated.businessBankAccountId,
+        getUserId(req),
+        getUser(req).role
+      )
     );
 
     return ResponseHelper.created(
@@ -129,6 +132,12 @@ export class InvoiceController {
         page: validated.page,
         pageSize: validated.pageSize,
         count: result.total,
+        totals: {
+          billed: result.billed,
+          collected: result.collected,
+          outstanding: result.outstanding,
+          overdueCount: result.overdueCount,
+        },
       },
       "Invoices retrieved successfully"
     );
@@ -183,16 +192,18 @@ export class InvoiceController {
     const businessId = getBusinessId(req);
     const inv = await invoiceService.getInvoice(id, businessId);
     assertStaffInvoiceDocumentAccess(req, inv.invoice_type as InvoiceType);
-    const result = await receiptService.recordPaymentForInvoice(
-      businessId,
-      id,
-      inv.party_id,
-      validated.amount,
-      validated.paymentMethod,
-      getUserId(req),
-      validated.referenceNumber,
-      validated.notes,
-      getUser(req).role
+    const result = await retryOnNumberClash(() =>
+      receiptService.recordPaymentForInvoice(
+        businessId,
+        id,
+        inv.party_id,
+        validated.amount,
+        validated.paymentMethod,
+        getUserId(req),
+        validated.referenceNumber,
+        validated.notes,
+        getUser(req).role
+      )
     );
 
     return ResponseHelper.created(
@@ -222,19 +233,21 @@ export class InvoiceController {
         code: ErrorCode.BAD_REQUEST,
       });
     }
-    const row = await outboundPaymentService.createOutbound(
-      businessId,
-      getUserId(req),
-      {
-        category: "PARTY_PAYMENT",
-        amount: validated.amount,
-        paymentMethod: validated.paymentMethod,
-        referenceNumber: validated.referenceNumber,
-        notes: validated.notes,
-        partyId: inv.party_id,
-        invoiceId: id,
-      },
-      getUser(req).role
+    const row = await retryOnNumberClash(() =>
+      outboundPaymentService.createOutbound(
+        businessId,
+        getUserId(req),
+        {
+          category: "PARTY_PAYMENT",
+          amount: validated.amount,
+          paymentMethod: validated.paymentMethod,
+          referenceNumber: validated.referenceNumber,
+          notes: validated.notes,
+          partyId: inv.party_id,
+          invoiceId: id,
+        },
+        getUser(req).role
+      )
     );
     const invAfter = await invoiceService.getInvoice(id, businessId);
 

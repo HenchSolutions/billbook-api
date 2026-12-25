@@ -229,7 +229,7 @@ export class ReportingService {
     asOfDate?: string
   ): Promise<ReceivablesAgingResponseDto> {
     const asOf = asOfDate ? parseDateOnly(asOfDate) : new Date();
-    const rows = await reportingRepository.getReceivablesAgingLines(businessId, limit);
+    const rows = await reportingRepository.getReceivablesAgingLines(businessId, asOf);
 
     let current = "0.00";
     let days1to30 = "0.00";
@@ -285,7 +285,7 @@ export class ReportingService {
     return {
       asOf: isoDateOnly(asOf),
       limit,
-      lines,
+      lines: lines.slice(0, limit),
       summary: {
         current,
         days1to30,
@@ -420,6 +420,8 @@ export class ReportingService {
       invoices: {
         count: invoiceTotals.count,
         totalAmount: toMoneyString(invoiceTotals.totalAmount),
+        salesAmount: toMoneyString(invoiceTotals.salesAmount),
+        purchaseAmount: toMoneyString(invoiceTotals.purchaseAmount),
       },
       payouts: {
         count: payoutTotals.count,

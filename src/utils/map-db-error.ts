@@ -102,9 +102,22 @@ export function mapPgErrorToResponse(pg: PgDriverError): {
         code: ErrorCode.BAD_REQUEST,
       };
     case "22P02": // invalid_text_representation
+    case "22021": // character_not_in_repertoire, e.g. a zero byte
       return {
         status: 400,
         message: "Invalid data format sent to the server.",
+        code: ErrorCode.BAD_REQUEST,
+      };
+    case "22001": // string_data_right_truncation
+      return {
+        status: 400,
+        message: "One of the values is too long.",
+        code: ErrorCode.BAD_REQUEST,
+      };
+    case "22003": // numeric_value_out_of_range
+      return {
+        status: 400,
+        message: "One of the numbers is too large.",
         code: ErrorCode.BAD_REQUEST,
       };
     case "42P01": // undefined_table — usually bad SQL (e.g. missing JOIN)

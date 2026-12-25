@@ -56,11 +56,20 @@ export const createApp = (): Express => {
 
   app.use(express.json({ limit: UPLOAD.MAX_SIZE }));
   app.use(express.urlencoded({ limit: UPLOAD.MAX_SIZE, extended: true }));
+  // Express 5 leaves the body undefined when a request has none; validation expects an object.
+  app.use((req, _res, next) => {
+    req.body ??= {};
+    next();
+  });
 
   app.use(requestIdMiddleware);
 
-  const maxRequests = config.isDev ? 2000 : RATE_LIMIT.MAX_REQUESTS;
-  app.use(rateLimit(RATE_LIMIT.WINDOW_MS, maxRequests));
+  app.use(
+    rateLimit(RATE_LIMIT.WINDOW_MS, config.isDev ? 2000 : RATE_LIMIT.MAX_ANONYMOUS_REQUESTS, {
+      bucket: "global",
+      maxPerUser: config.isDev ? 2000 : RATE_LIMIT.MAX_REQUESTS,
+    })
+  );
 
   app.get("/api/docs/swagger.json", (_req, res) => {
     res.json(swaggerDocument);

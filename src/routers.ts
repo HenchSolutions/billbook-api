@@ -34,7 +34,7 @@ router.use("/reports", reportingRoutes);
 router.use("/credit-notes", creditNoteRoutes);
 router.use("/audit", auditRoutes);
 
-router.use("*", (req, res) => {
+router.use((req, res) => {
   res.status(404).json({
     success: false,
     error: "Route not found",

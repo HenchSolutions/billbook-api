@@ -26,9 +26,14 @@ function logServerError(req: Request, error: unknown, extra?: Record<string, unk
   }
 }
 
+function isHttpError(error: unknown): error is Error & { status: number } {
+  const status = (error as { status?: unknown } | null)?.status;
+  return error instanceof Error && typeof status === "number" && status >= 400 && status < 500;
+}
+
 export const errorHandler = (error: unknown, req: Request, res: Response, _next: NextFunction) => {
   if (error instanceof ZodError) {
-    const formattedErrors = error.errors.map((err) => ({
+    const formattedErrors = error.issues.map((err) => ({
       path: err.path.join("."),
       message: err.message,
     }));
@@ -48,6 +53,17 @@ export const errorHandler = (error: unknown, req: Request, res: Response, _next:
         success: false,
         error: error.message,
         details: error.details,
+      })
+    );
+  }
+
+  // Express could not read the request: broken JSON, too large, bad URL encoding.
+  if (isHttpError(error)) {
+    return res.status(error.status).json(
+      errBody(req, {
+        success: false,
+        error:
+          error.status === 413 ? "The request is too large." : "The request could not be read.",
       })
     );
   }

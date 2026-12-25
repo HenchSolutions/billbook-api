@@ -1,7 +1,9 @@
 /** Escape and join rows for CSV (RFC-style; suitable for Excel). */
 export function rowsToCsv(headers: string[], rows: Record<string, string>[]): string {
   const esc = (v: string) => {
-    const s = v ?? "";
+    let s = v ?? "";
+    // A name like "=HYPERLINK(...)" must open in Excel as text; "-120.00" stays a number.
+    if (/^[=+\-@\t\r]/.test(s) && !/^[+-]?[\d.,]+$/.test(s)) s = `'${s}`;
     if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
     return s;
   };

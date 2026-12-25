@@ -244,7 +244,7 @@ export const swaggerPathsAuth = {
     post: {
       summary: "Refresh JWT tokens (rotation)",
       description:
-        "Rotates refresh tokens on every use. The server stores a SHA-256 hash in the database — only one active refresh token per user exists at any time. If a previously-rotated token is reused the server revokes all tokens for the user as a security precaution (token reuse detection).",
+        "Rotates refresh tokens on every use. The server stores a SHA-256 hash in the database — one per signed-in device, so signing in on a second device leaves the first signed in. If a previously-rotated token is reused, the server signs that device out as a security precaution (token reuse detection).",
       tags: ["Auth"],
       requestBody: {
         required: true,
@@ -269,7 +269,7 @@ export const swaggerPathsAuth = {
         },
         "401": {
           description:
-            "Invalid or expired refresh token, or token reuse detected (all tokens revoked)",
+            "Invalid or expired refresh token, or token reuse detected (that device is signed out)",
         },
       },
     },
@@ -278,7 +278,7 @@ export const swaggerPathsAuth = {
     post: {
       summary: "Logout (server-side token invalidation)",
       description:
-        "Invalidates the user's refresh token hash in the database. The access token remains valid until it expires (short-lived). Client should also discard both tokens locally. `data` is JSON `null`.",
+        "Signs out this device only; the user's other devices stay signed in. The access token remains valid until it expires (short-lived). Client should also discard both tokens locally. `data` is JSON `null`.",
       tags: ["Auth"],
       security: [{ BearerAuth: [] }],
       responses: {

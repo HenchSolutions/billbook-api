@@ -174,7 +174,10 @@ async function loadLookupMaps(
   const invoiceCommunicationLabels = new Map<number, string>();
   for (const row of invoiceCommunicationRows) {
     const invoiceNumber = invoiceNumbers.get(row.invoiceId) ?? `Invoice #${row.invoiceId}`;
-    invoiceCommunicationLabels.set(row.id, `${invoiceNumber} | ${row.action} via ${row.channel}`);
+    // WhatsApp is only opened on the user's device; whether they pressed send is unknown.
+    const label =
+      row.channel === "WHATSAPP" ? "WhatsApp opened" : `${row.action} via ${row.channel}`;
+    invoiceCommunicationLabels.set(row.id, `${invoiceNumber} | ${label}`);
   }
 
   return {

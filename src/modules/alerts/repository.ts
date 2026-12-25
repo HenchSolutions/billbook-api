@@ -65,10 +65,11 @@ export class AlertRepository {
     return result[0] ?? null;
   }
 
-  async hasUnreadLowStockForItem(businessId: number, itemId: number) {
+  /** Bring the unread low-stock alert of an item up to date; false when there is none. */
+  async updateUnreadLowStockMessage(businessId: number, itemId: number, message: string) {
     const result = await db
-      .select({ id: alerts.id })
-      .from(alerts)
+      .update(alerts)
+      .set({ message })
       .where(
         and(
           eq(alerts.business_id, businessId),
@@ -77,7 +78,7 @@ export class AlertRepository {
           eq(alerts.is_read, false)
         )
       )
-      .limit(1);
+      .returning({ id: alerts.id });
     return result.length > 0;
   }
 

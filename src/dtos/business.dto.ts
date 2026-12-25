@@ -106,11 +106,6 @@ export interface BusinessUserResponseDto {
   createdAt: Date;
 }
 
-export interface BusinessUserListResponseDto {
-  users: BusinessUserResponseDto[];
-  count: number;
-}
-
 /** GET/PUT business settings — numbering prefixes and FY configuration. */
 export interface BusinessSettingsResponseDto {
   invoicePrefix: string;

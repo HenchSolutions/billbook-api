@@ -1,7 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { ApiError, ErrorCode, INVOICE_TYPE_SALE_INVOICE } from "../../constants/index.js";
 import { db } from "../../db/client.js";
-import { items } from "../../db/schema/index.js";
+import { invoices, items } from "../../db/schema/index.js";
 import type { InvoiceItemRow } from "../../types/invoice-processing.types.js";
 import { extractWebsiteFromExtraDetails } from "../../utils/extract-business-website.js";
 import {
@@ -144,7 +144,16 @@ export async function buildInvoicePdfData(invoice: InvoiceWithItems, businessId:
     (invoice.consignee_state?.trim() ?? "") !== "" ||
     (invoice.consignee_postal_code?.trim() ?? "") !== "";
 
-  const [logoUrl, signatureUrl] = await Promise.all([
+  const [sourceInvoice, logoUrl, signatureUrl] = await Promise.all([
+    invoice.source_invoice_id
+      ? db.query.invoices.findFirst({
+          where: and(
+            eq(invoices.id, invoice.source_invoice_id),
+            eq(invoices.business_id, businessId)
+          ),
+          columns: { invoice_number: true, invoice_date: true },
+        })
+      : null,
     resolveAssetUrlForHtml(business.logo_url),
     resolveAssetUrlForHtml(business.signature_url),
   ]);
@@ -156,6 +165,9 @@ export async function buildInvoicePdfData(invoice: InvoiceWithItems, businessId:
     originalBillNumber: invoice.original_bill_number ?? null,
     originalBillDate: invoice.original_bill_date ?? null,
     paymentTermsDays: invoice.payment_terms_days ?? null,
+    sourceInvoice: sourceInvoice
+      ? { number: sourceInvoice.invoice_number, date: sourceInvoice.invoice_date }
+      : null,
     invoiceType: invoice.invoice_type ?? undefined,
     roundOffAmount: invoice.round_off_amount ?? undefined,
     business: {

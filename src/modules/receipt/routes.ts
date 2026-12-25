@@ -5,6 +5,7 @@ import {
   requirePermission,
 } from "../../middleware/auth.js";
 import { asyncHandler } from "../../middleware/error.js";
+import { idempotencyGuard } from "../../middleware/idempotency.js";
 import { receiptController } from "./controller.js";
 
 const router = Router();
@@ -13,6 +14,7 @@ router.use(authenticateUser, enforceBusinessScope);
 router.post(
   "/",
   requirePermission("receipt.create"),
+  idempotencyGuard(),
   asyncHandler((req, res) => receiptController.createReceipt(req, res))
 );
 router.get(

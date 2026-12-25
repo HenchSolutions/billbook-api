@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { getBusinessId, getUserId, getUser } from "../../utils/request.helpers.js";
 import { ResponseHelper } from "../../utils/response.helper.js";
+import { retryOnNumberClash } from "../../utils/retry-number-clash.js";
 import { parsePathId } from "../../utils/route-params.js";
 import {
   CreateOutboundPaymentSchema,
@@ -12,22 +13,24 @@ export class OutboundPaymentController {
   async create(req: Request, res: Response) {
     const v = CreateOutboundPaymentSchema.parse(req.body);
     const paidAt = v.paidAt ? new Date(v.paidAt) : undefined;
-    const row = await outboundPaymentService.createOutbound(
-      getBusinessId(req),
-      getUserId(req),
-      {
-        category: v.category,
-        amount: v.amount,
-        paymentMethod: v.paymentMethod,
-        referenceNumber: v.referenceNumber,
-        notes: v.notes,
-        partyId: v.partyId,
-        invoiceId: v.invoiceId,
-        payeeName: v.payeeName,
-        expenseCategory: v.expenseCategory,
-        paidAt,
-      },
-      getUser(req).role
+    const row = await retryOnNumberClash(() =>
+      outboundPaymentService.createOutbound(
+        getBusinessId(req),
+        getUserId(req),
+        {
+          category: v.category,
+          amount: v.amount,
+          paymentMethod: v.paymentMethod,
+          referenceNumber: v.referenceNumber,
+          notes: v.notes,
+          partyId: v.partyId,
+          invoiceId: v.invoiceId,
+          payeeName: v.payeeName,
+          expenseCategory: v.expenseCategory,
+          paidAt,
+        },
+        getUser(req).role
+      )
     );
     return ResponseHelper.created(
       res,

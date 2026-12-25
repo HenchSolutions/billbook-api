@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { toReceiptDetailDto } from "../../dtos/receipt.dto.js";
 import { getBusinessId, getUserId, getUser } from "../../utils/request.helpers.js";
 import { ResponseHelper } from "../../utils/response.helper.js";
+import { retryOnNumberClash } from "../../utils/retry-number-clash.js";
 import { parsePathId } from "../../utils/route-params.js";
 import {
   CreateReceiptSchema,
@@ -15,20 +16,22 @@ export class ReceiptController {
     const validated = CreateReceiptSchema.parse(req.body);
     const businessId = getBusinessId(req);
     const receivedAt = validated.receivedAt ? new Date(validated.receivedAt) : undefined;
-    const receipt = await receiptService.createReceipt(
-      businessId,
-      validated.partyId,
-      getUserId(req),
-      {
-        totalAmount: validated.totalAmount,
-        paymentMethod: validated.paymentMethod,
-        referenceNumber: validated.referenceNumber,
-        notes: validated.notes,
-        receivedAt,
-        allocations: validated.allocations,
-        openingBalanceSettlementAmount: validated.openingBalanceSettlementAmount,
-      },
-      getUser(req).role
+    const receipt = await retryOnNumberClash(() =>
+      receiptService.createReceipt(
+        businessId,
+        validated.partyId,
+        getUserId(req),
+        {
+          totalAmount: validated.totalAmount,
+          paymentMethod: validated.paymentMethod,
+          referenceNumber: validated.referenceNumber,
+          notes: validated.notes,
+          receivedAt,
+          allocations: validated.allocations,
+          openingBalanceSettlementAmount: validated.openingBalanceSettlementAmount,
+        },
+        getUser(req).role
+      )
     );
     return ResponseHelper.created(res, toReceiptDetailDto(receipt), "Receipt created successfully");
   }
