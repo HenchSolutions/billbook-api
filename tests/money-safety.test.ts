@@ -300,6 +300,35 @@ describe.skipIf(!testDb)("money, stock and GST", () => {
     expect([row.taxableAmount, row.cgstAmount]).toEqual(["-100.00", "-9.00"]);
   });
 
+  test("the activity log filters by record, person and Indian calendar day", async () => {
+    const { db } = await import("../src/db/client.js");
+    const { auditLogs } = await import("../src/db/schema/index.js");
+    const { businessId } = await must("GET", "/audit").then((d) => d.logs[0]);
+    const at = (created_at: string, resource_type: string) => ({
+      business_id: businessId,
+      user_id: userId,
+      action: "UPDATE",
+      resource_type,
+      created_at: new Date(created_at),
+    });
+    // 11:59 pm on 10 Jan and 12:01 am on 11 Jan in India; both are 10 Jan in UTC.
+    await db
+      .insert(auditLogs)
+      .values([at("2025-01-10T18:29:00Z", "PARTY"), at("2025-01-10T18:31:00Z", "ITEM")]);
+
+    const types = async (query: string) =>
+      (await must("GET", `/audit?${query}`)).logs.map((l: Json) => l.resourceType);
+    expect(await types("startDate=2025-01-10&endDate=2025-01-10")).toEqual(["PARTY"]);
+    expect(await types("startDate=2025-01-11&endDate=2025-01-11")).toEqual(["ITEM"]);
+    const both = "startDate=2025-01-10&endDate=2025-01-11";
+    expect(await types(`${both}&resourceType=ITEM,PARTY&userId=${userId}`)).toHaveLength(2);
+    expect(await types(`${both}&resourceType=UNIT`)).toEqual([]);
+    expect(await types(`${both}&userId=${userId + 100000}`)).toEqual([]);
+    expect(await types(`${both}&action=DELETE`)).toEqual([]);
+    expect((await must("GET", "/audit/users")).users.map((u: Json) => u.id)).toContain(userId);
+    expect((await send("GET", "/audit?startDate=nonsense")).status).toBe(400);
+  });
+
   test("list totals cover every matching bill, not just the page, and leave drafts out", async () => {
     const buyer = await customer("Totals");
     const stock = await batch("10");

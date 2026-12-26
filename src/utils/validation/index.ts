@@ -86,7 +86,7 @@ export {
 
 export { CreditNoteSchema, SetCreditNoteAllocationsSchema } from "./creditnote.js";
 
-export { AuditActionSchema } from "./audit.js";
+export { AuditActionSchema, AuditQuerySchema, type AuditFilters } from "./audit.js";
 
 export {
   DashboardQuerySchema,

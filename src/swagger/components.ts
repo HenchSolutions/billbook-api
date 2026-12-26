@@ -2790,6 +2790,7 @@ export const swaggerComponents = {
         invoiceNumber: { type: "string" as const, example: "INV-000001" },
         invoiceType: { type: "string" as const, example: "SALE_INVOICE" },
         partyName: { type: "string" as const, nullable: true },
+        partyGstin: { type: "string" as const, nullable: true },
         taxableAmount: { type: "string" as const, example: "5000.00" },
         invoiceDate: { type: "string" as const, format: "date-time" },
         cgstAmount: { type: "string" as const, example: "450.00" },

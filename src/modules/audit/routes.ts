@@ -17,6 +17,11 @@ router.get(
 );
 
 router.get(
+  "/users",
+  asyncHandler((req, res) => auditController.getAuditUsers(req, res))
+);
+
+router.get(
   "/by-action",
   asyncHandler((req, res) => auditController.getAuditLogsByAction(req, res))
 );

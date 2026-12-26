@@ -1,5 +1,6 @@
 import type { AuditLogListResponseDto } from "../../dtos/index.js";
 import { toAuditLogResponseDto } from "../../dtos/index.js";
+import type { AuditFilters } from "../../utils/validation/index.js";
 import { enrichAuditLogsWithReadableData } from "./enricher.js";
 import { auditRepository } from "./repository.js";
 
@@ -31,11 +32,12 @@ export class AuditService {
   async getAuditLogs(
     businessId: number,
     page: number = 1,
-    pageSize: number = 20
+    pageSize: number = 20,
+    filters: AuditFilters = {}
   ): Promise<AuditLogListResponseDto> {
     const limit = pageSize;
     const offset = (page - 1) * pageSize;
-    const { logs, total } = await auditRepository.getAuditLogs(businessId, limit, offset);
+    const { logs, total } = await auditRepository.getAuditLogs(businessId, limit, offset, filters);
 
     const auditLogs = logs.map(toAuditLogResponseDto);
     const enrichedLogs = await enrichAuditLogsWithReadableData(businessId, auditLogs);
@@ -48,30 +50,15 @@ export class AuditService {
     };
   }
 
-  async getAuditLogsByAction(
-    businessId: number,
-    action: string,
-    page: number = 1,
-    pageSize: number = 20
-  ): Promise<AuditLogListResponseDto> {
-    const limit = pageSize;
-    const offset = (page - 1) * pageSize;
-    const { logs, total } = await auditRepository.getAuditLogsByAction(
-      businessId,
-      action,
-      limit,
-      offset
-    );
-
-    const auditLogs = logs.map(toAuditLogResponseDto);
-    const enrichedLogs = await enrichAuditLogsWithReadableData(businessId, auditLogs);
-
-    return {
-      logs: enrichedLogs,
-      page,
-      pageSize,
-      count: total,
-    };
+  /** People who appear in this business's log, for the "who" filter. */
+  async getAuditUsers(businessId: number) {
+    const rows = await auditRepository.getAuditUsers(businessId);
+    return rows
+      .map((row) => ({
+        id: row.id,
+        name: [row.firstName, row.lastName].filter(Boolean).join(" ").trim() || row.email,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
   }
 
   async getAuditLogsByResource(

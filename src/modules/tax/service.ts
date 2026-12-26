@@ -84,6 +84,7 @@ export class TaxService {
       invoiceNumber: item.invoiceNumber,
       invoiceType: item.invoiceType,
       partyName: item.partyName,
+      partyGstin: item.partyGstin,
       invoiceDate: item.invoiceDate,
       taxableAmount: toMoneyString(item.taxableAmount),
       cgstAmount: toMoneyString(item.cgstAmount),

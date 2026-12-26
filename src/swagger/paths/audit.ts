@@ -14,6 +14,26 @@ export const swaggerPathsAudit = {
           in: "query" as const,
           schema: { type: "integer" as const, default: 20 },
         },
+        { name: "action", in: "query" as const, schema: { type: "string" as const } },
+        {
+          name: "resourceType",
+          in: "query" as const,
+          description: "One or more record types, comma-separated",
+          schema: { type: "string" as const, example: "STOCK_ENTRY,STOCK_ADJUSTMENT" },
+        },
+        { name: "userId", in: "query" as const, schema: { type: "integer" as const } },
+        {
+          name: "startDate",
+          in: "query" as const,
+          description: "First day, Indian time",
+          schema: { type: "string" as const, format: "date" },
+        },
+        {
+          name: "endDate",
+          in: "query" as const,
+          description: "Last day, Indian time",
+          schema: { type: "string" as const, format: "date" },
+        },
       ],
       responses: {
         "200": {
@@ -24,6 +44,17 @@ export const swaggerPathsAudit = {
             },
           },
         },
+        "403": { $ref: "#/components/responses/Forbidden" },
+      },
+    },
+  },
+  "/api/audit/users": {
+    get: {
+      summary: "List people who appear in the audit log",
+      tags: ["Audit"],
+      security: [{ BearerAuth: [] }],
+      responses: {
+        "200": { description: "`data.users`: `{ id, name }[]`" },
         "403": { $ref: "#/components/responses/Forbidden" },
       },
     },

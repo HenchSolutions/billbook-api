@@ -32,6 +32,7 @@ export interface ItemizedTaxItemDto {
   invoiceNumber: string;
   invoiceType: string;
   partyName: string | null;
+  partyGstin: string | null;
   invoiceDate: Date | string;
   taxableAmount: string;
   cgstAmount: string;

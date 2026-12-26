@@ -61,6 +61,7 @@ export class TaxRepository {
         invoiceNumber: invoices.invoice_number,
         invoiceType: invoices.invoice_type,
         partyName: parties.name,
+        partyGstin: parties.gstin,
         invoiceDate: invoices.invoice_date,
         taxableAmount: signed(invoices.sub_total),
         cgstAmount: signed(invoices.cgst_amount),

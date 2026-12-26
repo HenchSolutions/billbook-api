@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, isNull, lte, or } from "drizzle-orm";
 import { db } from "../../db/client.js";
 import {
   auditLogs,
@@ -16,6 +16,7 @@ import {
 } from "../../db/schema/index.js";
 import type { AuditLookupIds, AuditLookupRows } from "../../types/audit.types.js";
 import { getClientIpFromContext } from "../../utils/request-context.js";
+import type { AuditFilters } from "../../utils/validation/index.js";
 
 export class AuditRepository {
   async createAuditLog(data: {
@@ -59,40 +60,48 @@ export class AuditRepository {
   /**
    * Returns paginated audit logs with total count for proper pagination.
    */
-  async getAuditLogs(businessId: number, limit: number = 50, offset: number = 0) {
-    const [logs, totalResult] = await Promise.all([
-      db
-        .select()
-        .from(auditLogs)
-        .where(eq(auditLogs.business_id, businessId))
-        .orderBy(desc(auditLogs.created_at))
-        .limit(limit)
-        .offset(offset),
-      db.select({ total: count() }).from(auditLogs).where(eq(auditLogs.business_id, businessId)),
-    ]);
-
-    return { logs, total: totalResult[0]?.total ?? 0 };
-  }
-
-  async getAuditLogsByAction(
+  async getAuditLogs(
     businessId: number,
-    action: string,
     limit: number = 50,
-    offset: number = 0
+    offset: number = 0,
+    filters: AuditFilters = {}
   ) {
-    const whereClause = and(eq(auditLogs.business_id, businessId), eq(auditLogs.action, action));
+    const { action, resourceType, userId, startDate, endDate } = filters;
+    const whereClause = and(
+      eq(auditLogs.business_id, businessId),
+      action ? eq(auditLogs.action, action) : undefined,
+      resourceType ? inArray(auditLogs.resource_type, resourceType) : undefined,
+      userId ? eq(auditLogs.user_id, userId) : undefined,
+      startDate
+        ? gte(auditLogs.created_at, new Date(`${startDate}T00:00:00.000+05:30`))
+        : undefined,
+      endDate ? lte(auditLogs.created_at, new Date(`${endDate}T23:59:59.999+05:30`)) : undefined
+    );
     const [logs, totalResult] = await Promise.all([
       db
         .select()
         .from(auditLogs)
         .where(whereClause)
-        .orderBy(desc(auditLogs.created_at))
+        .orderBy(desc(auditLogs.created_at), desc(auditLogs.id))
         .limit(limit)
         .offset(offset),
       db.select({ total: count() }).from(auditLogs).where(whereClause),
     ]);
 
     return { logs, total: totalResult[0]?.total ?? 0 };
+  }
+
+  async getAuditUsers(businessId: number) {
+    return db
+      .selectDistinct({
+        id: users.id,
+        firstName: users.first_name,
+        lastName: users.last_name,
+        email: users.email,
+      })
+      .from(auditLogs)
+      .innerJoin(users, eq(auditLogs.user_id, users.id))
+      .where(eq(auditLogs.business_id, businessId));
   }
 
   async getAuditLogsByResource(businessId: number, resourceType: string, resourceId: number) {
