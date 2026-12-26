@@ -46,9 +46,24 @@ export class OutboundPaymentController {
         notes: row.notes,
         payeeName: row.payee_name,
         expenseCategory: row.expense_category,
+        paidAt: row.paid_at,
         createdAt: row.created_at,
       },
       "Outbound payment recorded"
+    );
+  }
+
+  async cancel(req: Request, res: Response) {
+    const row = await outboundPaymentService.cancelOutbound(
+      parsePathId(req.params.paymentId, "paymentId"),
+      getBusinessId(req),
+      getUserId(req),
+      getUser(req).role
+    );
+    return ResponseHelper.success(
+      res,
+      { id: row.id, paymentNumber: row.payment_number, cancelledAt: row.cancelled_at },
+      "Payment cancelled"
     );
   }
 

@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, isNotNull, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import type { InvoiceType } from "../../constants/enums.js";
 import {
   INVOICE_STATUS_FINAL,
@@ -71,6 +71,7 @@ export class ReportingRepository {
       .where(
         and(
           eq(receipts.business_id, businessId),
+          isNull(receipts.cancelled_at),
           gte(receipts.received_at, start),
           lte(receipts.received_at, end)
         )
@@ -160,6 +161,7 @@ export class ReportingRepository {
         invoiceId: payments.invoice_id,
         payeeName: payments.payee_name,
         expenseCategory: payments.expense_category,
+        paidAt: payments.paid_at,
         createdAt: payments.created_at,
       })
       .from(payments)
@@ -168,11 +170,12 @@ export class ReportingRepository {
         and(
           eq(payments.business_id, businessId),
           isNotNull(payments.payment_category),
-          gte(payments.created_at, start),
-          lte(payments.created_at, end)
+          isNull(payments.cancelled_at),
+          gte(payments.paid_at, start),
+          lte(payments.paid_at, end)
         )
       )
-      .orderBy(desc(payments.created_at), desc(payments.id))
+      .orderBy(desc(payments.paid_at), desc(payments.id))
       .limit(limit);
   }
 
@@ -195,7 +198,9 @@ export class ReportingRepository {
         totalAmount: sql<string>`coalesce(sum(cast(${receipts.total_amount} as numeric)), 0)::text`,
       })
       .from(receipts)
-      .where(and(eq(receipts.business_id, businessId), ...dateFilter));
+      .where(
+        and(eq(receipts.business_id, businessId), isNull(receipts.cancelled_at), ...dateFilter)
+      );
 
     return {
       count: Number(rows[0]?.count ?? 0),
@@ -314,10 +319,7 @@ export class ReportingRepository {
   async getDashboardPayoutTotals(businessId: number, startDate: Date | null, endDate: Date | null) {
     const dateFilter =
       startDate && endDate
-        ? [
-            gte(payments.created_at, startOfDay(startDate)),
-            lte(payments.created_at, endOfDay(endDate)),
-          ]
+        ? [gte(payments.paid_at, startOfDay(startDate)), lte(payments.paid_at, endOfDay(endDate))]
         : [];
 
     const rows = await db
@@ -330,6 +332,7 @@ export class ReportingRepository {
         and(
           eq(payments.business_id, businessId),
           isNotNull(payments.payment_category),
+          isNull(payments.cancelled_at),
           ...dateFilter
         )
       );

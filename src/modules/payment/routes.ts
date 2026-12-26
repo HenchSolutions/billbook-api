@@ -1,6 +1,7 @@
 import { Router } from "express";
 import {
   authenticateUser,
+  authorizeRole,
   enforceBusinessScope,
   requirePermission,
 } from "../../middleware/auth.js";
@@ -26,6 +27,11 @@ router.get(
   "/outbound/:paymentId/pdf",
   requirePermission("payment.outbound.pdf"),
   asyncHandler((req, res) => outboundPaymentController.getPdf(req, res))
+);
+router.post(
+  "/outbound/:paymentId/cancel",
+  authorizeRole("OWNER"),
+  asyncHandler((req, res) => outboundPaymentController.cancel(req, res))
 );
 
 export default router;

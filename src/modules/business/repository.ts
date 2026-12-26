@@ -1,4 +1,4 @@
-import { eq, and, sql, desc, gte, lte, inArray, isNotNull } from "drizzle-orm";
+import { eq, and, sql, desc, gte, lte, inArray, isNotNull, isNull } from "drizzle-orm";
 import {
   INVOICE_STATUS_FINAL,
   INVOICE_TYPE_SALE_INVOICE,
@@ -47,7 +47,7 @@ function zonedDayMatchInvoiceDate(col: typeof invoices.invoice_date, tz: Dashboa
 function zonedMonthMatchTs(
   col:
     | typeof creditNotes.updated_at
-    | typeof payments.created_at
+    | typeof payments.paid_at
     | typeof invoices.created_at
     | typeof creditNoteAllocations.created_at,
   tz: DashboardTz
@@ -689,7 +689,8 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
         and(
           eq(payments.business_id, businessId),
           eq(payments.payment_category, "EXPENSE"),
-          zonedMonthMatchTs(payments.created_at, tz)
+          isNull(payments.cancelled_at),
+          zonedMonthMatchTs(payments.paid_at, tz)
         )
       );
     return rows[0]?.sum ?? "0";
@@ -774,8 +775,9 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
         and(
           eq(payments.business_id, businessId),
           eq(payments.payment_category, "EXPENSE"),
-          gte(payments.created_at, start),
-          lte(payments.created_at, end)
+          isNull(payments.cancelled_at),
+          gte(payments.paid_at, start),
+          lte(payments.paid_at, end)
         )
       );
     return rows[0]?.sum ?? "0";
@@ -813,13 +815,19 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
           t: sql<string>`COALESCE(SUM(CAST(${receipts.total_amount} AS numeric)), 0)::text`,
         })
         .from(receipts)
-        .where(eq(receipts.business_id, businessId)),
+        .where(and(eq(receipts.business_id, businessId), isNull(receipts.cancelled_at))),
       db
         .select({
           t: sql<string>`COALESCE(SUM(CAST(${payments.amount} AS numeric)), 0)::text`,
         })
         .from(payments)
-        .where(and(eq(payments.business_id, businessId), isNotNull(payments.payment_category))),
+        .where(
+          and(
+            eq(payments.business_id, businessId),
+            isNotNull(payments.payment_category),
+            isNull(payments.cancelled_at)
+          )
+        ),
     ]);
     const a = Number(rec[0]?.t ?? 0);
     const b = Number(pay[0]?.t ?? 0);
@@ -1045,7 +1053,13 @@ export class BusinessRepository extends BaseRepository<typeof businesses> {
         sum: sql<string>`COALESCE(SUM(CAST(${payments.amount} AS numeric)), 0)::text`,
       })
       .from(payments)
-      .where(and(eq(payments.business_id, businessId), eq(payments.payment_category, "EXPENSE")));
+      .where(
+        and(
+          eq(payments.business_id, businessId),
+          eq(payments.payment_category, "EXPENSE"),
+          isNull(payments.cancelled_at)
+        )
+      );
     return rows[0]?.sum ?? "0";
   }
 }

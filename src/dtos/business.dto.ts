@@ -23,15 +23,20 @@ export interface BusinessBankAccountResponseDto {
   updatedAt: Date;
 }
 
+/** Staff get only the last 4 digits: enough to pick the account for a bill. */
 export function toBusinessBankAccountResponseDto(
-  row: BusinessBankAccountRow
+  row: BusinessBankAccountRow,
+  viewerRole: string
 ): BusinessBankAccountResponseDto {
   return {
     id: row.id,
     businessId: row.business_id,
     label: row.label ?? null,
     accountHolderName: row.account_holder_name,
-    bankAccountNumber: row.bank_account_number,
+    bankAccountNumber:
+      viewerRole === "OWNER"
+        ? row.bank_account_number
+        : row.bank_account_number.slice(-4).padStart(row.bank_account_number.length, "X"),
     bankName: row.bank_name ?? null,
     branchName: row.branch_name ?? null,
     ifscCode: row.ifsc_code ?? null,

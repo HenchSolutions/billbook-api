@@ -32,6 +32,7 @@ interface StatementPdfParty {
 export interface StatementPdfEntry {
   entryDate: Date;
   entryType: string;
+  referenceType?: string | null;
   documentNumber?: string | null;
   debitAmount?: string | null;
   creditAmount?: string | null;
@@ -222,7 +223,8 @@ function StatementDocument({ data }: { data: PartyStatementPdfData }) {
           el(
             Text,
             { style: [styles.cellText, styles.colType] },
-            ENTRY_LABELS[e.entryType] ?? e.entryType
+            (ENTRY_LABELS[e.entryType] ?? e.entryType) +
+              (e.referenceType?.endsWith("_VOID") ? " cancelled" : "")
           ),
           el(Text, { style: [styles.cellText, styles.colRef] }, e.documentNumber ?? "—"),
           el(

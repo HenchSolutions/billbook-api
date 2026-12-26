@@ -14,6 +14,7 @@ export type ReceiptWithRelations = {
   notes: string | null;
   received_at: Date;
   created_at: Date;
+  cancelled_at: Date | null;
   party?: { name: string | null } | null;
   allocations?: Array<{
     id: number;

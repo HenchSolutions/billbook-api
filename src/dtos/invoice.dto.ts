@@ -83,6 +83,8 @@ export interface InvoicePaymentLineDto extends PaymentResponseDto {
   creditNoteNumber: string | null;
   /** Outbound voucher no. (e.g. PAY-000001) when source is OUTBOUND_REFUND */
   outboundPaymentNumber?: string | null;
+  /** The day the money moved; `createdAt` is when it was typed in. */
+  paidAt: Date;
 }
 
 export interface InvoiceResponseDto {
@@ -287,33 +289,37 @@ export function mergeInvoicePaymentLines(
   receiptRows: ReceiptAllocRow[],
   creditNoteRows: CreditNoteAllocRow[] = []
 ): InvoicePaymentLineDto[] {
-  const fromPayments: InvoicePaymentLineDto[] = (invoice.payments || []).map((p) => {
-    if (p.payment_category === "SALE_RETURN_REFUND") {
+  const fromPayments: InvoicePaymentLineDto[] = (invoice.payments || [])
+    .filter((p) => !p.cancelled_at)
+    .map((p) => {
+      if (p.payment_category === "SALE_RETURN_REFUND") {
+        return {
+          id: p.id,
+          invoiceId: p.invoice_id as number,
+          amount: p.amount,
+          paymentMethod: p.payment_method,
+          referenceNumber: p.reference_number,
+          notes: p.notes,
+          createdAt: p.created_at,
+          paidAt: p.paid_at,
+          source: "OUTBOUND_REFUND",
+          receiptId: null,
+          receiptNumber: null,
+          creditNoteId: null,
+          creditNoteNumber: null,
+          outboundPaymentNumber: p.payment_number ?? null,
+        };
+      }
       return {
-        id: p.id,
-        invoiceId: p.invoice_id as number,
-        amount: p.amount,
-        paymentMethod: p.payment_method,
-        referenceNumber: p.reference_number,
-        notes: p.notes,
-        createdAt: p.created_at,
-        source: "OUTBOUND_REFUND",
+        ...toPaymentResponseDto(p),
+        paidAt: p.paid_at,
+        source: "LEGACY_PAYMENT",
         receiptId: null,
         receiptNumber: null,
         creditNoteId: null,
         creditNoteNumber: null,
-        outboundPaymentNumber: p.payment_number ?? null,
       };
-    }
-    return {
-      ...toPaymentResponseDto(p),
-      source: "LEGACY_PAYMENT",
-      receiptId: null,
-      receiptNumber: null,
-      creditNoteId: null,
-      creditNoteNumber: null,
-    };
-  });
+    });
   const fromReceipt: InvoicePaymentLineDto[] = receiptRows.map((r) => ({
     id: r.allocation.id,
     invoiceId: r.allocation.invoice_id,
@@ -322,6 +328,7 @@ export function mergeInvoicePaymentLines(
     referenceNumber: r.receipt.reference_number,
     notes: r.receipt.notes,
     createdAt: r.allocation.created_at,
+    paidAt: r.receipt.received_at,
     source: "RECEIPT_ALLOCATION",
     receiptId: r.receipt.id,
     receiptNumber: r.receipt.receipt_number,
@@ -336,6 +343,7 @@ export function mergeInvoicePaymentLines(
     referenceNumber: r.creditNote.credit_note_number,
     notes: r.creditNote.reason,
     createdAt: r.allocation.created_at,
+    paidAt: r.allocation.created_at,
     source: "CREDIT_NOTE_ALLOCATION",
     receiptId: null,
     receiptNumber: null,

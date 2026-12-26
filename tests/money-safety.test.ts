@@ -658,6 +658,186 @@ describe.skipIf(!testDb)("money, stock and GST", () => {
     ).toEqual([]);
   });
 
+  test("cancelling a receipt puts back what the customer owes, once", async () => {
+    const [party, entry] = [await customer("Wrong amount"), await batch("5")];
+    const bill = await finalSale(party, entry, "1");
+    const paid = await must("POST", "/receipts", {
+      partyId: party,
+      totalAmount: "150.00",
+      paymentMethod: "CASH",
+      receivedAt: "2026-06-16T06:30:00.000Z",
+      allocations: [{ invoiceId: bill.id, amount: "118.00" }],
+    });
+    expect(await balance(party)).toBe("-32.00");
+    const received = async () =>
+      (
+        await must("GET", "/reports/receipt-register?startDate=2026-06-16&endDate=2026-06-16")
+      ).receipts.map((r: Json) => r.id);
+    expect(await received()).toContain(paid.id);
+
+    const cancel = () => send("POST", `/receipts/${paid.id}/cancel`);
+    expect((await atOnce(4, cancel)).sort()).toEqual([200, 409, 409, 409]);
+    expect(await balance(party)).toBe("118.00");
+    expect(await received()).not.toContain(paid.id);
+    expect((await must("GET", `/invoices/${bill.id}`)).dueAmount).toBe("118.00");
+    const again = await must("GET", `/receipts/${paid.id}`);
+    expect([again.allocatedAmount, again.unallocatedAmount]).toEqual(["0.00", "0.00"]);
+    expect(again.cancelledAt).toBeTruthy();
+
+    const reuse = { allocations: [{ invoiceId: bill.id, amount: "118.00" }] };
+    expect((await send("PUT", `/receipts/${paid.id}/allocations`, reuse)).status).toBe(409);
+    const { parties } = await must("GET", "/reports/debt-register?limit=500");
+    const row = parties.find((p: Json) => p.partyId === party);
+    expect([row.totalPaid, row.outstanding]).toEqual(["0.00", "118.00"]);
+  });
+
+  test("a receipt re-allocated while it is being cancelled leaves nothing paid", async () => {
+    const [party, entry] = [await customer("Cancel race"), await batch("10")];
+    for (let i = 0; i < 6; i++) {
+      const bill = await finalSale(party, entry, "1");
+      const { id } = await must("POST", "/receipts", {
+        partyId: party,
+        totalAmount: "118.00",
+        paymentMethod: "CASH",
+        allocations: [{ invoiceId: bill.id, amount: "100.00" }],
+      });
+      const full = { allocations: [{ invoiceId: bill.id, amount: "118.00" }] };
+      await Promise.all([
+        send("PUT", `/receipts/${id}/allocations`, full),
+        send("POST", `/receipts/${id}/cancel`),
+        send("PUT", `/receipts/${id}/allocations`, full),
+      ]);
+      expect((await must("GET", `/invoices/${bill.id}`)).dueAmount).toBe("118.00");
+    }
+  });
+
+  test("a vendor payment keeps the day it was made, and cancelling it undoes it", async () => {
+    const bill = await draft({
+      partyId: vendorId,
+      invoiceType: "PURCHASE_INVOICE",
+      items: [{ itemId, itemName: "Pan", quantity: "1", unitPrice: "100.00" }],
+    });
+    expect((await finalize(bill.id)).status).toBe(200);
+    const before = await balance(vendorId);
+    const register = async () =>
+      (
+        await must("GET", "/reports/payout-register?startDate=2026-06-10&endDate=2026-06-10")
+      ).payouts.map((p: Json) => p.id);
+
+    const paid = await must("POST", `/invoices/${bill.id}/supplier-payments`, {
+      amount: "50.00",
+      paymentMethod: "CASH",
+      paidAt: "2026-06-10T06:30:00.000Z",
+    });
+    const id = paid.payment.id;
+    expect(paid.payment.paidAt).toBe("2026-06-10T06:30:00.000Z");
+    expect(await register()).toContain(id);
+    expect(await balance(vendorId)).not.toBe(before);
+
+    const cancel = () => send("POST", `/payments/outbound/${id}/cancel`);
+    expect((await atOnce(4, cancel)).sort()).toEqual([200, 409, 409, 409]);
+    expect(await balance(vendorId)).toBe(before);
+    expect(await register()).not.toContain(id);
+    const after = await must("GET", `/invoices/${bill.id}`);
+    expect([after.paidAmount, after.payments]).toEqual(["0.00", []]);
+
+    const rent = await must("POST", "/payments/outbound", {
+      category: "EXPENSE",
+      payeeName: "Landlord",
+      amount: "500.00",
+      paymentMethod: "CASH",
+      paidAt: "2026-06-10T06:30:00.000Z",
+    });
+    expect(await register()).toContain(rent.id);
+    expect((await send("POST", `/payments/outbound/${rent.id}/cancel`)).status).toBe(200);
+    expect(await register()).not.toContain(rent.id);
+  });
+
+  test("cancelling a refund makes the return owed to the customer again", async () => {
+    const [party, entry] = [await customer("Refund undone"), await batch("5")];
+    const back = await saleReturn(await finalSale(party, entry, "1"), "1");
+    expect((await finalize(back.id)).status).toBe(200);
+    const [balanceBefore, before] = [
+      await balance(party),
+      await must("GET", `/invoices/${back.id}`),
+    ];
+    const refund = await must("POST", "/payments/outbound", {
+      category: "SALE_RETURN_REFUND",
+      partyId: party,
+      invoiceId: back.id,
+      amount: "118.00",
+      paymentMethod: "CASH",
+    });
+    expect(await balance(party)).not.toBe(balanceBefore);
+    expect((await send("POST", `/payments/outbound/${refund.id}/cancel`)).status).toBe(200);
+    expect(await balance(party)).toBe(balanceBefore);
+    const after = await must("GET", `/invoices/${back.id}`);
+    expect([after.dueAmount, after.payments]).toEqual([before.dueAmount, []]);
+  });
+
+  test("staff can't cancel payments, change settings or see full account numbers", async () => {
+    const { db } = await import("../src/db/client.js");
+    const s = await import("../src/db/schema/index.js");
+    const { createTokenPair } = await import("../src/utils/jwt.js");
+    const businessId = (await must("GET", "/auth/me")).business.id;
+    const email = `staff-${stamp}@test.local`;
+    const [user] = await db.insert(s.users).values({ email, password_hash: "x" }).returning();
+    const [group] = await db
+      .insert(s.roleGroups)
+      .values({ business_id: businessId, name: `Old ${stamp}`, is_active: true })
+      .returning();
+    const pages = ["page.invoices", "page.receipts", "page.payments_outbound", "page.profile"];
+    await db
+      .insert(s.roleGroupPermissions)
+      .values(
+        [...pages, "page.settings"].map((key) => ({ role_group_id: group.id, permission_key: key }))
+      );
+    await db.insert(s.businessUsers).values({
+      business_id: businessId,
+      user_id: user.id,
+      role: "STAFF",
+      role_group_id: group.id,
+      is_active: true,
+    });
+    // A group saved before settings became owner-only can still be opened and saved.
+    const old = await must("GET", `/business/role-groups/${group.id}`);
+    expect(old.permissionKeys).toContain("page.settings");
+    await must("PUT", `/business/role-groups/${group.id}`, { permissionKeys: old.permissionKeys });
+    expect((await must("GET", "/business/permissions/catalog")).keys).not.toContain(
+      "page.settings"
+    );
+
+    const staff = createTokenPair({
+      userId: user.id,
+      email,
+      businessId,
+      role: "STAFF",
+    }).accessToken;
+    const as = (method: string, path: string, body?: unknown) => send(method, path, body, staff);
+
+    expect((await as("GET", "/auth/me")).body.data.user.pages).not.toContain("page.settings");
+    const [account] = (await as("GET", "/business/bank-accounts")).body.data.bankAccounts;
+    expect(account.bankAccountNumber).toBe("XXXXX6789");
+    const profile = await as("GET", "/business/profile");
+    expect(JSON.stringify(profile.body)).not.toContain("123456789");
+
+    const party = await customer("Staff");
+    const receipt = await must("POST", "/receipts", {
+      partyId: party,
+      totalAmount: "10.00",
+      paymentMethod: "CASH",
+    });
+    const refused = await Promise.all([
+      as("POST", `/receipts/${receipt.id}/cancel`),
+      as("POST", "/payments/outbound/1/cancel"),
+      as("PUT", "/business/settings", { defaultDueDays: 1 }),
+      as("PATCH", `/business/bank-accounts/${account.id}`, { bankName: "Mine" }),
+      as("DELETE", `/business/bank-accounts/${account.id}`),
+      as("POST", "/business/bank-accounts", {}),
+    ]);
+    expect(refused.map((r) => r.status)).toEqual([403, 403, 403, 403, 403, 403]);
+  });
+
   test("the balance of a customer who isn't yours is not found", async () => {
     expect((await send("GET", "/parties/99999999/balance")).status).toBe(404);
   });

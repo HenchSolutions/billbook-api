@@ -58,6 +58,7 @@ export const BUSINESS_TRANSACTION_KINDS = [
   "EXPENSE",
   "INVOICE_OTHER",
   "PAYMENT_OTHER",
+  "PAYMENT_CANCELLED",
 ] as const;
 export type BusinessTransactionKind = (typeof BUSINESS_TRANSACTION_KINDS)[number];
 

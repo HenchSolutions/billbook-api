@@ -32,6 +32,7 @@ export interface ReceiptDetailDto {
   notes: string | null;
   receivedAt: Date;
   createdAt: Date;
+  cancelledAt: Date | null;
   allocations: ReceiptAllocationDetailDto[];
 }
 
@@ -49,6 +50,7 @@ export function toReceiptDetailDto(receipt: ReceiptWithRelations): ReceiptDetail
       totalAmount: receipt.total_amount,
       invoiceAllocationsSum: allocSum,
       openingBalanceSettlementAmount: receipt.opening_balance_settlement_amount,
+      cancelled: receipt.cancelled_at != null,
     });
   return {
     id: receipt.id,
@@ -65,6 +67,7 @@ export function toReceiptDetailDto(receipt: ReceiptWithRelations): ReceiptDetail
     notes: receipt.notes,
     receivedAt: receipt.received_at,
     createdAt: receipt.created_at,
+    cancelledAt: receipt.cancelled_at,
     allocations,
   };
 }

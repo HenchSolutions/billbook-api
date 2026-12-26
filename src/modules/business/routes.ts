@@ -1,6 +1,7 @@
 import { Router } from "express";
 import {
   authenticateUser,
+  authorizeRole,
   enforceBusinessScope,
   requireAnyPermission,
   requirePermission,
@@ -69,19 +70,19 @@ router.get(
 
 router.post(
   "/bank-accounts",
-  requirePermission("business.profile.update"),
+  authorizeRole("OWNER"),
   asyncHandler((req, res) => businessController.createBankAccount(req, res))
 );
 
 router.patch(
   "/bank-accounts/:bankAccountId",
-  requirePermission("business.profile.update"),
+  authorizeRole("OWNER"),
   asyncHandler((req, res) => businessController.updateBankAccount(req, res))
 );
 
 router.delete(
   "/bank-accounts/:bankAccountId",
-  requirePermission("business.profile.update"),
+  authorizeRole("OWNER"),
   asyncHandler((req, res) => businessController.deleteBankAccount(req, res))
 );
 
@@ -93,7 +94,7 @@ router.get(
 
 router.put(
   "/settings",
-  requirePermission("business.settings.update"),
+  authorizeRole("OWNER"),
   asyncHandler((req, res) => businessController.updateSettings(req, res))
 );
 

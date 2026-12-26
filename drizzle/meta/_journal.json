@@ -120,6 +120,13 @@
       "when": 1782000000000,
       "tag": "0016_user_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1782100000000,
+      "tag": "0017_payment_dates_and_cancellation",
+      "breakpoints": true
     }
   ]
 }

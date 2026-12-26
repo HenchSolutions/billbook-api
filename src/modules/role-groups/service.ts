@@ -1,6 +1,6 @@
 import { ApiError, ErrorCode } from "../../constants/index.js";
 import {
-  ALL_PAGE_PERMISSION_KEYS,
+  GRANTABLE_PAGE_KEYS,
   PERMISSION_CATALOG,
   assertEveryCapabilityIsCoveredBySomePage,
 } from "../../constants/permissions.js";
@@ -23,15 +23,15 @@ export class RoleGroupService {
     walk(PERMISSION_CATALOG);
 
     if (
-      listedKeys.size !== ALL_PAGE_PERMISSION_KEYS.length ||
-      ALL_PAGE_PERMISSION_KEYS.some((key) => !listedKeys.has(key))
+      listedKeys.size !== GRANTABLE_PAGE_KEYS.length ||
+      GRANTABLE_PAGE_KEYS.some((key) => !listedKeys.has(key))
     ) {
       throw new ApiError(500, "Page permission catalog is out of sync with page keys", {
         code: ErrorCode.BAD_REQUEST,
       });
     }
 
-    return { keys: ALL_PAGE_PERMISSION_KEYS };
+    return { keys: GRANTABLE_PAGE_KEYS };
   }
 
   async listGroups(businessId: number) {

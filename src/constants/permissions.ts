@@ -153,6 +153,14 @@ export type PagePermissionKey = (typeof PAGE_PERMISSION_KEYS)[number];
 
 export const ALL_PAGE_PERMISSION_KEYS: readonly PagePermissionKey[] = PAGE_PERMISSION_KEYS;
 
+/** Only owners get these pages, even where an older role group still stores the key. */
+const OWNER_ONLY_PAGE_KEYS: readonly string[] = ["page.settings"];
+
+/** Pages an owner can give to a role group. */
+export const GRANTABLE_PAGE_KEYS: readonly PagePermissionKey[] = PAGE_PERMISSION_KEYS.filter(
+  (key) => !OWNER_ONLY_PAGE_KEYS.includes(key)
+);
+
 export function isPagePermissionKey(key: string): key is PagePermissionKey {
   return (PAGE_PERMISSION_KEYS as readonly string[]).includes(key);
 }
@@ -169,6 +177,7 @@ export const PAGE_INVOICES_LEGACY_EXPANSION: readonly PagePermissionKey[] = [
 
 function collectRoleGroupStoredPageKeys(raw: readonly string[], target: Set<string>): void {
   for (const k of raw) {
+    if (OWNER_ONLY_PAGE_KEYS.includes(k)) continue;
     if (k === LEGACY_UNIFIED_INVOICE_PAGE_KEY) {
       for (const p of PAGE_INVOICES_LEGACY_EXPANSION) {
         target.add(p);
@@ -429,7 +438,14 @@ export const PAGE_TO_CAPABILITIES: { readonly [K in PagePermissionKey]: readonly
     "page.reports.debt_register": [...REPORTS_VIEW],
     "page.reports.item_register": [...REPORTS_VIEW],
     "page.reports.payables_register": [...REPORTS_VIEW],
-    "page.profile": ["business.profile.view", "business.profile.update"],
+    "page.profile": [
+      "business.profile.view",
+      "business.profile.update",
+      "business.business_types.view",
+      "business.business_types.manage",
+      "business.industry_types.view",
+      "business.industry_types.manage",
+    ],
     "page.settings": [
       "business.settings.view",
       "business.settings.update",
@@ -488,7 +504,6 @@ export const DEFAULT_STAFF_PAGE_KEYS: readonly PagePermissionKey[] = [
   "page.reports",
   "page.tax",
   "page.profile",
-  "page.settings",
 ];
 
 export function assertEveryCapabilityIsCoveredBySomePage(): void {
@@ -721,12 +736,6 @@ export const PERMISSION_CATALOG: PermissionCatalogNode[] = [
         key: "page.profile",
         label: "Profile",
         description: "Organization profile and branding fields.",
-      },
-      {
-        type: "permission",
-        key: "page.settings",
-        label: "Business settings",
-        description: "Business settings, numbering, business types, and industry types.",
       },
       {
         type: "permission",

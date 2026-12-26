@@ -202,6 +202,7 @@ export const RecordPaymentSchema = z.object({
   paymentMethod: z.enum(PAYMENT_METHODS),
   referenceNumber: z.string().optional(),
   notes: z.string().optional(),
+  paidAt: z.string().datetime().optional(),
 });
 
 /** Optional client metadata stored on the communication row (audit). */

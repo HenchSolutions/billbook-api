@@ -52,6 +52,8 @@ export const receipts = pgTable(
       .default("0.00")
       .notNull(),
     created_at: timestamp("created_at").defaultNow().notNull(),
+    /** Set once cancelled: the row keeps its number but counts in no total. */
+    cancelled_at: timestamp("cancelled_at"),
   },
   (table) => ({
     businessIdx: index("idx_receipts_business_id").on(table.business_id),

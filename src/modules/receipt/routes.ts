@@ -1,6 +1,7 @@
 import { Router } from "express";
 import {
   authenticateUser,
+  authorizeRole,
   enforceBusinessScope,
   requirePermission,
 } from "../../middleware/auth.js";
@@ -36,6 +37,11 @@ router.put(
   "/:receiptId/allocations",
   requirePermission("receipt.update_allocations"),
   asyncHandler((req, res) => receiptController.setAllocations(req, res))
+);
+router.post(
+  "/:receiptId/cancel",
+  authorizeRole("OWNER"),
+  asyncHandler((req, res) => receiptController.cancelReceipt(req, res))
 );
 
 export default router;

@@ -128,6 +128,29 @@ export const swaggerPathsReceipts = {
       },
     },
   },
+  "/api/receipts/{receiptId}/cancel": {
+    post: {
+      summary: "Cancel a receipt",
+      description:
+        "Owner only. Reverses the party ledger entry and removes its allocations; the receipt stays listed with `cancelledAt`.",
+      tags: ["Receipts"],
+      security: [{ BearerAuth: [] }],
+      parameters: [
+        {
+          name: "receiptId",
+          in: "path" as const,
+          required: true,
+          schema: { type: "integer" as const },
+        },
+      ],
+      responses: {
+        "200": { description: "Cancelled" },
+        "403": { $ref: "#/components/responses/Forbidden" },
+        "404": { $ref: "#/components/responses/NotFound" },
+        "409": { description: "Already cancelled" },
+      },
+    },
+  },
   "/api/receipts/{receiptId}/pdf": {
     get: {
       summary: "Get receipt PDF (signed URL)",

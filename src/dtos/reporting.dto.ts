@@ -98,6 +98,7 @@ export interface PayoutRegisterRowDto {
   invoiceId: number | null;
   payeeName: string | null;
   expenseCategory: string | null;
+  paidAt: Date;
   createdAt: Date;
 }
 

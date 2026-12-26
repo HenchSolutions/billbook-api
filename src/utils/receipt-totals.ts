@@ -25,6 +25,8 @@ export function receiptTaggedDisplayAmounts(input: {
   totalAmount: MoneyInput;
   invoiceAllocationsSum: MoneyInput;
   openingBalanceSettlementAmount?: MoneyInput;
+  /** A cancelled receipt has nothing left to allocate. */
+  cancelled?: boolean;
 }): {
   totalAmount: string;
   openingBalanceSettlementAmount: string;
@@ -35,7 +37,7 @@ export function receiptTaggedDisplayAmounts(input: {
   const opening = toMoneyString(input.openingBalanceSettlementAmount ?? "0");
   const invoiceSum = toMoneyString(input.invoiceAllocationsSum);
   const allocatedAmount = moneyAdd(invoiceSum, opening);
-  const unallocatedAmount = moneySubtract(total, allocatedAmount);
+  const unallocatedAmount = input.cancelled ? "0.00" : moneySubtract(total, allocatedAmount);
   return {
     totalAmount: total,
     openingBalanceSettlementAmount: opening,

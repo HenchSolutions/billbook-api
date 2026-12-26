@@ -72,7 +72,12 @@ export async function recordBusinessTransactionForLedgerEntry(
       kind = "PAYMENT_OTHER";
     }
   } else if (params.entryType === "PAYMENT") {
-    if (params.referenceType === "RECEIPT" && params.referenceId != null) {
+    if (
+      params.referenceType === "RECEIPT_VOID" ||
+      params.referenceType === "OUTBOUND_PAYMENT_VOID"
+    ) {
+      kind = "PAYMENT_CANCELLED";
+    } else if (params.referenceType === "RECEIPT" && params.referenceId != null) {
       const [r] = await tx
         .select({
           payment_method: receipts.payment_method,
@@ -152,14 +157,15 @@ export async function recordBusinessTransactionForExpensePayment(
     payeeName: string;
     expenseCategory: string | null | undefined;
     createdAt: Date;
+    cancelled?: boolean;
   }
 ): Promise<void> {
   await tx.insert(businessTransactions).values({
     business_id: params.businessId,
     party_id: null,
-    kind: "EXPENSE",
+    kind: params.cancelled ? "PAYMENT_CANCELLED" : "EXPENSE",
     amount: toMoneyString(params.amount),
-    reference_type: "OUTBOUND_PAYMENT",
+    reference_type: params.cancelled ? "OUTBOUND_PAYMENT_VOID" : "OUTBOUND_PAYMENT",
     reference_id: params.paymentId,
     invoice_type: null,
     invoice_number: null,

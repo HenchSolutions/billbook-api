@@ -258,6 +258,7 @@ export class PartyController {
         entries: statement.entries.map((e) => ({
           entryDate: e.entryDate,
           entryType: e.entryType,
+          referenceType: e.referenceType,
           documentNumber: e.documentNumber,
           debitAmount: e.debitAmount,
           creditAmount: e.creditAmount,

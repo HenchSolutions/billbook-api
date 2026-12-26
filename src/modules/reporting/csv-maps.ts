@@ -198,6 +198,7 @@ export function payoutRegisterToCsv(report: PayoutRegisterResponseDto) {
     "invoiceId",
     "payeeName",
     "expenseCategory",
+    "paidAt",
     "createdAt",
   ];
   const rows = report.payouts.map((r) =>
@@ -215,6 +216,7 @@ export function payoutRegisterToCsv(report: PayoutRegisterResponseDto) {
       invoiceId: r.invoiceId ?? "",
       payeeName: r.payeeName ?? "",
       expenseCategory: r.expenseCategory ?? "",
+      paidAt: isoDateTime(r.paidAt),
       createdAt: isoDateTime(r.createdAt),
     })
   );

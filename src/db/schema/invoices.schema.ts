@@ -237,6 +237,10 @@ export const payments = pgTable(
     storage_path: varchar("storage_path", { length: 255 }),
     created_by: integer("created_by").references(() => users.id),
     created_ip: varchar("created_ip", { length: 50 }),
+    /** The day the money was paid; reports and the party ledger go by this, not `created_at`. */
+    paid_at: timestamp("paid_at").defaultNow().notNull(),
+    /** Set once cancelled: the row keeps its number but counts in no total. */
+    cancelled_at: timestamp("cancelled_at"),
   },
   (table) => ({
     businessIdx: index("idx_payments_business_id").on(table.business_id),

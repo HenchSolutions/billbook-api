@@ -202,7 +202,8 @@ export class InvoiceController {
         getUserId(req),
         validated.referenceNumber,
         validated.notes,
-        getUser(req).role
+        getUser(req).role,
+        validated.paidAt ? new Date(validated.paidAt) : undefined
       )
     );
 
@@ -245,6 +246,7 @@ export class InvoiceController {
           notes: validated.notes,
           partyId: inv.party_id,
           invoiceId: id,
+          paidAt: validated.paidAt ? new Date(validated.paidAt) : undefined,
         },
         getUser(req).role
       )
@@ -266,6 +268,7 @@ export class InvoiceController {
           notes: row.notes,
           payeeName: row.payee_name,
           expenseCategory: row.expense_category,
+          paidAt: row.paid_at,
           createdAt: row.created_at,
         },
         allocatedToThisInvoice: validated.amount,

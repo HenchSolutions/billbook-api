@@ -4,7 +4,7 @@ import {
   toBusinessProfileResponseDto,
   toBusinessUserResponseDto,
 } from "../../dtos/index.js";
-import { getBusinessId, getUserId } from "../../utils/request.helpers.js";
+import { getBusinessId, getUser, getUserId } from "../../utils/request.helpers.js";
 import { ResponseHelper } from "../../utils/response.helper.js";
 import { parsePathId } from "../../utils/route-params.js";
 import {
@@ -31,7 +31,7 @@ export class BusinessController {
     return ResponseHelper.success(
       res,
       toBusinessProfileResponseDto(profile, {
-        bankAccounts: bankRows.map(toBusinessBankAccountResponseDto),
+        bankAccounts: bankRows.map((r) => toBusinessBankAccountResponseDto(r, getUser(req).role)),
         bankDetailsSatisfiedBySavedAccounts: bankSaved,
       }),
       "Business profile retrieved successfully"
@@ -49,7 +49,7 @@ export class BusinessController {
     return ResponseHelper.success(
       res,
       toBusinessProfileResponseDto(updated, {
-        bankAccounts: bankRows.map(toBusinessBankAccountResponseDto),
+        bankAccounts: bankRows.map((r) => toBusinessBankAccountResponseDto(r, getUser(req).role)),
         bankDetailsSatisfiedBySavedAccounts: bankSaved,
       }),
       "Business profile updated successfully"
@@ -60,7 +60,10 @@ export class BusinessController {
     const rows = await businessService.listBankAccounts(getBusinessId(req));
     return ResponseHelper.success(
       res,
-      { bankAccounts: rows.map(toBusinessBankAccountResponseDto), count: rows.length },
+      {
+        bankAccounts: rows.map((r) => toBusinessBankAccountResponseDto(r, getUser(req).role)),
+        count: rows.length,
+      },
       "Bank accounts retrieved successfully"
     );
   }
@@ -70,7 +73,7 @@ export class BusinessController {
     const row = await businessService.createBankAccount(getBusinessId(req), validated);
     return ResponseHelper.created(
       res,
-      toBusinessBankAccountResponseDto(row),
+      toBusinessBankAccountResponseDto(row, getUser(req).role),
       "Bank account created successfully"
     );
   }
@@ -81,7 +84,7 @@ export class BusinessController {
     const row = await businessService.updateBankAccount(getBusinessId(req), id, validated);
     return ResponseHelper.success(
       res,
-      toBusinessBankAccountResponseDto(row),
+      toBusinessBankAccountResponseDto(row, getUser(req).role),
       "Bank account updated successfully"
     );
   }

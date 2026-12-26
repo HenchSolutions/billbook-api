@@ -225,6 +225,7 @@ export class OutboundPaymentService {
           expense_category: input.expenseCategory ?? null,
           created_by: userId,
           created_ip: createdIp,
+          paid_at: paidAt,
         })
         .returning();
 
@@ -301,6 +302,89 @@ export class OutboundPaymentService {
     return row;
   }
 
+  /**
+   * Cancel a payment entered by mistake: the linked bill or return is owed again and the party
+   * ledger gets an opposite entry. The voucher keeps its number and stays in the list.
+   */
+  async cancelOutbound(paymentId: number, businessId: number, userId: number, actorRole?: string) {
+    await this.getOwnedOutbound(paymentId, businessId);
+
+    const row = await db.transaction(async (tx) => {
+      const [p] = await tx.select().from(payments).where(eq(payments.id, paymentId)).for("update");
+      if (p.cancelled_at) {
+        throw new ApiError(409, "This payment was already cancelled", { code: ErrorCode.CONFLICT });
+      }
+
+      if (p.invoice_id != null) {
+        const [inv] = await tx
+          .select({ paid: invoices.paid_amount })
+          .from(invoices)
+          .where(eq(invoices.id, p.invoice_id))
+          .for("update");
+        await tx
+          .update(invoices)
+          .set({
+            paid_amount: moneySubtract(toMoneyString(inv.paid), toMoneyString(p.amount)),
+            storage_path: null,
+            updated_at: new Date(),
+          })
+          .where(eq(invoices.id, p.invoice_id));
+      }
+
+      if (p.party_id != null) {
+        await partyLedgerService.appendEntry(
+          {
+            businessId,
+            partyId: p.party_id,
+            entryType: "PAYMENT",
+            referenceType: "OUTBOUND_PAYMENT_VOID",
+            referenceId: p.id,
+            creditAmount: p.amount,
+          },
+          tx
+        );
+      } else {
+        await recordBusinessTransactionForExpensePayment(tx, {
+          businessId,
+          paymentId: p.id,
+          amount: p.amount,
+          paymentMethod: p.payment_method,
+          referenceNumber: p.reference_number,
+          notes: p.notes,
+          payeeName: p.payee_name ?? "",
+          expenseCategory: p.expense_category,
+          createdAt: new Date(),
+          cancelled: true,
+        });
+      }
+
+      const [updated] = await tx
+        .update(payments)
+        .set({ cancelled_at: new Date(), storage_path: null })
+        .where(eq(payments.id, paymentId))
+        .returning();
+      return updated;
+    });
+
+    await auditService.logAction(
+      businessId,
+      userId,
+      "CANCEL",
+      "OUTBOUND_PAYMENT",
+      paymentId,
+      {
+        category: row.payment_category,
+        amount: row.amount,
+        paymentNumber: row.payment_number,
+        partyId: row.party_id,
+        invoiceId: row.invoice_id,
+      },
+      actorRole
+    );
+
+    return row;
+  }
+
   async listOutbound(
     businessId: number,
     opts: {
@@ -319,7 +403,7 @@ export class OutboundPaymentService {
       .select()
       .from(payments)
       .where(whereClause)
-      .orderBy(desc(payments.created_at), desc(payments.id))
+      .orderBy(desc(payments.paid_at), desc(payments.id))
       .limit(opts.limit)
       .offset(opts.offset);
 
@@ -342,7 +426,9 @@ export class OutboundPaymentService {
         notes: p.notes,
         payeeName: p.payee_name,
         expenseCategory: p.expense_category,
+        paidAt: p.paid_at,
         createdAt: p.created_at,
+        cancelledAt: p.cancelled_at,
       })),
       total: countRow?.n ?? 0,
     };
@@ -365,6 +451,9 @@ export class OutboundPaymentService {
 
   async getOutboundPdfMetadata(paymentId: number, businessId: number) {
     const p = await this.getOwnedOutbound(paymentId, businessId);
+    if (p.cancelled_at) {
+      throw new ApiError(409, "This payment was cancelled", { code: ErrorCode.CONFLICT });
+    }
     const category = p.payment_category as OutboundPaymentCategory;
     const business = await businessRepository.findById(businessId);
     if (!business) throw new ApiError(404, "Business not found", { code: ErrorCode.NOT_FOUND });
@@ -414,7 +503,7 @@ export class OutboundPaymentService {
 
     const pdfData: PaymentVoucherPdfData = {
       paymentNumber: p.payment_number ?? "",
-      paidAt: p.created_at,
+      paidAt: p.paid_at,
       category,
       businessName: business.name,
       businessGstin: business.gstin,

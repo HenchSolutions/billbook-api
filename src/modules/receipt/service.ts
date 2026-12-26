@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { ApiError, ErrorCode } from "../../constants/index.js";
 import {
   INVOICE_STATUS_CANCELLED,
@@ -429,6 +429,117 @@ export class ReceiptService {
     return this.getOwnedReceipt(result.id, businessId);
   }
 
+  /** Locks the receipt so it can't be cancelled or re-allocated by two requests at once. */
+  private async lockReceipt(tx: DrizzleTx, receiptId: number, businessId: number) {
+    const [row] = await tx
+      .select()
+      .from(receipts)
+      .where(and(eq(receipts.id, receiptId), eq(receipts.business_id, businessId)))
+      .for("update");
+    if (!row) throw new ApiError(404, "Receipt not found", { code: ErrorCode.NOT_FOUND });
+    if (row.cancelled_at) {
+      throw new ApiError(409, "This receipt was cancelled", { code: ErrorCode.CONFLICT });
+    }
+    return row;
+  }
+
+  /** Gives the allocated amounts back to their invoices. The invoices must already be locked. */
+  private async removeAllocationsInTx(
+    tx: DrizzleTx,
+    receiptId: number,
+    allocations: (typeof receiptAllocations.$inferSelect)[]
+  ) {
+    for (const old of allocations) {
+      const [inv] = await tx.select().from(invoices).where(eq(invoices.id, old.invoice_id));
+      if (!inv) continue;
+      await tx
+        .update(invoices)
+        .set({
+          paid_amount: moneySubtract(toMoneyString(inv.paid_amount), toMoneyString(old.amount)),
+          storage_path: null,
+          updated_at: new Date(),
+        })
+        .where(eq(invoices.id, old.invoice_id));
+    }
+    await tx.delete(receiptAllocations).where(eq(receiptAllocations.receipt_id, receiptId));
+  }
+
+  /**
+   * Cancel a receipt entered by mistake: its bills become unpaid again and the party ledger gets an
+   * opposite entry. The receipt keeps its number and stays in the list.
+   */
+  async cancelReceipt(receiptId: number, businessId: number, userId: number, actorRole?: string) {
+    const cancelled = await db.transaction(async (tx) => {
+      const receipt = await this.lockReceipt(tx, receiptId, businessId);
+      if (receipt.payment_method === "OPENING_BALANCE") {
+        throw new ApiError(
+          409,
+          "This receipt comes from the customer's opening balance. Change the opening balance instead.",
+          { code: ErrorCode.CONFLICT }
+        );
+      }
+      // Party before invoices, the same order as creating a receipt, so the two can't deadlock.
+      await partyLedgerService.appendEntry(
+        {
+          businessId,
+          partyId: receipt.party_id,
+          entryType: "PAYMENT",
+          referenceType: "RECEIPT_VOID",
+          referenceId: receiptId,
+          debitAmount: receipt.total_amount,
+        },
+        tx
+      );
+
+      const allocations = await tx
+        .select()
+        .from(receiptAllocations)
+        .where(eq(receiptAllocations.receipt_id, receiptId));
+      if (allocations.length) {
+        await tx
+          .select({ id: invoices.id })
+          .from(invoices)
+          .where(
+            inArray(
+              invoices.id,
+              allocations.map((a) => a.invoice_id)
+            )
+          )
+          .orderBy(asc(invoices.id))
+          .for("update");
+      }
+      await this.removeAllocationsInTx(tx, receiptId, allocations);
+
+      await tx
+        .update(receipts)
+        .set({
+          cancelled_at: new Date(),
+          opening_balance_settlement_amount: "0.00",
+          storage_path: null,
+        })
+        .where(eq(receipts.id, receiptId));
+      return { receipt, allocations };
+    });
+
+    await auditService.logAction(
+      businessId,
+      userId,
+      "CANCEL",
+      "RECEIPT",
+      receiptId,
+      {
+        receiptNumber: cancelled.receipt.receipt_number,
+        partyId: cancelled.receipt.party_id,
+        totalAmount: cancelled.receipt.total_amount,
+        openingBalanceSettlement: cancelled.receipt.opening_balance_settlement_amount,
+        allocations: Object.fromEntries(cancelled.allocations.map((a) => [a.invoice_id, a.amount])),
+      },
+      actorRole
+    );
+
+    return this.getOwnedReceipt(receiptId, businessId);
+  }
+
   /**
    * Replace all allocations for a receipt. Unallocated balance = total - sum(allocations).
    */
@@ -460,18 +571,14 @@ export class ReceiptService {
       });
     }
 
-    const oldAllocs = receipt.allocations ?? [];
-    const affectedInvoiceIds = new Set<number>();
-    for (const a of oldAllocs) affectedInvoiceIds.add(a.invoice_id);
-    for (const id of merged.keys()) affectedInvoiceIds.add(id);
-
     await db.transaction(async (tx) => {
-      await tx
-        .select({ id: receipts.id })
-        .from(receipts)
-        .where(and(eq(receipts.id, receiptId), eq(receipts.business_id, businessId)));
+      await this.lockReceipt(tx, receiptId, businessId);
+      const oldAllocs = await tx
+        .select()
+        .from(receiptAllocations)
+        .where(eq(receiptAllocations.receipt_id, receiptId));
 
-      const ids = [...affectedInvoiceIds];
+      const ids = [...new Set([...oldAllocs.map((a) => a.invoice_id), ...merged.keys()])];
       for (const iid of ids) {
         await tx.execute(sql`SELECT id FROM invoices WHERE id = ${iid} FOR UPDATE`);
       }
@@ -487,21 +594,7 @@ export class ReceiptService {
         receiptId
       );
 
-      for (const old of oldAllocs) {
-        const [inv] = await tx.select().from(invoices).where(eq(invoices.id, old.invoice_id));
-        if (!inv) continue;
-        const newPaid = moneySubtract(toMoneyString(inv.paid_amount), toMoneyString(old.amount));
-        await tx
-          .update(invoices)
-          .set({
-            paid_amount: newPaid,
-            storage_path: null,
-            updated_at: new Date(),
-          })
-          .where(eq(invoices.id, old.invoice_id));
-      }
-
-      await tx.delete(receiptAllocations).where(eq(receiptAllocations.receipt_id, receiptId));
+      await this.removeAllocationsInTx(tx, receiptId, oldAllocs);
 
       for (const [invoiceId, amount] of merged) {
         if (moneyCompare(amount, "0.00") <= 0) continue;
@@ -662,6 +755,7 @@ export class ReceiptService {
           totalAmount: r.total_amount,
           invoiceAllocationsSum: allocSum,
           openingBalanceSettlementAmount: r.opening_balance_settlement_amount,
+          cancelled: r.cancelled_at != null,
         });
       return {
         id: r.id,
@@ -677,6 +771,7 @@ export class ReceiptService {
         referenceNumber: r.reference_number,
         receivedAt: r.received_at,
         createdAt: r.created_at,
+        cancelledAt: r.cancelled_at,
       };
     });
 
@@ -701,7 +796,8 @@ export class ReceiptService {
     userId: number,
     referenceNumber?: string,
     notes?: string,
-    actorRole?: string
+    actorRole?: string,
+    receivedAt?: Date
   ) {
     const invRows = await db
       .select()
@@ -749,6 +845,7 @@ export class ReceiptService {
         paymentMethod,
         referenceNumber,
         notes,
+        receivedAt,
         allocations,
       },
       actorRole
@@ -774,6 +871,9 @@ export class ReceiptService {
 
   async getReceiptPdfMetadata(receiptId: number, businessId: number) {
     const receipt = await this.getOwnedReceipt(receiptId, businessId);
+    if (receipt.cancelled_at) {
+      throw new ApiError(409, "This receipt was cancelled", { code: ErrorCode.CONFLICT });
+    }
     const business = await businessRepository.findById(businessId);
     if (!business) throw new ApiError(404, "Business not found", { code: ErrorCode.NOT_FOUND });
 

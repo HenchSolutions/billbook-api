@@ -61,6 +61,29 @@ export const swaggerPathsPayments = {
       },
     },
   },
+  "/api/payments/outbound/{paymentId}/cancel": {
+    post: {
+      summary: "Cancel an outbound payment",
+      description:
+        "Owner only. Reverses the party ledger entry and the linked bill or return; the voucher stays listed with `cancelledAt`.",
+      tags: ["Payments"],
+      security: [{ BearerAuth: [] }],
+      parameters: [
+        {
+          name: "paymentId",
+          in: "path" as const,
+          required: true,
+          schema: { type: "integer" as const },
+        },
+      ],
+      responses: {
+        "200": { description: "Cancelled" },
+        "403": { $ref: "#/components/responses/Forbidden" },
+        "404": { $ref: "#/components/responses/NotFound" },
+        "409": { description: "Already cancelled" },
+      },
+    },
+  },
   "/api/payments/outbound/{paymentId}/pdf": {
     get: {
       summary: "Get outbound payment voucher PDF (signed URL)",

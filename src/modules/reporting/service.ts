@@ -349,6 +349,7 @@ export class ReportingService {
       invoiceId: r.invoiceId,
       payeeName: r.payeeName,
       expenseCategory: r.expenseCategory,
+      paidAt: r.paidAt,
       createdAt: r.createdAt,
     }));
 

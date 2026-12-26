@@ -76,6 +76,16 @@ export class ReceiptController {
     );
   }
 
+  async cancelReceipt(req: Request, res: Response) {
+    const receipt = await receiptService.cancelReceipt(
+      parsePathId(req.params.receiptId, "receiptId"),
+      getBusinessId(req),
+      getUserId(req),
+      getUser(req).role
+    );
+    return ResponseHelper.success(res, toReceiptDetailDto(receipt), "Receipt cancelled");
+  }
+
   async setAllocations(req: Request, res: Response) {
     const { receiptId } = req.params;
     const validated = SetReceiptAllocationsSchema.parse(req.body);

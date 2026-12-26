@@ -176,6 +176,7 @@ export class PartyLedgerService {
         invoiceDate: invoices.invoice_date,
         receivedAt: receipts.received_at,
         receiptMethod: receipts.payment_method,
+        paidAt: payments.paid_at,
         documentNumber: sql<
           string | null
         >`COALESCE(${invoices.invoice_number}, ${receipts.receipt_number}, ${payments.payment_number}, ${creditNotes.credit_note_number})`,
@@ -192,7 +193,7 @@ export class PartyLedgerService {
       .leftJoin(
         receipts,
         and(
-          eq(partyLedgerEntries.reference_type, "RECEIPT"),
+          inArray(partyLedgerEntries.reference_type, ["RECEIPT", "RECEIPT_VOID"]),
           eq(partyLedgerEntries.reference_id, receipts.id),
           eq(receipts.business_id, businessId)
         )
@@ -200,7 +201,7 @@ export class PartyLedgerService {
       .leftJoin(
         payments,
         and(
-          eq(partyLedgerEntries.reference_type, "OUTBOUND_PAYMENT"),
+          inArray(partyLedgerEntries.reference_type, ["OUTBOUND_PAYMENT", "OUTBOUND_PAYMENT_VOID"]),
           eq(partyLedgerEntries.reference_id, payments.id),
           eq(payments.business_id, businessId)
         )
@@ -221,7 +222,7 @@ export class PartyLedgerService {
       );
 
     return orderEntriesByDocumentDate(
-      rows.map(({ entry: e, invoiceDate, receivedAt, receiptMethod, documentNumber }) => ({
+      rows.map(({ entry: e, invoiceDate, receivedAt, receiptMethod, paidAt, documentNumber }) => ({
         id: e.id,
         businessId: e.business_id,
         partyId: e.party_id,
@@ -230,7 +231,10 @@ export class PartyLedgerService {
         referenceType: e.reference_type ?? null,
         documentNumber,
         isOpening: e.reference_type === "PARTY" || receiptMethod === "OPENING_BALANCE",
-        entryDate: invoiceDate ?? receivedAt ?? e.created_at,
+        // A cancellation counts from the day it was made, so past statements stay as they were sent.
+        entryDate: e.reference_type?.endsWith("_VOID")
+          ? e.created_at
+          : (invoiceDate ?? receivedAt ?? paidAt ?? e.created_at),
         debitAmount: e.debit_amount ?? null,
         creditAmount: e.credit_amount ?? null,
         createdAt: e.created_at,
@@ -414,7 +418,7 @@ export class PartyLedgerService {
         openingCredit: sql<string>`COALESCE(SUM(CASE WHEN ${partyLedgerEntries.entry_type} = 'OPENING_BALANCE' THEN CAST(${partyLedgerEntries.credit_amount} AS numeric) ELSE 0 END), 0)`,
         openingAdvanceReceiptCredits: sql<string>`COALESCE(SUM(CASE WHEN ${partyLedgerEntries.entry_type} = 'PAYMENT' AND ${partyLedgerEntries.reference_type} = 'RECEIPT' AND ${receipts.payment_method} = 'OPENING_BALANCE' THEN CAST(${partyLedgerEntries.credit_amount} AS numeric) ELSE 0 END), 0)`,
         totalInvoiced: sql<string>`COALESCE(SUM(CASE WHEN ${partyLedgerEntries.entry_type} = 'INVOICE' THEN CAST(${partyLedgerEntries.debit_amount} AS numeric) ELSE 0 END), 0)`,
-        totalPaid: sql<string>`COALESCE(SUM(CASE WHEN ${partyLedgerEntries.entry_type} = 'PAYMENT' AND (${partyLedgerEntries.reference_type} IS DISTINCT FROM 'RECEIPT' OR ${receipts.payment_method} IS DISTINCT FROM 'OPENING_BALANCE') THEN CAST(${partyLedgerEntries.credit_amount} AS numeric) ELSE 0 END), 0)`,
+        totalPaid: sql<string>`COALESCE(SUM(CASE WHEN ${partyLedgerEntries.reference_type} = 'RECEIPT_VOID' THEN -CAST(${partyLedgerEntries.debit_amount} AS numeric) WHEN ${partyLedgerEntries.entry_type} = 'PAYMENT' AND ${partyLedgerEntries.reference_type} IS DISTINCT FROM 'OUTBOUND_PAYMENT_VOID' AND (${partyLedgerEntries.reference_type} IS DISTINCT FROM 'RECEIPT' OR ${receipts.payment_method} IS DISTINCT FROM 'OPENING_BALANCE') THEN CAST(${partyLedgerEntries.credit_amount} AS numeric) ELSE 0 END), 0)`,
         totalCredited: sql<string>`COALESCE(SUM(CASE WHEN ${partyLedgerEntries.entry_type} = 'CREDIT_NOTE' THEN CAST(${partyLedgerEntries.credit_amount} AS numeric) ELSE 0 END), 0)`,
       })
       .from(parties)
