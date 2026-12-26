@@ -127,6 +127,13 @@
       "when": 1782100000000,
       "tag": "0017_payment_dates_and_cancellation",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1782200000000,
+      "tag": "0018_enable_row_level_security",
+      "breakpoints": true
     }
   ]
 }

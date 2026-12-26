@@ -1,0 +1,40 @@
+-- Supabase also serves these tables through its public data API. With row-level security on and no
+-- policies, that API can read and change nothing. The API server connects as the owner, so it is not affected.
+-- A new table needs the same line in its own migration.
+ALTER TABLE "alerts" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "audit_logs" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "business_bank_accounts" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "business_settings" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "business_transactions" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "business_types" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "business_users" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "business_validity_audit" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "businesses" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "categories" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "credit_note_allocations" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "credit_notes" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "idempotency_keys" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "industry_types" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "invoice_communications" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "invoice_items" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "invoice_template_assignments" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "invoice_template_versions" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "invoice_templates" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "invoices" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "items" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "otp_tokens" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "parties" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "party_consignees" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "party_ledger_entries" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "password_reset_tokens" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "payments" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "receipt_allocations" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "receipts" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "role_group_permissions" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "role_groups" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "stock_entries" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "stock_ledger" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "units" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "user_login_log" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "user_sessions" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "users" ENABLE ROW LEVEL SECURITY;
